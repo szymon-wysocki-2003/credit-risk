@@ -32,15 +32,11 @@
 </style>
 </head>
 <body>
-<div class="app" id="app">
-  <header><div class="wrap hdr-in">
-    <h1>Portfolio dashboard <span class="mut" id="sub" style="font-weight:400;font-size:13px"></span></h1>
-    <nav>
-      <a class="lnk" href="/panel">Analyst panel</a><a class="lnk" href="/">Case review</a>
-      <a class="lnk" href="/qc">Quality control</a><a class="lnk on" href="/dashboard">Dashboard</a>
-    </nav>
-  </div></header>
-  <main class="wrap" style="display:flex;flex-direction:column;gap:18px;padding-top:16px;padding-bottom:40px">
+<div class="app shell" id="app">
+  <aside id="nav"></aside>
+  <div class="content">
+  <div class="page-head"><h1>Dashboard <span class="mut" id="sub" style="font-weight:400;font-size:13px"></span></h1></div>
+  <main class="page-body">
     <div style="display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center">
       <label class="mut"><input type="checkbox" id="inc-sample" checked style="height:auto"> include sample data</label>
       <button class="btn" type="button" id="reload">Refresh</button>
@@ -99,10 +95,11 @@
       </section>
     </div>
   </main>
+  </div>
   <div id="tip" role="tooltip"></div>
 </div>
+<script src="/static/nav.js"></script>
 <script>
-try { const t = localStorage.getItem('cr-theme'); if (t) document.getElementById('app').dataset.theme = t; } catch (e) {}
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ROUTE_COLOR = { 'STP approval': 'var(--s1)', 'Counter-offer': 'var(--s2)', 'Analyst': 'var(--s3)',

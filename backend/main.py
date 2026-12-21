@@ -31,7 +31,7 @@ ARTIFACTS_DIR = ROOT_DIR / "ml" / "artifacts"
 MODEL_PATH = ARTIFACTS_DIR / "xgb_model.json"
 META_PATH = ARTIFACTS_DIR / "metadata.json"
 BASE_DIR = Path(__file__).resolve().parent
-INDEX_PATH = BASE_DIR / "index.html"
+INDEX_PATH = BASE_DIR / "case.html"
 PANEL_PATH = BASE_DIR / "panel.html"
 CLIENT_PATH = BASE_DIR / "client.html"
 
@@ -40,6 +40,15 @@ app = FastAPI(
     description="Credit risk scoring API (PD, decision, SHAP reason codes) and analyst workflow backed by SQLite.",
     version="2.0.0",
 )
+
+
+@app.middleware("http")
+async def no_cache_pages(request, call_next):
+    response = await call_next(request)
+    ct = response.headers.get("content-type", "")
+    if ct.startswith("text/html") or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
 
 app.add_middleware(
     CORSMiddleware,
@@ -314,6 +323,16 @@ def serve_panel():
     if not PANEL_PATH.exists():
         raise HTTPException(status_code=404, detail="Missing backend/panel.html")
     return FileResponse(PANEL_PATH)
+
+
+@app.get("/case", include_in_schema=False)
+def case_page():
+    return FileResponse(INDEX_PATH)
+
+
+@app.get("/static/nav.js", include_in_schema=False)
+def nav_js():
+    return FileResponse(BASE_DIR / "nav.js", media_type="text/javascript")
 
 
 @app.get("/static/shared.css", include_in_schema=False)

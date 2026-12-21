@@ -13,16 +13,11 @@
 </style>
 </head>
 <body>
-<div class="app" id="app">
-  <header><div class="wrap hdr-in">
-    <h1>Quality control <span class="mut" style="font-weight:400;font-size:13px">automatic decisions</span></h1>
-    <nav>
-      <a class="lnk" href="/panel">Analyst panel</a><a class="lnk" href="/">Case review</a>
-      <a class="lnk on" href="/qc">Quality control</a><a class="lnk" href="/dashboard">Dashboard</a>
-      <label class="mut">User <select id="user-sel"></select></label>
-    </nav>
-  </div></header>
-  <main class="wrap" style="display:flex;flex-direction:column;gap:18px;padding-top:18px;padding-bottom:40px">
+<div class="app shell" id="app">
+  <aside id="nav"></aside>
+  <div class="content">
+  <div class="page-head"><h1>Quality control <span class="mut" style="font-weight:400;font-size:13px">a sample of automatic decisions, checked by a senior analyst</span></h1></div>
+  <main class="page-body">
     <section class="card">
       <h2>Sampling rate</h2>
       <p class="mut" style="margin:0">A fixed share of decisions made by the engine without an analyst (STP approvals and automatic rejections)
@@ -47,18 +42,16 @@
         <tbody id="body"></tbody></table></div>
     </section>
   </main>
+  </div>
 </div>
+<script src="/static/nav.js"></script>
 <script>
 const USERS = { analyst_1: 'Analyst (L1)', senior_1: 'Senior analyst (L2)', manager_1: 'Credit manager (L3)', committee_1: 'Committee (L4)' };
 const LEVEL = { analyst_1: 1, senior_1: 2, manager_1: 3, committee_1: 4 };
-let USER = 'analyst_1';
-try { const u = localStorage.getItem('cr-user'); if (USERS[u]) USER = u; } catch (e) {}
-try { const t = localStorage.getItem('cr-theme'); if (t) document.getElementById('app').dataset.theme = t; } catch (e) {}
+let USER = window.CR_USER;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pln = (v) => v == null ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' PLN';
-$('user-sel').innerHTML = Object.entries(USERS).map(([k, v]) => `<option value="${k}" ${k === USER ? 'selected' : ''}>${k} · ${v}</option>`).join('');
-$('user-sel').onchange = (e) => { try { localStorage.setItem('cr-user', e.target.value); } catch (x) {} location.reload(); };
 let DATA = null;
 
 async function load() {
@@ -83,7 +76,7 @@ function render() {
   const d = DATA, canRev = LEVEL[USER] >= 2;
   const items = d.items.filter((i) => !$('only-open').checked || !i.review);
   $('body').innerHTML = items.length ? items.map((i) => `<tr>
-    <td><a class="lnk" href="/?id=${i.id}">#${i.id}</a>${i.is_sample ? ' <span class="badge b-w">SAMPLE</span>' : ''}<div class="mut" style="font-size:12px">${esc(i.decided_at || i.created_at)}</div></td>
+    <td><a class="lnk" href="/case?id=${i.id}">#${i.id}</a>${i.is_sample ? ' <span class="badge b-w">SAMPLE</span>' : ''}<div class="mut" style="font-size:12px">${esc(i.decided_at || i.created_at)}</div></td>
     <td><span class="badge ${i.final_decision === 'APPROVE' ? 'b-ok' : 'b-bad'}">${i.final_decision === 'APPROVE' ? 'STP approval' : 'Automatic rejection'}</span></td>
     <td>${esc(i.product_type)}</td><td class="num">${pln(i.amount)}</td><td class="num">${i.pd_percent == null ? '—' : i.pd_percent.toFixed(2) + ' %'}</td>
     <td>${esc(i.segment || '—')}<div class="mut" style="font-size:12px">${esc(i.decisive_code || '')}</div></td>

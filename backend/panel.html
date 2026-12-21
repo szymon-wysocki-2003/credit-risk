@@ -1,792 +1,158 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Analyst Panel</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Queue · Credit Risk Decision Engine</title>
+<link rel="stylesheet" href="/static/shared.css">
 <style>
-  body { margin: 0; }
-  .app {
-    --bg: #ffffff; --fg: #111827; --mut: #4b5563; --line: #e5e7eb;
-    --acc: #1e3a8a; --accfg: #ffffff; --sel: #f3f4f6; --inp: #f9fafb;
-    --okfg: #166534; --okbg: #dcfce7; --okdot: #16a34a;
-    --wfg: #92400e; --wbg: #fef3c7; --wdot: #d97706;
-    --bfg: #991b1b; --bbg: #fee2e2; --bdot: #dc2626;
-    background: var(--bg); color: var(--fg);
-    font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
-    font-size: 13px; line-height: 1.45; min-height: 100vh;
-    font-variant-numeric: tabular-nums;
-  }
-  .app[data-theme="dark"] {
-    --bg: #111318; --fg: #e5e7eb; --mut: #9ca3af; --line: #2b303a;
-    --acc: #8ba3f0; --accfg: #0b1020; --sel: #1b1f28; --inp: #181b22;
-    --okfg: #86efac; --okbg: #14301f; --okdot: #22c55e;
-    --wfg: #fcd34d; --wbg: #33260a; --wdot: #f59e0b;
-    --bfg: #fca5a5; --bbg: #3a1517; --bdot: #ef4444;
-  }
-  .app[data-theme="gray"] {
-    --bg: #dfe2e7; --fg: #111827; --mut: #434b58; --line: #c0c5ce;
-    --acc: #1e3a8a; --accfg: #ffffff; --sel: #d1d5dc; --inp: #e9ebef;
-    --okfg: #14532d; --okbg: #c6e8d2; --okdot: #16a34a;
-    --wfg: #7c2d12; --wbg: #f0e0ae; --wdot: #d97706;
-    --bfg: #7f1d1d; --bbg: #f0c8c8; --bdot: #dc2626;
-  }
-  .app * { box-sizing: border-box; scrollbar-width: thin; }
-  .btn:focus-visible, .tab:focus-visible, .lnk:focus-visible, input:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
-  .btn:disabled { opacity: .45; cursor: not-allowed; }
-  .wrap { max-width: 1360px; margin: 0 auto; padding: 0 24px; }
-  header { border-bottom: 1px solid var(--line); }
-  .hdr-in { padding: 10px 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; }
-  h1 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 600; }
-  .mut { color: var(--mut); }
-  .lnk { color: var(--acc); text-decoration: none; font-weight: 500; }
-  .theme-grp { display: flex; }
-  .theme-btn { height: 28px; padding: 0 10px; margin-left: -1px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--fg); font: inherit; cursor: pointer; }
-  .theme-btn.on { background: var(--sel); font-weight: 600; }
-  .status-sec { padding: 16px 0; display: flex; flex-direction: column; gap: 8px; }
-  .status-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
-  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 4px; }
-  .dot-sm { display: inline-block; width: 6px; height: 6px; border-radius: 3px; }
-  .st-btn { height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 4px; border: 1px solid var(--line); background: transparent; color: var(--fg); font: inherit; cursor: pointer; }
-  .st-btn.on { background: var(--sel); border-color: var(--acc); font-weight: 600; }
-  .legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 16px; color: var(--mut); font-size: 12px; }
-  .layout { display: flex; flex-wrap: wrap; align-items: flex-start; border-top: 1px solid var(--line); }
-  .main-col { flex: 999 1 620px; min-width: 0; padding: 0 24px 32px 0; }
-  .side-col { flex: 1 1 340px; max-width: 420px; min-width: 0; border-left: 1px solid var(--line); padding: 0 0 32px 24px; }
-  .sec { padding: 16px 0; display: flex; flex-direction: column; gap: 12px; }
-  .sec-bt { border-top: 1px solid var(--line); }
-  .sec-hdr { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; }
-  h2 { margin: 0; font-size: 14px; font-weight: 600; }
-  .btn-pri { height: 32px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--acc); background: var(--acc); color: var(--accfg); font: inherit; font-weight: 500; cursor: pointer; }
-  .btn-sec { height: 28px; padding: 0 12px; border-radius: 4px; border: 1px solid var(--line); background: transparent; color: var(--fg); font: inherit; font-weight: 500; cursor: pointer; }
-  .btn-open { display: inline-flex; align-items: center; height: 28px; margin-right: 6px; padding: 0 12px; border-radius: 4px; border: 1px solid var(--acc); background: var(--acc); color: var(--accfg); font-weight: 500; text-decoration: none; }
-  .tabs { display: flex; flex-wrap: wrap; gap: 0 20px; }
-  .tab { height: 28px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--mut); font: inherit; font-weight: 500; cursor: pointer; }
-  .tab.on { border-bottom-color: var(--acc); color: var(--fg); }
-  .side-tabs { display: flex; gap: 0 20px; padding-top: 8px; }
-  .side-tabs .tab { height: 36px; }
-  .t { width: 100%; min-width: 640px; border-collapse: separate; border-spacing: 0; }
-  .t th, .t td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: middle; }
-  .t th:first-child, .t td:first-child { padding-left: 0; }
-  .t th:last-child, .t td:last-child { padding-right: 0; }
-  .t thead th { font-size: 12px; font-weight: 500; color: var(--mut); padding-top: 8px; padding-bottom: 8px; }
-  .t tbody tr:last-child td, .t tbody tr:last-child th { border-bottom: 0; }
-  .badge { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 12px; font-weight: 500; white-space: nowrap; }
-  .b-APPROVE { color: var(--okfg); background: var(--okbg); }
-  .b-MANUAL_REVIEW { color: var(--wfg); background: var(--wbg); }
-  .b-REJECT { color: var(--bfg); background: var(--bbg); }
-  .chat-list { list-style: none; margin: 0; padding: 0; height: 260px; overflow-y: auto; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-  .chat-item { padding: 8px 0; border-bottom: 1px solid var(--line); }
-  .chat-item:last-child { border-bottom: 0; }
-  .chat-form { display: flex; gap: 8px; }
-  .chat-in { flex: 1 1 0; min-width: 0; height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--inp); color: var(--fg); font: inherit; }
-  .ext-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
-  .ext-list li { border-bottom: 1px solid var(--line); }
-  .ext-list a { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; color: var(--fg); text-decoration: none; }
-  .kv { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; }
-  .kv dt { color: var(--mut); }
-  .kv dd { margin: 0; text-align: right; font-weight: 500; }
-  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .err { color: var(--bfg); font-size: 12px; }
-  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: none; align-items: center; justify-content: center; z-index: 50; }
-  .modal-bg.open { display: flex; }
-  .modal-box { background: var(--bg, #fff); color: var(--fg, #111); border-radius: 6px; padding: 16px; width: min(520px, 92vw); font: 13px/1.45 Inter, system-ui, sans-serif; }
-  .req-types { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
-  .req-types label { display: flex; gap: 6px; align-items: flex-start; }
-  .flag { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 4px; }
-  .flag-bl { color: #fff; background: #991b1b; }
-  .flag-bp { color: #fff; background: #166534; }
-  .docs-cell { font-size: 12px; }
-  .act-row { display: inline-flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
-  .btn-xs { height: 24px; padding: 0 8px; font-size: 12px; }
-  .act-row { align-items: center; flex-wrap: nowrap; }
-  .act-menu { position: relative; }
-  .act-menu summary { list-style: none; white-space: nowrap; display: inline-flex; align-items: center; cursor: pointer; }
-  .act-menu summary::-webkit-details-marker { display: none; }
-  .act-pop { position: absolute; right: 0; top: 28px; z-index: 20; min-width: 200px; display: flex; flex-direction: column;
-             background: var(--bg, #fff); border: 1px solid var(--line, #e5e7eb); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.12); padding: 4px; }
-  .act-pop button { text-align: left; border: 0; background: transparent; color: inherit; font: inherit; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
-  .act-pop button:hover { background: var(--sel, #f3f4f6); }
-  .act-pop .danger { color: #b91c1c; }
-  @media (max-width: 760px) {
-    html, body { overflow-x: hidden; }
-    *, *::before, *::after { box-sizing: border-box; }
-    .app, .shell, main, .wrap, .layout, .main-col, .side-col { max-width: 100vw; min-width: 0; }
-    .shap-row { display: flex; flex-wrap: wrap; justify-content: space-between; }
-    .shap-row > div { min-width: 0; flex: 1 1 200px; }
-    .t tr { max-width: 100%; }
-    .sec-hdr > button, .sec-hdr .btn { width: 100%; }
-    [role=group] { flex-wrap: wrap; }
-    .wrap { padding: 0 12px; }
-    header .wrap > div { gap: 8px 12px !important; }
-    .layout { display: block; }
-    .main-col { padding: 0 0 16px; }
-    .side-col { max-width: none; border-left: 0; border-top: 1px solid var(--line); padding: 0 0 24px; }
-    .sec-hdr { flex-wrap: wrap; gap: 8px; }
-    .t { min-width: 0; }
-    .t thead { display: none; }
-    .t, .t tbody, .t tr, .t td { display: block; width: 100%; }
-    .t tr { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-bottom: 10px; }
-    .t td { border: 0; padding: 3px 0 !important; text-align: left !important; }
-    .t td:last-child { padding-top: 8px !important; }
-    .t td:last-child .btn, .t td:last-child button { width: 100%; height: 40px; }
-    .btn { min-height: 36px; }
-    select, input, textarea { font-size: 16px !important; }
-    .req-types { grid-template-columns: 1fr; }
-  }
+  .status-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .st { height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--line); border-radius: 15px; background: none; color: var(--fg); font: inherit; cursor: pointer; }
+  .st.on { border-color: var(--acc); background: var(--sel); font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+  .filters button { border: 1px solid var(--line); background: none; color: var(--fg); border-radius: 15px; padding: 3px 12px; font: inherit; cursor: pointer; }
+  .filters button.on { background: var(--acc); color: var(--accfg); border-color: var(--acc); }
+  .need { font-size: 12px; }
+  .need.blk { color: var(--bfg); }
+  .need.go { color: var(--okfg); }
+  .sec-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+  .t td { vertical-align: middle; }
+  .who { font-weight: 500; }
+  .sub { font-size: 12px; color: var(--mut); }
+  .t a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 </style>
 </head>
 <body>
-<div class="app" id="app" data-theme="light">
-  <header>
-    <div class="wrap hdr-in">
-      <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px">
-        <h1>Analyst Panel</h1>
-        <span class="mut" id="hdr-date"></span>
-      </div>
-      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px">
-        <button class="btn btn-sec" type="button" id="btn-sample" title="Creates synthetic applications through the real engine, flagged SAMPLE">Generate sample data</button>
-        <label class="mut" style="display:inline-flex;align-items:center;gap:6px;font-size:12px">User
-          <select id="user-sel" style="height:28px;border:1px solid var(--line);border-radius:4px;background:transparent;color:inherit;font:inherit">
-            <option value="analyst_1">analyst_1 · Analyst (L1)</option>
-            <option value="senior_1">senior_1 · Senior analyst (L2)</option>
-            <option value="manager_1">manager_1 · Credit manager (L3)</option>
-            <option value="committee_1">committee_1 · Committee (L4)</option>
-          </select></label>
-        <a class="lnk" href="/client" target="_blank" rel="noopener">Client portal</a>
-        <a class="lnk" href="/">Case review</a>
-        <a class="lnk" href="/qc">Quality control</a>
-        <a class="lnk" href="/dashboard">Dashboard</a>
-        <div role="group" aria-label="Theme" class="theme-grp" id="theme-grp"></div>
-      </div>
+<div class="app shell">
+  <aside id="nav"></aside>
+  <div class="content">
+    <div class="page-head">
+      <h1>Queue</h1>
+      <button class="btn" type="button" id="btn-sample" title="Creates synthetic applications through the real engine, flagged SAMPLE">Generate 30 sample applications</button>
     </div>
-  </header>
+    <main class="page-body">
+      <section class="card">
+        <div class="status-bar"><span class="mut">My status</span><span id="st-btns" class="status-bar"></span>
+          <span class="mut" id="st-note"></span></div>
+      </section>
+      <div class="err" id="err"></div>
 
-  <div class="wrap">
-    <section aria-label="Analyst status" class="status-sec">
-      <div class="status-top">
-        <span style="display:inline-flex;align-items:center;gap:8px;font-size:16px;font-weight:600">
-          <span class="dot" id="st-dot"></span>
-          <span id="st-label">Available</span>
-        </span>
-        <span class="mut" id="st-since"></span>
-        <span class="mut" id="st-sync"></span>
-      </div>
-      <div role="group" aria-label="Change status" style="display:flex;flex-wrap:wrap;gap:6px" id="st-btns"></div>
-      <ul class="legend" id="st-legend"></ul>
-    </section>
+      <section class="card">
+        <div class="sec-head"><h2>My cases <span class="mut" id="mine-n"></span></h2></div>
+        <table class="t"><thead><tr><th>Case</th><th>Request</th><th>Risk</th><th>What is needed</th><th>Status</th><th></th></tr></thead>
+          <tbody id="mine"></tbody></table>
+      </section>
 
-    <div class="layout">
-      <div class="main-col">
-        <section aria-label="Public queue" class="sec">
-          <div class="sec-hdr">
-            <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px">
-              <h2>Public queue</h2>
-              <span class="mut" id="inbox-hint">Claim a case to start underwriting.</span>
-            </div>
-            <button class="btn btn-pri" type="button" id="btn-take-next">Claim next</button>
-          </div>
-          <div class="err" id="err-box"></div>
-          <div role="group" aria-label="Application type" class="tabs" id="filter-tabs"></div>
-          <div style="overflow-x:auto">
-            <table class="t">
-              <thead>
-                <tr>
-                  <th style="width:20%">Case</th>
-                  <th style="width:24%">Request · triggers</th>
-                  <th style="width:9%;text-align:right">PD</th>
-                  <th style="width:15%">Segment · authority</th>
-                  <th style="width:16%">Documents</th>
-                  <th style="width:8%">Arrived</th>
-                  <th style="width:8%;text-align:right"><span class="sr-only">Action</span></th>
-                </tr>
-              </thead>
-              <tbody id="pool-body"></tbody>
-            </table>
-          </div>
-          <span class="mut" style="font-size:12px" id="pool-note"></span>
-        </section>
-
-        <section aria-label="My inbox" class="sec sec-bt">
-          <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px">
-            <h2>My inbox</h2>
-            <span class="mut" id="mine-note"></span>
-          </div>
-          <div style="overflow-x:auto" id="mine-wrap">
-            <table class="t">
-              <thead>
-                <tr>
-                  <th style="width:18%">Case</th>
-                  <th style="width:18%">Request · triggers</th>
-                  <th style="width:8%;text-align:right">PD</th>
-                  <th style="width:12%">Segment · authority</th>
-                  <th style="width:14%">Documents</th>
-                  <th style="width:14%">Status</th>
-                  <th style="width:16%;text-align:right"><span class="sr-only">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody id="mine-body"></tbody>
-            </table>
-          </div>
-        </section>
-      </div>
-
-      <aside aria-label="Chat, registries and metrics" class="side-col">
-        <div role="group" aria-label="Tabs" class="side-tabs" id="side-tabs"></div>
-
-        <section id="pane-chat" class="sec">
-          <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px">
-            <span class="mut">Case ID:</span>
-            <div class="tabs" style="gap:4px 14px" id="chat-threads"></div>
-          </div>
-          <div class="mut" style="font-size:12px" id="chat-sub"></div>
-          <ul class="chat-list" id="chat-list"></ul>
-          <form class="chat-form" id="chat-form">
-            <label for="chatmsg" class="sr-only">Message</label>
-            <input id="chatmsg" class="chat-in" type="text" placeholder="Write a message">
-            <button class="btn btn-pri" type="submit" id="chat-send" disabled>Send</button>
-          </form>
-        </section>
-
-        <section id="pane-links" class="sec" style="display:none">
-          <p class="mut" style="margin:0">Opens in a new tab. Do not put national IDs in query strings.</p>
-          <ul class="ext-list">
-            <li><a class="lnk" href="https://aplikacja.ceidg.gov.pl/CEIDG/CEIDG.Public.UI/Search.aspx" target="_blank" rel="noopener"><span><span style="font-weight:500">CEIDG</span> <span class="mut">sole proprietors</span></span><span style="color:var(--acc)">Open</span></a></li>
-            <li><a class="lnk" href="https://ekrs.ms.gov.pl/web/wyszukiwarka-krs/strona-glowna/" target="_blank" rel="noopener"><span><span style="font-weight:500">KRS</span> <span class="mut">corporate registry</span></span><span style="color:var(--acc)">Open</span></a></li>
-            <li><a class="lnk" href="https://www.bik.pl/" target="_blank" rel="noopener"><span><span style="font-weight:500">BIK</span> <span class="mut">credit bureau</span></span><span style="color:var(--acc)">Open</span></a></li>
-          </ul>
-        </section>
-
-        <section id="pane-stats" class="sec" style="display:none">
-          <dl class="kv" id="stats-dl"></dl>
-          <span class="mut" style="font-size:12px">Metrics computed live from SQLite.</span>
-        </section>
-      </aside>
-    </div>
-  </div>
-</div>
-
-<div class="modal-bg" id="req-modal" role="dialog" aria-modal="true" aria-labelledby="req-title">
-  <div class="modal-box">
-    <h2 id="req-title">Request additional documents</h2>
-    <p class="mut" style="margin:4px 0 10px">The applicant (client or advisor) gets a chat message and the case status changes to <b>Waiting for additional documents</b>.</p>
-    <div id="req-types" class="req-types"></div>
-    <label for="req-msg" class="mut" style="display:block;margin-top:10px">Message to the applicant</label>
-    <textarea id="req-msg" rows="3" style="width:100%"></textarea>
-    <div class="err" id="req-err"></div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
-      <button class="btn btn-sec" type="button" id="req-cancel">Cancel</button>
-      <button class="btn btn-pri" type="button" id="req-send">Send request</button>
-    </div>
-  </div>
-</div>
-
-<script>
-const USERS = { analyst_1: [1, 'Analyst', 50000], senior_1: [2, 'Senior analyst', 100000], manager_1: [3, 'Credit manager', 200000], committee_1: [4, 'Credit committee', Infinity] };
-let ANALYST = 'analyst_1';
-try { const u = localStorage.getItem('cr-user'); if (u && USERS[u]) ANALYST = u; } catch (e) {}
-const MY_LEVEL = USERS[ANALYST][0];
-const STATUSES = [
-  { k: 'avail', label: 'Available', color: '#16a34a' },
-  { k: 'break', label: 'Break', color: '#d97706' },
-  { k: 'meet', label: 'Meeting', color: '#2563eb' },
-  { k: 'train', label: 'Training', color: '#7c3aed' },
-  { k: 'admin', label: 'Admin tasks', color: '#6b7280' }
-];
-const DM = {
-  APPROVE: { label: 'Approve', cls: 'b-APPROVE' },
-  MANUAL_REVIEW: { label: 'Manual review', cls: 'b-MANUAL_REVIEW' },
-  REJECT: { label: 'Reject', cls: 'b-REJECT' }
-};
-const FLAGS = {
-  avgdpdtolclosure24_3658938P: 'Average DPD',
-  pmtnum_254L: 'Payment count (missing)'
-};
-
-let state = {
-  theme: 'light',
-  filter: 'ALL',
-  side: 'chat',
-  items: [],
-  statusEvents: [],
-  curStatus: 'avail',
-  threadId: null,
-  messages: [],
-  openMenu: null,
-  lastSync: new Date()
-};
-
-try {
-  const t = localStorage.getItem('cr-theme');
-  if (t === 'light' || t === 'gray' || t === 'dark') state.theme = t;
-} catch (e) {}
-
-const fmtPct = (v) => v.toFixed(2) + ' %';
-const fmtTime = (iso) => (iso ? iso.slice(11, 19) : '—');
-const fmtHM = (iso) => (iso ? iso.slice(11, 16) : '—');
-const parseUtc = (s) => new Date(s.replace(' ', 'T') + 'Z');
-const fmtDur = (ms) => {
-  const sec = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const pad = (n) => (n < 10 ? '0' : '') + n;
-  return (h > 0 ? h + 'h ' : '') + m + 'm ' + pad(sec % 60) + 's';
-};
-
-const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const WAITING = 'WAITING_FOR_ADDITIONAL_DOCUMENTS';
-let DOC_TYPES = {};
-
-const PROD = { CASH_LOAN: 'Cash loan', CONSOLIDATION: 'Consolidation', OVERDRAFT: 'Overdraft', CREDIT_CARD: 'Credit card', INSTALMENT_0: '0% instalments', BNPL: 'BNPL' };
-function requestCell(d) {
-  const p = d.policy || {};
-  const head = d.product_type ? `${PROD[d.product_type] || d.product_type} · ${Number(d.amount || 0).toLocaleString('en-US')} PLN${d.term_months ? ' / ' + d.term_months + ' m' : ''}` : `<span class="mut">Model-only case</span>`;
-  const trig = (p.trigger_codes || []).map((t) => `<span class="badge b-MANUAL_REVIEW" title="${esc((p.trigger_labels || {})[t] || t)}" style="margin:2px 4px 0 0;font-size:11px">${esc(t)}</span>`).join('');
-  return `<div>${head}</div><div>${trig}</div>`;
-}
-function gradeCell(d) {
-  const p = d.policy || {};
-  const lvl = d.required_authority || p.required_authority;
-  if (!p.risk_grade && !lvl) { const m = DM[d.decision] || { label: d.decision, cls: '' }; return `<span class="badge ${m.cls}">${m.label}</span>`; }
-  const over = lvl && lvl > MY_LEVEL;
-  const SEG = { SIGMA_HIGH: 'Sigma high', SIGMA_LOW: 'Sigma low', ALPHA_HIGH: 'Alpha high', ALPHA_LOW: 'Alpha low', BETA_HIGH: 'Beta high', BETA_LOW: 'Beta low' };
-  return `<span class="badge" style="border:1px solid var(--line)">${esc(SEG[p.risk_grade] || p.risk_grade || '?')}</span>${p.scores && p.scores.internal_score ? `<span class="mut" style="font-size:11px"> ${p.scores.internal_score} pts</span>` : ''}
-    <div class="docs-cell ${over ? '' : 'mut'}" style="${over ? 'color:#b91c1c' : ''}">L${lvl || 1} ${over ? '· above you' : ''}</div>`;
-}
-function sampleBadge(d) { return d.is_sample ? '<span class="flag" style="border:1px dashed var(--line)" title="Synthetic data from the internal generator">SAMPLE</span>' : ''; }
-
-function flagBadges(d) {
-  const f = d.client_flags || {};
-  return (f.blacklisted ? '<span class="flag flag-bl" title="Client permanently blacklisted">BLACKLIST</span>' : '')
-    + (f.bypass ? '<span class="flag flag-bp" title="Whitelisted: automatic rules do not reject">BYPASS</span>' : '');
-}
-
-function docsCell(d) {
-  const x = d.docs;
-  if (!x || (!x.required && !x.uploaded)) return '<span class="mut docs-cell">no documents</span>';
-  const all = x.required && x.verified === x.required;
-  const cls = x.rejected ? 'b-REJECT' : (all ? 'b-APPROVE' : 'b-MANUAL_REVIEW');
-  const extra = [];
-  if (x.pending) extra.push(`${x.pending} to review`);
-  if (x.rejected) extra.push(`${x.rejected} rejected`);
-  if (x.provided < x.required) extra.push(`${x.required - x.provided} missing`);
-  return `<span class="badge ${cls}">${x.verified}/${x.required} verified</span>`
-    + `<div class="mut docs-cell">${x.uploaded} uploaded${extra.length ? ' · ' + extra.join(' · ') : ''}</div>`;
-}
-
-function inboxStatus(d) {
-  if (d.status === WAITING) {
-    return `<span class="badge b-MANUAL_REVIEW">Waiting for additional documents</span><div class="mut docs-cell">requested ${fmtHM(d.docs_requested_at)} UTC</div>`;
-  }
-  const back = d.docs_resubmitted_at ? `<div class="mut docs-cell">docs received ${fmtHM(d.docs_resubmitted_at)} UTC</div>` : '';
-  return `<span>In review</span><div class="mut docs-cell">claimed ${fmtHM(d.claimed_at)} UTC</div>${back}`;
-}
-
-let reqCaseId = null;
-function openRequestDocs(id) {
-  state.openMenu = null;
-  reqCaseId = id;
-  document.getElementById('req-title').textContent = `Request additional documents · #${id}`;
-  document.getElementById('req-types').innerHTML = Object.entries(DOC_TYPES)
-    .map(([k, v]) => `<label><input type="checkbox" value="${k}"> ${esc(v)}</label>`).join('');
-  document.getElementById('req-msg').value = '';
-  document.getElementById('req-err').textContent = '';
-  document.getElementById('req-modal').classList.add('open');
-}
-document.getElementById('req-cancel').onclick = () => document.getElementById('req-modal').classList.remove('open');
-document.getElementById('req-send').onclick = async () => {
-  const types = [...document.querySelectorAll('#req-types input:checked')].map((i) => i.value);
-  const res = await fetch(`/decisions/${reqCaseId}/request-documents`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ analyst: ANALYST, doc_types: types, message: document.getElementById('req-msg').value })
-  });
-  if (!res.ok) { document.getElementById('req-err').textContent = (await res.json()).detail || 'Request failed'; return; }
-  document.getElementById('req-modal').classList.remove('open');
-  state.threadId = reqCaseId;
-  await loadAll();
-};
-
-async function flagClient(id, action) {
-  setErr('');
-  state.openMenu = null;
-  const labels = {
-    BLACKLIST: 'BLACKLIST this client PERMANENTLY? All future applications will be auto-rejected and this cannot be undone.\n\nReason (min 10 chars):',
-    BYPASS: 'Add client to the whitelist (BYPASS)? Automatic rules will no longer reject their applications; an analyst still decides.\n\nReason (min 10 chars):',
-    REVOKE_BYPASS: 'Revoke BYPASS for this client?\n\nReason (min 10 chars):'
-  };
-  const reason = prompt(labels[action]);
-  if (reason === null) return;
-  const res = await fetch(`/decisions/${id}/client-flag`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ analyst: ANALYST, action, reason })
-  });
-  if (!res.ok) { setErr((await res.json()).detail || 'Flag update failed'); return; }
-  await loadAll();
-}
-
-function clientMap(items) {
-  const keys = [];
-  items.forEach((d) => {
-    const dob = d.input_features?.dateofbirth_337D ?? 'missing';
-    if (!keys.includes(dob)) keys.push(dob);
-  });
-  return (d) => {
-    const dob = d.input_features?.dateofbirth_337D ?? 'missing';
-    return 'Client ' + String.fromCharCode(65 + (keys.indexOf(dob) % 26));
-  };
-}
-
-function setErr(msg) {
-  document.getElementById('err-box').textContent = msg || '';
-}
-
-function renderThemes() {
-  const el = document.getElementById('theme-grp');
-  el.innerHTML = '';
-  document.getElementById('app').dataset.theme = state.theme;
-  [['light', 'Light'], ['gray', 'Gray'], ['dark', 'Dark']].forEach(([k, lbl]) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'btn theme-btn' + (state.theme === k ? ' on' : '');
-    b.textContent = lbl;
-    b.setAttribute('aria-pressed', state.theme === k);
-    b.onclick = () => {
-      state.theme = k;
-      try { localStorage.setItem('cr-theme', k); } catch (e) {}
-      renderThemes();
-    };
-    el.appendChild(b);
-  });
-}
-
-function renderStatus() {
-  document.getElementById('hdr-date').textContent = new Date().toLocaleDateString('en-GB');
-  const cur = STATUSES.find((s) => s.k === state.curStatus) || STATUSES[0];
-  document.getElementById('st-dot').style.background = cur.color;
-  document.getElementById('st-label').textContent = cur.label;
-
-  const ev = state.statusEvents;
-  const lastEv = ev.length ? ev[ev.length - 1] : null;
-  const sinceMs = lastEv ? parseUtc(lastEv.created_at).getTime() : Date.now();
-  document.getElementById('st-since').textContent = lastEv
-    ? `since ${fmtHM(lastEv.created_at)} (UTC), elapsed ${fmtDur(Date.now() - sinceMs)}`
-    : 'no status events recorded';
-  document.getElementById('st-sync').textContent = `synced ${state.lastSync.toTimeString().slice(0, 8)} (every 5s)`;
-
-  const btns = document.getElementById('st-btns');
-  btns.innerHTML = '';
-  STATUSES.forEach((s) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'btn st-btn' + (s.k === state.curStatus ? ' on' : '');
-    b.setAttribute('aria-pressed', s.k === state.curStatus);
-    b.innerHTML = `<span class="dot" style="background:${s.color}"></span>${s.label}`;
-    b.onclick = async () => {
-      try {
-        await fetch('/analyst/status', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ analyst: ANALYST, status_key: s.k })
-        });
-        await loadStatus();
-      } catch (e) { setErr(e.message); }
-    };
-    btns.appendChild(b);
-  });
-
-  const totals = {};
-  STATUSES.forEach((s) => (totals[s.k] = 0));
-  ev.forEach((e, i) => {
-    const start = parseUtc(e.created_at).getTime();
-    const end = i < ev.length - 1 ? parseUtc(ev[i + 1].created_at).getTime() : Date.now();
-    totals[e.status_key] = (totals[e.status_key] || 0) + Math.max(0, end - start);
-  });
-  const leg = document.getElementById('st-legend');
-  leg.innerHTML = STATUSES.filter((s) => totals[s.k] > 0)
-    .map((s) => `<li style="display:inline-flex;align-items:center;gap:6px"><span class="dot-sm" style="background:${s.color}"></span>${s.label} ${Math.round(totals[s.k] / 60000)}m</li>`)
-    .join('');
-}
-
-function renderTables() {
-  const getClient = clientMap(state.items);
-  const canTake = state.curStatus === 'avail';
-  const lvlOf = (d) => d.required_authority || (d.policy || {}).required_authority || 1;
-  const SECOND = 'AWAITING_SECOND_APPROVAL';
-  const free = state.items.filter((d) => d.status === 'NEW' || (d.status === 'ESCALATED' && MY_LEVEL >= 2)
-    || (d.status === SECOND && d.recommended_by !== ANALYST && lvlOf(d) <= MY_LEVEL)).sort((a, b) => a.id - b.id);
-  const FILTERS = { ALL: () => true, MINE: (d) => lvlOf(d) <= MY_LEVEL, ESCALATED: (d) => d.status === 'ESCALATED', SECOND: (d) => d.status === SECOND, SAMPLE: (d) => d.is_sample };
-  if (!FILTERS[state.filter]) state.filter = 'ALL';
-  const countOf = (f) => free.filter(FILTERS[f]).length;
-
-  const ft = document.getElementById('filter-tabs');
-  ft.innerHTML = '';
-  [['ALL', 'All'], ['MINE', 'Within my authority'], ['ESCALATED', 'Escalated'], ['SECOND', 'Second approval'], ['SAMPLE', 'Sample data']].forEach(([k, lbl]) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'tab' + (state.filter === k ? ' on' : '');
-    b.textContent = `${lbl} (${countOf(k)})`;
-    b.onclick = () => { state.filter = k; renderTables(); };
-    ft.appendChild(b);
-  });
-
-  const poolAll = free.filter(FILTERS[state.filter]);
-  document.getElementById('inbox-hint').textContent = canTake
-    ? 'Claim a case to start underwriting.'
-    : 'Claiming disabled: set status to Available.';
-
-  const takeNextBtn = document.getElementById('btn-take-next');
-  takeNextBtn.disabled = !canTake || poolAll.length === 0;
-  takeNextBtn.onclick = () => claimNext();
-
-  const poolBody = document.getElementById('pool-body');
-  if (!poolAll.length) {
-    poolBody.innerHTML = '<tr><td colspan="7" class="mut">No applications available in this queue.</td></tr>';
-  } else {
-    poolBody.innerHTML = poolAll.slice(0, 12).map((d) => {
-      const m = DM[d.decision] || { label: d.decision, cls: '' };
-      const flag = FLAGS[d.top_risk_reason] || d.top_risk_reason || '—';
-      return `<tr>
-        <td><span style="font-weight:500">#${d.id}</span> <span class="mut">${esc(d.client_name || getClient(d))}</span>${flagBadges(d)}${sampleBadge(d)}${d.status === 'ESCALATED' ? '<div><span class="badge b-REJECT" style="font-size:11px">ESCALATED</span></div>' : ''}${d.status === SECOND ? `<div><span class="badge b-MANUAL_REVIEW" style="font-size:11px">2ND APPROVAL · by ${esc(d.recommended_by)}</span></div>` : ''}</td>
-        <td>${requestCell(d)}</td>
-        <td style="text-align:right;white-space:nowrap">${fmtPct(d.pd_percent)}</td>
-        <td>${gradeCell(d)}</td>
-        <td>${docsCell(d)}</td>
-        <td class="mut">${fmtTime(d.created_at)}</td>
-        <td style="text-align:right">${d.status === SECOND ? `<a class="btn btn-sec" href="/?id=${d.id}">Review</a>` : `<button class="btn btn-sec" type="button" ${!canTake ? 'disabled' : ''} onclick="claimOne(${d.id})">Claim</button>`}</td>
-      </tr>`;
-    }).join('');
-  }
-  document.getElementById('pool-note').textContent = poolAll.length > 12
-    ? `Showing 12 of ${poolAll.length} cases, oldest first.`
-    : 'Oldest cases first.';
-
-  const mine = state.items.filter((d) => (d.status === 'IN_REVIEW' || d.status === WAITING) && d.assigned_to === ANALYST)
-    .sort((a, b) => (a.status === WAITING) - (b.status === WAITING) || (b.claimed_at || '').localeCompare(a.claimed_at || ''));
-  document.getElementById('mine-note').textContent = mine.length === 0
-    ? 'Empty. Claim a case from the public queue.'
-    : `${mine.length} assigned to you (${mine.filter((d) => d.status === WAITING).length} waiting for documents).`;
-  document.getElementById('mine-wrap').style.display = mine.length ? 'block' : 'none';
-  document.getElementById('mine-body').innerHTML = mine.map((d) => {
-    const m = DM[d.decision] || { label: d.decision, cls: '' };
-    const flag = FLAGS[d.top_risk_reason] || d.top_risk_reason || '—';
-    return `<tr>
-      <td><span style="font-weight:500">#${d.id}</span> <span class="mut">${esc(d.client_name || getClient(d))}</span>${flagBadges(d)}${sampleBadge(d)}</td>
-      <td>${requestCell(d)}</td>
-      <td style="text-align:right;white-space:nowrap">${fmtPct(d.pd_percent)}</td>
-      <td>${gradeCell(d)}</td>
-      <td><a class="lnk" href="/?id=${d.id}&mode=docs">${docsCell(d)}</a></td>
-      <td>${inboxStatus(d)}</td>
-      <td style="text-align:right">
-        <div class="act-row">
-          <a class="lnk btn-open" href="/?id=${d.id}">Open</a>
-          <details class="act-menu" data-menu="${d.id}" ${state.openMenu === d.id ? 'open' : ''}>
-            <summary class="btn btn-sec btn-xs">Actions ▾</summary>
-            <div class="act-pop">
-              ${d.status === 'IN_REVIEW' ? `<button type="button" onclick="openRequestDocs(${d.id})">Request documents…</button>` : ''}
-              ${d.client_id && !d.client_flags?.blacklisted ? (d.client_flags?.bypass
-                ? `<button type="button" onclick="flagClient(${d.id}, 'REVOKE_BYPASS')">Revoke bypass…</button>`
-                : `<button type="button" onclick="flagClient(${d.id}, 'BYPASS')">Bypass (whitelist)…</button>`)
-                + `<button type="button" class="danger" onclick="flagClient(${d.id}, 'BLACKLIST')">Blacklist client…</button>` : ''}
-              ${d.status === 'IN_REVIEW' ? `<button type="button" onclick="releaseOne(${d.id})">Return to public queue</button>` : ''}
-            </div>
-          </details>
+      <section class="card">
+        <div class="sec-head">
+          <h2>Waiting for an analyst <span class="mut" id="pool-n"></span></h2>
+          <button class="btn btn-pri" id="claim-next">Claim next case</button>
         </div>
-      </td>
-    </tr>`;
-  }).join('');
-  document.querySelectorAll('#mine-body details[data-menu]').forEach((el) => {
-    el.addEventListener('toggle', () => {
-      const id = Number(el.dataset.menu);
-      if (el.open) {
-        state.openMenu = id;
-        document.querySelectorAll('#mine-body details[open]').forEach((o) => { if (o !== el) o.open = false; });
-      } else if (state.openMenu === id) state.openMenu = null;
-    });
-  });
+        <div class="filters" id="filters"></div>
+        <table class="t"><thead><tr><th>Case</th><th>Request</th><th>Risk</th><th>Why it is here</th><th>Waiting since</th><th></th></tr></thead>
+          <tbody id="pool"></tbody></table>
+        <span class="mut" style="font-size:12px" id="pool-note"></span>
+      </section>
+    </main>
+  </div>
+</div>
+<script src="/static/nav.js"></script>
+<script>
+const ME = window.CR_USER;
+const MY = { analyst_1: 1, senior_1: 2, manager_1: 3, committee_1: 4 }[ME];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pln = (v) => v == null ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' PLN';
+const PRODUCTS = { CASH_LOAN: 'Cash loan', CONSOLIDATION: 'Consolidation', OVERDRAFT: 'Overdraft', CREDIT_CARD: 'Credit card', INSTALMENT_0: '0 % instalments', BNPL: 'Buy now, pay later' };
+const STATUSES = [['avail', 'Available', '#16a34a'], ['break', 'Break', '#d97706'], ['meet', 'Meeting', '#2563eb'], ['train', 'Training', '#7c3aed'], ['admin', 'Admin tasks', '#6b7280']];
+const STATUS_TXT = { IN_REVIEW: 'In review', WAITING_FOR_ADDITIONAL_DOCUMENTS: 'Waiting for client documents' };
+let items = [], myStatus = 'avail', filter = 'ALL';
 
-  const decided = state.items.filter((d) => d.status === 'DECIDED');
-  const escalated = state.items.filter((d) => d.status === 'ESCALATED');
-  const sameAsModel = decided.filter((d) => d.final_decision === d.decision).length;
-  const overridden = decided.filter((d) => d.final_decision && d.final_decision !== d.decision).length;
-  const pol = state.items.filter((d) => d.policy && d.policy.mode === 'FULL' || ['AUTO_REJECTED', 'AUTO_CLOSED'].includes(d.status));
-  const engApp = pol.filter((d) => d.decided_by === 'ENGINE' && d.final_decision === 'APPROVE').length;
-  const engRej = pol.filter((d) => ['AUTO_REJECTED', 'AUTO_CLOSED'].includes(d.status)).length;
-  const offers = pol.filter((d) => d.status === 'OFFER_PENDING' || (d.policy && d.policy.accepted_offer)).length;
-  const toHuman = pol.filter((d) => (d.policy || {}).outcome === 'MANUAL_REVIEW').length;
-  const autoRate = pol.length ? Math.round(100 * (pol.length - toHuman) / pol.length) + ' %' : '—';
-  document.getElementById('stats-dl').innerHTML = `
-    <dt>Automation rate (no human touch)</dt><dd>${autoRate}</dd>
-    <dt>Engine: approved / rejected / offers</dt><dd>${engApp} / ${engRej} / ${offers}</dd>
-    <dt>Sent to analysts</dt><dd>${toHuman}</dd>
-    <dt>Available in queue</dt><dd>${free.length}</dd>
-    <dt>My inbox</dt><dd>${mine.length}</dd>
-    <dt>Waiting for documents</dt><dd>${state.items.filter((d) => d.status === WAITING).length}</dd>
-    <dt>Blacklisted clients</dt><dd>${new Set(state.items.filter((d) => d.client_flags?.blacklisted).map((d) => d.client_id)).size}</dd>
-    <dt>Decided</dt><dd>${decided.length}</dd>
-    <dt>Escalated</dt><dd>${escalated.length}</dd>
-    <dt>Aligned with model</dt><dd>${sameAsModel}</dd>
-    <dt>Overrides</dt><dd>${overridden}</dd>
-  `;
+const lvlOf = (d) => d.required_authority || (d.policy || {}).required_authority || 1;
+const time = (t) => t ? t.slice(5, 16) : '';
+
+function why(d) {
+  const p = d.policy || {};
+  if (d.status === 'AWAITING_SECOND_APPROVAL') return `Approval recommended by ${esc(d.recommended_by)} — needs a second approver`;
+  if (d.status === 'ESCALATED') return 'Escalated: needs higher authority';
+  const t = Object.values(p.trigger_labels || {});
+  return t.length ? esc(t.slice(0, 2).join(' · ')) + (t.length > 2 ? ` <span class="mut">+${t.length - 2} more</span>` : '') : 'Model risk in the review band';
 }
 
-function renderSideTabs() {
-  const el = document.getElementById('side-tabs');
-  el.innerHTML = '';
-  [['chat', 'Chat'], ['links', 'Registries'], ['stats', 'Metrics']].forEach(([k, lbl]) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'tab' + (state.side === k ? ' on' : '');
-    b.textContent = lbl;
-    b.onclick = () => { state.side = k; renderSideTabs(); };
-    el.appendChild(b);
-  });
-  document.getElementById('pane-chat').style.display = state.side === 'chat' ? 'flex' : 'none';
-  document.getElementById('pane-links').style.display = state.side === 'links' ? 'flex' : 'none';
-  document.getElementById('pane-stats').style.display = state.side === 'stats' ? 'flex' : 'none';
-}
-
-function renderChatThreads() {
-  const mineIds = state.items.filter((d) => (d.status === 'IN_REVIEW' || d.status === WAITING) && d.assigned_to === ANALYST).map((d) => d.id);
-  const topIds = state.items.slice(0, 3).map((d) => d.id);
-  const ids = [...new Set([...mineIds, ...topIds])].sort((a, b) => b - a);
-  if (!state.threadId || !ids.includes(state.threadId)) state.threadId = ids[0] || null;
-
-  const el = document.getElementById('chat-threads');
-  el.innerHTML = '';
-  ids.slice(0, 5).forEach((id) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'tab' + (id === state.threadId ? ' on' : '');
-    b.textContent = '#' + id;
-    b.onclick = async () => { state.threadId = id; renderChatThreads(); await loadMessages(); };
-    el.appendChild(b);
-  });
-  const cur = state.items.find((d) => d.id === state.threadId);
-  document.getElementById('chat-sub').textContent = cur ? `Model decision: ${(DM[cur.decision] || {}).label || cur.decision}` : '';
-}
-
-function renderMessages() {
-  const list = document.getElementById('chat-list');
-  if (!state.messages.length) {
-    list.innerHTML = '<li class="chat-item mut">No messages for this case yet. Send the first one below.</li>';
-    return;
+function needed(d) {
+  if (d.status === 'WAITING_FOR_ADDITIONAL_DOCUMENTS') return '<span class="need">Waiting for the client</span>';
+  if (MY < lvlOf(d)) return `<span class="need blk">Needs level ${lvlOf(d)} — escalate</span>`;
+  const dc = d.docs || {};
+  if (dc.required && dc.verified < dc.required) {
+    const n = dc.required - dc.verified;
+    return `<span class="need">${n} document${n > 1 ? 's' : ''} to verify</span>`;
   }
-  list.innerHTML = state.messages.map((m) => `
-    <li class="chat-item">
-      <div class="mut" style="font-size:12px"><span style="font-weight:500;color:var(--fg)">${esc(m.sender)}</span> <span class="flag" style="border:1px solid var(--line)">${esc(m.sender_role || 'ANALYST')}</span> ${fmtTime(m.created_at)}</div>
-      <div>${esc(m.body)}</div>
-    </li>
-  `).join('');
-  list.scrollTop = list.scrollHeight;
+  return '<span class="need go">Ready for decision</span>';
 }
 
-async function claimOne(id) {
-  setErr('');
-  const res = await fetch(`/decisions/${id}/claim`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ analyst: ANALYST })
+const risk = (d) => `${esc((d.policy || {}).segment_label || '—')}<div class="sub">PD ${d.pd_percent != null ? d.pd_percent.toFixed(1) : '—'} % · level ${lvlOf(d)}</div>`;
+const caseCell = (d) => `<a class="lnk who" href="/case?id=${d.id}">#${d.id}</a> ${esc(d.client_name || '')}${d.is_sample ? ' <span class="badge b-w" style="font-size:11px">SAMPLE</span>' : ''}`
+  + `${d.client_flags?.blacklisted ? ' <span class="badge b-bad">BLACKLIST</span>' : ''}${d.client_flags?.bypass ? ' <span class="badge b-w">BYPASS</span>' : ''}`;
+const reqCell = (d) => `${esc(PRODUCTS[d.product_type] || d.product_type || '—')}<div class="sub">${pln(d.amount)} · ${d.term_months || '—'} m</div>`;
+
+function render() {
+  $('st-btns').innerHTML = STATUSES.map(([k, l, c]) => `<button class="st ${k === myStatus ? 'on' : ''}" data-st="${k}"><span class="dot" style="background:${c}"></span>${l}</button>`).join('');
+  $('st-note').textContent = myStatus === 'avail' ? 'You can claim cases.' : 'Set yourself to Available to claim cases.';
+  document.querySelectorAll('[data-st]').forEach((b) => b.onclick = async () => {
+    await fetch('/analyst/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ analyst: ME, status_key: b.dataset.st }) });
+    myStatus = b.dataset.st; render();
   });
-  if (!res.ok) { const t = await res.text(); setErr(t); return; }
-  await loadAll();
+
+  const mine = items.filter((d) => ['IN_REVIEW', 'WAITING_FOR_ADDITIONAL_DOCUMENTS'].includes(d.status) && d.assigned_to === ME);
+  $('mine-n').textContent = `(${mine.length})`;
+  $('mine').innerHTML = mine.length ? mine.map((d) => `<tr><td>${caseCell(d)}</td><td>${reqCell(d)}</td><td>${risk(d)}</td><td>${needed(d)}</td>
+    <td class="sub">${esc(STATUS_TXT[d.status] || d.status)}</td><td style="text-align:right"><a class="btn btn-pri" href="/case?id=${d.id}">Open</a></td></tr>`).join('')
+    : '<tr><td colspan="6" class="mut">No cases yet — claim one below.</td></tr>';
+
+  const free = items.filter((d) => d.status === 'NEW' || (d.status === 'ESCALATED' && MY >= 2)
+    || (d.status === 'AWAITING_SECOND_APPROVAL' && d.recommended_by !== ME && lvlOf(d) <= MY)).sort((a, b) => a.id - b.id);
+  const F = { ALL: ['All', () => true], MINE: ['Within my authority', (d) => lvlOf(d) <= MY],
+    SECOND: ['Second approval', (d) => d.status === 'AWAITING_SECOND_APPROVAL'], ESCALATED: ['Escalated', (d) => d.status === 'ESCALATED'] };
+  $('filters').innerHTML = Object.entries(F).map(([k, [l, f]]) => `<button class="${filter === k ? 'on' : ''}" data-f="${k}">${l} (${free.filter(f).length})</button>`).join('');
+  document.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { filter = b.dataset.f; render(); });
+  const pool = free.filter(F[filter][1]);
+  $('pool-n').textContent = `(${free.length})`;
+  const can = myStatus === 'avail';
+  $('claim-next').disabled = !can || !pool.length;
+  $('pool').innerHTML = pool.length ? pool.slice(0, 15).map((d) => `<tr><td>${caseCell(d)}</td><td>${reqCell(d)}</td><td>${risk(d)}</td><td class="need">${why(d)}</td>
+    <td class="sub">${time(d.documents_submitted_at || d.created_at)}</td>
+    <td style="text-align:right">${d.status === 'AWAITING_SECOND_APPROVAL' ? `<a class="btn" href="/case?id=${d.id}">Review</a>`
+      : `<button class="btn" ${can ? '' : 'disabled'} data-claim="${d.id}">Claim</button>`}</td></tr>`).join('')
+    : '<tr><td colspan="6" class="mut">Nothing waiting in this view.</td></tr>';
+  $('pool-note').textContent = pool.length > 15 ? `Showing the 15 oldest of ${pool.length}.` : 'Oldest first.';
+  document.querySelectorAll('[data-claim]').forEach((b) => b.onclick = () => claim(`/decisions/${b.dataset.claim}/claim`));
 }
 
-async function claimNext() {
-  setErr('');
-  const res = await fetch('/decisions/claim-next', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ analyst: ANALYST, decision: 'ALL' })
-  });
-  if (!res.ok) { const t = await res.text(); setErr(t); return; }
-  await loadAll();
+async function claim(url) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ analyst: ME }) });
+  const j = await r.json();
+  if (!r.ok) { $('err').textContent = j.detail; return load(); }
+  location.href = `/case?id=${j.id}`;
 }
 
-async function releaseOne(id) {
-  setErr('');
-  const res = await fetch(`/decisions/${id}/release`, { method: 'POST' });
-  if (!res.ok) { const t = await res.text(); setErr(t); return; }
-  await loadAll();
+async function load() {
+  const [d, s] = await Promise.all([fetch('/decisions?limit=200').then((r) => r.json()), fetch(`/analyst/status?analyst=${ME}`).then((r) => r.json())]);
+  items = d.items; myStatus = s.current || 'avail';
+  render();
 }
 
-async function loadDecisions() {
-  const res = await fetch('/decisions?limit=200');
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  const data = await res.json();
-  state.items = data.items || [];
-  state.lastSync = new Date();
-  renderTables();
-  renderChatThreads();
-}
-
-async function loadStatus() {
-  const res = await fetch(`/analyst/status?analyst=${ANALYST}`);
-  if (!res.ok) return;
-  const data = await res.json();
-  state.curStatus = data.current || 'avail';
-  state.statusEvents = data.events || [];
-  renderStatus();
-  renderTables();
-}
-
-async function loadMessages() {
-  if (!state.threadId) return;
-  const res = await fetch(`/decisions/${state.threadId}/messages`);
-  if (!res.ok) return;
-  const data = await res.json();
-  state.messages = data.items || [];
-  renderMessages();
-}
-
-async function loadAll() {
-  try {
-    await Promise.all([loadDecisions(), loadStatus()]);
-    await loadMessages();
-  } catch (e) { setErr('API error: ' + e.message); }
-}
-
-document.getElementById('chatmsg').addEventListener('input', (e) => {
-  document.getElementById('chat-send').disabled = !e.target.value.trim() || !state.threadId;
-});
-document.getElementById('chat-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const inp = document.getElementById('chatmsg');
-  const txt = inp.value.trim();
-  if (!txt || !state.threadId) return;
-  const res = await fetch(`/decisions/${state.threadId}/messages`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sender: ANALYST, body: txt })
-  });
-  if (res.ok) {
-    inp.value = '';
-    document.getElementById('chat-send').disabled = true;
-    await loadMessages();
-  }
-});
-
-(function () {
-  const us = document.getElementById('user-sel');
-  us.value = ANALYST;
-  us.onchange = () => { try { localStorage.setItem('cr-user', us.value); } catch (e) {} location.reload(); };
-  const sb = document.getElementById('btn-sample');
-  sb.onclick = async () => {
-    if (!confirm('Generate 30 synthetic applications?\n\nThey are created by the internal generator, go through the real decision engine and are flagged SAMPLE.')) return;
-    sb.disabled = true; sb.textContent = 'Generating…';
-    try {
-      const r = await fetch('/admin/sample-data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ count: 30 }) });
-      const b = await r.json();
-      setErr(r.ok ? `Generated ${b.generated} sample applications: ` + Object.entries(b.by_status).map(([k, v]) => `${k} ${v}`).join(', ') : (b.detail || 'Generation failed'));
-      await loadAll();
-    } finally { sb.disabled = false; sb.textContent = 'Generate sample data'; }
-  };
-})();
-renderThemes();
-renderSideTabs();
-fetch('/document-types').then((r) => r.json()).then((x) => { DOC_TYPES = x.types || {}; }).catch(() => {});
-loadAll();
-setInterval(loadAll, 5000);
+$('claim-next').onclick = () => claim('/decisions/claim-next');
+$('btn-sample').onclick = async () => {
+  const b = $('btn-sample'); b.disabled = true; b.textContent = 'Generating…';
+  const r = await fetch('/admin/sample-data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ count: 30 }) });
+  const j = await r.json();
+  $('err').textContent = r.ok ? '' : j.detail;
+  b.disabled = false; b.textContent = 'Generate 30 sample applications';
+  load();
+};
+load();
+setInterval(load, 15000);
 </script>
 </body>
 </html>
