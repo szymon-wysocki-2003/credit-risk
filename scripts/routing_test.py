@@ -38,7 +38,7 @@ EVENTS = {
     "new_credit": 0.04, "short_history": 0.01, "employer_unknown": 0.01, "employer_closed": 0.005,
 }
 SOURCES = [("UOP", 62), ("MANDATE", 8), ("JDG", 10), ("COMPANY", 3), ("PENSION", 10), ("RENTAL", 2),
-           ("ALIMONY", 1), ("BENEFIT_800", 1), ("FOREIGN", 3)]
+           ("FOREIGN", 5)]
 PRODUCTS = [("CASH_LOAN", 60), ("CONSOLIDATION", 8), ("OVERDRAFT", 8), ("CREDIT_CARD", 10),
             ("INSTALMENT_0", 9), ("BNPL", 5)]
 BANDS = "ABCDEF"

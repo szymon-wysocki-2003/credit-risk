@@ -43,8 +43,6 @@ DOCUMENT_TYPES: Dict[str, str] = {
     "COMPANY_REGISTRY_EXTRACT": "Company registry extract (KRS)",
     "FINANCIAL_STATEMENTS": "Company financial statements (balance sheet, P&L)",
     "RENTAL_AGREEMENT": "Rental agreement",
-    "COURT_DECISION": "Court decision / settlement (alimony)",
-    "BENEFIT_DECISION": "Benefit decision (800+)",
     "PENSION_DECISION": "Pension decision (ZUS / KRUS)",
     "DEBT_STATEMENT": "Statement of debts to consolidate",
     "OTHER": "Other supporting document",
@@ -58,8 +56,6 @@ REQUIRED_DOCUMENTS: Dict[str, List[str]] = {
     "JDG": ["TAX_RETURN", "BUSINESS_REGISTRY_EXTRACT", "BANK_STATEMENT"],
     "COMPANY": ["FINANCIAL_STATEMENTS", "COMPANY_REGISTRY_EXTRACT", "BANK_STATEMENT"],
     "RENTAL": ["RENTAL_AGREEMENT", "BANK_STATEMENT"],
-    "ALIMONY": ["COURT_DECISION", "BANK_STATEMENT"],
-    "BENEFIT_800": ["BENEFIT_DECISION", "BANK_STATEMENT"],
     "FOREIGN": ["PROOF_OF_INCOME", "BANK_STATEMENT"],
     "PENSION": ["PENSION_DECISION", "BANK_STATEMENT"],
 }

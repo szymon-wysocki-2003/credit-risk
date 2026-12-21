@@ -90,14 +90,15 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.
 | TR_017 | Employer / own business **not found** in any register, or register unavailable | MANUAL REVIEW + EX_02 |
 | HS_012 | Verified income history on the account (AIS / statements) **shorter than 6 months** (all sources except pension) | REJECT (full assessment) |
 
-**Employer verification.** At stage 1 the client enters the employer's name and NIP (UoP, mandate) or their own business's name and NIP (JDG, company). The engine checks the NIP checksum (DQ_008) and the register status; the analyst sees name, NIP, REGON, register, status and registration date in the case view. Pension, rental, alimony, 800+ and foreign income: no employer check.
+**Employer verification.** At stage 1 the client enters the employer's name and NIP (UoP, mandate) or their own business's name and NIP (JDG, company). The engine checks the NIP checksum (DQ_008) and the register status; the analyst sees name, NIP, REGON, register, status and registration date in the case view. Pension, rental and foreign income: no employer check.
 
 **Eligible income** (net monthly; only the amount verified over the 6-month window counts):
 
 | Source | Payment channel | Min. tenure |
 |---|---|---|
 | Employment contract (UoP) | bank account, or cash with ZUS + employer certificate (TR_006 + EX_01) | 6 months |
-| Mandate contract, company, rental, alimony, 800+, foreign income | bank account only | 6 months |
+| Mandate contract, company, rental, foreign income | bank account only | 6 months |
+| **Alimony, 800+ child benefit** | **not an income source** — supplementary, not entered and not counted in affordability; as the only income → HS_009 | — |
 | Sole trader / B2B (JDG) | bank account only | 12 months |
 | Pension / disability pension | bank account only | none |
 
@@ -190,7 +191,6 @@ logit(PD_INT) = 0.7 · logit(PD_BIK) + 0.3 · logit(PD_ML) + Σ adjustments
 | Income source: UoP / pension | 0 / −0.10 | stable, verifiable |
 | Mandate contract / company | +0.15 | income volatility |
 | Sole trader (JDG) / rental | +0.20 | income volatility |
-| Alimony / 800+ benefit | +0.30 | dependence on third parties, time-limited |
 | Foreign income | +0.35 | FX and verification risk |
 | Tenure < 12 months | +0.25 | probation / early-employment risk |
 | Cash salary (UoP) | +0.30 | weaker verification |
@@ -261,7 +261,7 @@ Existing card and overdraft limits always count in EDS at 5 % of the limit.
 | Symbol | Definition |
 |---|---|
 | **NI** | Net monthly income = **min(verified, declared)** — income read by the system (6-month window, AIS / documents) is never used above the client's declaration; the declared figure alone is used only at pre-screen |
-| **h** | Income haircut: UoP, pension 1.0 · mandate 0.9 · JDG, company, alimony, foreign 0.8 · rental, 800+ 0.7 |
+| **h** | Income haircut: UoP, pension 1.0 · mandate 0.9 · JDG, company, foreign 0.8 · rental 0.7 |
 | **NI_adj** | NI × h — the income the bank relies on |
 | **LC** | Living cost = **max(costs declared by the client, 1,500 + 1,100 per dependent child) + rent**. The client must declare household costs without rent and instalments (mandatory field); the bank never uses less than 1,500 PLN plus 1,100 per dependent child. Housing (mandatory): own home or living with family → no rent; rented → + rent declared by the client. Example: 1 adult + 2 children, own home → 3,700; the same household renting for 1,800 → 5,500 |
 | **EDS** | Existing debt service = **max(bureau, client's declaration)**: bureau = Σ instalments of loans kept + 5 % × Σ credit limits (cards, overdrafts); declaration = loan instalments the client entered (without cards / overdrafts; for consolidation the repaid instalments are deducted) + 5 % × credit card and overdraft limits the client entered (revolving products only). Both fields mandatory, 0 if none |

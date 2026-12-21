@@ -520,7 +520,7 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.<
 | HS_011 | Employer / own business <strong>suspended or closed</strong> in the register (CEIDG, KRS, REGON, VAT white list), looked up by the NIP the client entered | REJECT |
 | TR_017 | Employer / own business <strong>not found</strong> in any register, or register unavailable | MANUAL REVIEW + EX_02 |
 | HS_012 | Verified income history on the account (AIS / statements) <strong>shorter than 6 months</strong> (all sources except pension) | REJECT (full assessment) |</p>
-<p><strong>Employer verification.</strong> At stage 1 the client enters the employer's name and NIP (UoP, mandate) or their own business's name and NIP (JDG, company). The engine checks the NIP checksum (DQ_008) and the register status; the analyst sees name, NIP, REGON, register, status and registration date in the case view. Pension, rental, alimony, 800+ and foreign income: no employer check.</p>
+<p><strong>Employer verification.</strong> At stage 1 the client enters the employer's name and NIP (UoP, mandate) or their own business's name and NIP (JDG, company). The engine checks the NIP checksum (DQ_008) and the register status; the analyst sees name, NIP, REGON, register, status and registration date in the case view. Pension, rental and foreign income: no employer check.</p>
 <p><strong>Eligible income</strong> (net monthly; only the amount verified over the 6-month window counts):</p>
 <table>
 <thead>
@@ -537,9 +537,14 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.<
 <td>6 months</td>
 </tr>
 <tr>
-<td>Mandate contract, company, rental, alimony, 800+, foreign income</td>
+<td>Mandate contract, company, rental, foreign income</td>
 <td>bank account only</td>
 <td>6 months</td>
+</tr>
+<tr>
+<td><strong>Alimony, 800+ child benefit</strong></td>
+<td><strong>not an income source</strong> — supplementary, not entered and not counted in affordability; as the only income → HS_009</td>
+<td>—</td>
 </tr>
 <tr>
 <td>Sole trader / B2B (JDG)</td>
@@ -797,11 +802,6 @@ logit(p) = ln(p / (1 − p))
 <td>Sole trader (JDG) / rental</td>
 <td>+0.20</td>
 <td>income volatility</td>
-</tr>
-<tr>
-<td>Alimony / 800+ benefit</td>
-<td>+0.30</td>
-<td>dependence on third parties, time-limited</td>
 </tr>
 <tr>
 <td>Foreign income</td>
@@ -1071,7 +1071,7 @@ Amounts in PLN. "STP up to" = the largest amount approved without a human (above
 </tr>
 <tr>
 <td><strong>h</strong></td>
-<td>Income haircut: UoP, pension 1.0 · mandate 0.9 · JDG, company, alimony, foreign 0.8 · rental, 800+ 0.7</td>
+<td>Income haircut: UoP, pension 1.0 · mandate 0.9 · JDG, company, foreign 0.8 · rental 0.7</td>
 </tr>
 <tr>
 <td><strong>NI_adj</strong></td>
@@ -2073,19 +2073,19 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td><strong>Decided without an analyst</strong></td>
-<td><strong>4,130 (82.6 %)</strong></td>
+<td><strong>4,136 (82.7 %)</strong></td>
 </tr>
 <tr>
 <td><strong>Sent to an analyst</strong></td>
-<td><strong>870 (17.4 %)</strong></td>
+<td><strong>864 (17.3 %)</strong></td>
 </tr>
 <tr>
 <td>Approved straight-through (incl. accepted counter-offers)</td>
-<td>1,624 (32.5 %)</td>
+<td>1,632 (32.6 %)</td>
 </tr>
 <tr>
 <td>Rejected automatically</td>
-<td>2,183 (43.7 %)</td>
+<td>2,182 (43.6 %)</td>
 </tr>
 </tbody>
 </table>
@@ -2106,27 +2106,27 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 </tr>
 <tr>
 <td>APPROVE</td>
-<td>1,433</td>
-<td>28.7 %</td>
+<td>1,446</td>
+<td>28.9 %</td>
 </tr>
 <tr>
 <td>MANUAL_REVIEW</td>
-<td>684</td>
-<td>13.7 %</td>
+<td>681</td>
+<td>13.6 %</td>
 </tr>
 <tr>
 <td>COUNTER_OFFER</td>
-<td>624</td>
-<td>12.5 %</td>
+<td>618</td>
+<td>12.4 %</td>
 </tr>
 <tr>
 <td>HOLD</td>
-<td>52</td>
+<td>49</td>
 <td>1.0 %</td>
 </tr>
 <tr>
 <td>AUTO_CLOSE</td>
-<td>25</td>
+<td>24</td>
 <td>0.5 %</td>
 </tr>
 </tbody>
@@ -2143,37 +2143,37 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>REJECT</td>
-<td>2,183</td>
-<td>43.7 %</td>
+<td>2,182</td>
+<td>43.6 %</td>
 </tr>
 <tr>
 <td>APPROVE</td>
-<td>1,433</td>
-<td>28.7 %</td>
+<td>1,446</td>
+<td>28.9 %</td>
 </tr>
 <tr>
 <td>MANUAL_REVIEW</td>
-<td>870</td>
-<td>17.4 %</td>
+<td>864</td>
+<td>17.3 %</td>
 </tr>
 <tr>
 <td>OFFER_DECLINED</td>
-<td>246</td>
-<td>4.9 %</td>
+<td>249</td>
+<td>5.0 %</td>
 </tr>
 <tr>
 <td>APPROVE_AFTER_OFFER</td>
-<td>191</td>
-<td>3.8 %</td>
+<td>186</td>
+<td>3.7 %</td>
 </tr>
 <tr>
 <td>HOLD</td>
-<td>52</td>
+<td>49</td>
 <td>1.0 %</td>
 </tr>
 <tr>
 <td>AUTO_CLOSE</td>
-<td>25</td>
+<td>24</td>
 <td>0.5 %</td>
 </tr>
 </tbody>
@@ -2192,62 +2192,56 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tr>
 <td>TR_002</td>
 <td>Amount above the segment's STP limit</td>
-<td>282</td>
-<td>32.4 %</td>
+<td>278</td>
+<td>32.2 %</td>
 </tr>
 <tr>
 <td>TR_014</td>
 <td>Behavioural risk on the account (gambling / crypto / frequent investments)</td>
-<td>132</td>
-<td>15.2 %</td>
+<td>128</td>
+<td>14.8 %</td>
 </tr>
 <tr>
 <td>TR_004</td>
 <td>Thin BIK file on a larger amount</td>
-<td>123</td>
-<td>14.1 %</td>
+<td>125</td>
+<td>14.5 %</td>
 </tr>
 <tr>
 <td>TR_007</td>
 <td>Final instalment at age 70-75</td>
-<td>122</td>
+<td>121</td>
 <td>14.0 %</td>
 </tr>
 <tr>
 <td>VEL_001</td>
 <td>Application velocity</td>
-<td>108</td>
+<td>107</td>
 <td>12.4 %</td>
-</tr>
-<tr>
-<td>TR_015</td>
-<td>Frequent new credit in the last 90 days</td>
-<td>91</td>
-<td>10.5 %</td>
 </tr>
 <tr>
 <td>TR_016</td>
 <td>Payday loans in the last 90 days</td>
 <td>90</td>
-<td>10.3 %</td>
+<td>10.4 %</td>
+</tr>
+<tr>
+<td>TR_015</td>
+<td>Frequent new credit in the last 90 days</td>
+<td>90</td>
+<td>10.4 %</td>
 </tr>
 <tr>
 <td>TR_006</td>
 <td>Cash-paid employment income</td>
-<td>46</td>
-<td>5.3 %</td>
+<td>47</td>
+<td>5.4 %</td>
 </tr>
 <tr>
 <td>DQ_005b</td>
 <td>External database error on a larger amount</td>
-<td>37</td>
-<td>4.3 %</td>
-</tr>
-<tr>
-<td>TR_017</td>
-<td>Employer / own business not confirmed in the register</td>
-<td>29</td>
-<td>3.3 %</td>
+<td>35</td>
+<td>4.1 %</td>
 </tr>
 <tr>
 <td>DQ_003</td>
@@ -2256,10 +2250,16 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <td>3.2 %</td>
 </tr>
 <tr>
+<td>TR_017</td>
+<td>Employer / own business not confirmed in the register</td>
+<td>28</td>
+<td>3.2 %</td>
+</tr>
+<tr>
 <td>TR_003</td>
 <td>BIK and ML model scores disagree strongly</td>
-<td>15</td>
-<td>1.7 %</td>
+<td>16</td>
+<td>1.9 %</td>
 </tr>
 <tr>
 <td>RF_001</td>
@@ -2282,39 +2282,39 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>Sigma high</td>
-<td>264</td>
-<td>145</td>
-<td>50</td>
+<td>267</td>
+<td>150</td>
+<td>49</td>
 </tr>
 <tr>
 <td>Sigma low</td>
-<td>608</td>
+<td>601</td>
 <td>341</td>
-<td>92</td>
+<td>95</td>
 </tr>
 <tr>
 <td>Alpha high</td>
-<td>772</td>
-<td>404</td>
-<td>146</td>
+<td>779</td>
+<td>406</td>
+<td>147</td>
 </tr>
 <tr>
 <td>Alpha low</td>
-<td>881</td>
-<td>422</td>
-<td>203</td>
+<td>879</td>
+<td>420</td>
+<td>200</td>
 </tr>
 <tr>
 <td>Beta high</td>
-<td>848</td>
-<td>265</td>
-<td>268</td>
+<td>849</td>
+<td>267</td>
+<td>263</td>
 </tr>
 <tr>
 <td>Beta low</td>
-<td>317</td>
-<td>47</td>
-<td>111</td>
+<td>320</td>
+<td>48</td>
+<td>110</td>
 </tr>
 </tbody>
 </table>
@@ -2330,22 +2330,22 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>RS_003</td>
-<td>857</td>
+<td>853</td>
 <td>17.1 %</td>
 </tr>
 <tr>
 <td>HS_003</td>
-<td>281</td>
-<td>5.6 %</td>
+<td>274</td>
+<td>5.5 %</td>
 </tr>
 <tr>
 <td>HS_010</td>
-<td>189</td>
+<td>190</td>
 <td>3.8 %</td>
 </tr>
 <tr>
 <td>HS_007</td>
-<td>160</td>
+<td>161</td>
 <td>3.2 %</td>
 </tr>
 <tr>
@@ -2355,23 +2355,23 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 </tr>
 <tr>
 <td>HS_005</td>
-<td>93</td>
+<td>95</td>
 <td>1.9 %</td>
 </tr>
 <tr>
-<td>BH_001</td>
+<td>RS_004</td>
 <td>60</td>
 <td>1.2 %</td>
 </tr>
 <tr>
-<td>RS_004</td>
-<td>58</td>
+<td>BH_001</td>
+<td>59</td>
 <td>1.2 %</td>
 </tr>
 <tr>
 <td>HS_001</td>
-<td>58</td>
-<td>1.2 %</td>
+<td>56</td>
+<td>1.1 %</td>
 </tr>
 <tr>
 <td>FR_003</td>
@@ -2380,27 +2380,27 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 </tr>
 <tr>
 <td>FR_002</td>
-<td>41</td>
+<td>40</td>
 <td>0.8 %</td>
 </tr>
 <tr>
 <td>HS_012</td>
-<td>34</td>
+<td>35</td>
 <td>0.7 %</td>
 </tr>
 <tr>
 <td>HS_002</td>
-<td>28</td>
+<td>30</td>
 <td>0.6 %</td>
 </tr>
 <tr>
 <td>HS_006</td>
-<td>24</td>
+<td>25</td>
 <td>0.5 %</td>
 </tr>
 <tr>
 <td>RS_001</td>
-<td>24</td>
+<td>25</td>
 <td>0.5 %</td>
 </tr>
 <tr>
@@ -2409,12 +2409,12 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <td>0.4 %</td>
 </tr>
 <tr>
-<td>RS_006</td>
-<td>17</td>
-<td>0.3 %</td>
+<td>PR_001</td>
+<td>20</td>
+<td>0.4 %</td>
 </tr>
 <tr>
-<td>PR_001</td>
+<td>RS_006</td>
 <td>17</td>
 <td>0.3 %</td>
 </tr>
@@ -2444,33 +2444,33 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>BIK</td>
-<td>5</td>
-<td>17</td>
+<td>6</td>
+<td>16</td>
 <td>22</td>
 </tr>
 <tr>
 <td>BIG</td>
-<td>9</td>
-<td>16</td>
-<td>25</td>
+<td>8</td>
+<td>14</td>
+<td>22</td>
 </tr>
 <tr>
 <td>KRD</td>
 <td>6</td>
-<td>12</td>
-<td>18</td>
+<td>13</td>
+<td>19</td>
 </tr>
 <tr>
 <td>CRIF</td>
-<td>5</td>
+<td>4</td>
 <td>12</td>
-<td>17</td>
+<td>16</td>
 </tr>
 <tr>
 <td><strong>All</strong></td>
-<td><strong>25</strong></td>
-<td><strong>57</strong></td>
-<td><strong>82</strong></td>
+<td><strong>24</strong></td>
+<td><strong>55</strong></td>
+<td><strong>79</strong></td>
 </tr>
 </tbody>
 </table></body></html>

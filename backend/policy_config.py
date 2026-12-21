@@ -28,8 +28,6 @@ INCOME_SOURCES = {
     "JDG": ("Sole trader / B2B (JDG)", True, 12, False),
     "COMPANY": ("Company owner / partner", True, 6, True),
     "RENTAL": ("Rental income", True, 6, True),
-    "ALIMONY": ("Alimony", True, 6, True),
-    "BENEFIT_800": ("800+ child benefit", True, 6, True),
     "FOREIGN": ("Foreign income", True, 6, True),
     "PENSION": ("Pension / disability pension", True, 0, False),
 }
@@ -71,7 +69,7 @@ SCORE_DISAGREEMENT_LOGIT = 2.0      # TR_003: |logit(PD_BIK) - logit(PD_ML)| abo
 W_BIK, W_ML = 0.7, 0.3
 THIN_FILE_PENALTY = 0.30            # no BIK score: W_BIK = 0, W_ML = 1, + penalty
 ADJ_INCOME_SOURCE = {"UOP": 0.0, "PENSION": -0.10, "MANDATE": 0.15, "JDG": 0.20, "COMPANY": 0.15,
-                     "RENTAL": 0.20, "ALIMONY": 0.30, "BENEFIT_800": 0.30, "FOREIGN": 0.35}
+                     "RENTAL": 0.20, "FOREIGN": 0.35}
 ADJ_TENURE_UNDER_12M = 0.25
 ADJ_CASH_SALARY = 0.30
 ADJ_AGE_UNDER_25 = 0.20
@@ -101,7 +99,8 @@ BANK_MAX_EXPOSURE = 300_000
 
 # ---- Layer 3: affordability ----
 INCOME_HAIRCUT = {"UOP": 1.0, "PENSION": 1.0, "MANDATE": 0.9, "JDG": 0.8, "COMPANY": 0.8,
-                  "RENTAL": 0.7, "ALIMONY": 0.8, "BENEFIT_800": 0.7, "FOREIGN": 0.8}
+                  "RENTAL": 0.7, "FOREIGN": 0.8}
+# Alimony and 800+ child benefit are supplementary, not an income source: not entered, not counted (HS_009 if given).
 DSTI_BANDS = [(3_000, 0.40), (6_000, 0.50), (float("inf"), 0.60)]  # (income upper bound, max DSTI)
 REVOLVING_INSTALMENT_RATE = 0.05   # monthly burden of a card / overdraft limit
 # Living cost: the client must declare monthly household costs; the bank uses

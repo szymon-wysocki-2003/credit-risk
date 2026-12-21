@@ -346,3 +346,9 @@ def test_declared_revolving_limits():
     assert a["existing_instalments"] == 400 and a["existing_exposure"] == 8_000           # bureau higher
     a = ev(**{"applicant.declared_limits": 6_000, "applicant.declared_instalments": 300})["affordability"]
     assert a["existing_instalments"] == 600                                               # 300 + 5 % of 6,000
+
+
+def test_alimony_and_800_plus_are_not_income():
+    for src in ("ALIMONY", "BENEFIT_800"):
+        assert src not in C.INCOME_SOURCES
+        assert ev(**{"income.source": src, "employer": None})["decisive_code"] == "HS_009"
