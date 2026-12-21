@@ -13,7 +13,7 @@ from backend import policy_config as C
 from backend.db import audit, get_conn, now_utc
 from backend.documents import ensure_no_open_application, load_owned_application, upsert_client
 from backend.identity import normalize_id_number, pesel_birth_date
-from backend.policy import evaluate, expected_income_window_end, required_documents_for
+from backend.policy import apply_review_route, evaluate, expected_income_window_end, required_documents_for
 from backend.simulation import SCENARIOS, sample_features, simulate_bureau
 from backend.workflow import add_message, client_flag_state
 
@@ -319,15 +319,7 @@ def respond_to_offer(decision_id: int, payload: OfferAction):
             route = aff.get("exception_route") or []
             if not route:
                 raise HTTPException(status_code=409, detail="Individual review is not available for this request.")
-            trig = {"EX_02": "TR_011", "EX_03": "TR_005", "EX_04": "TR_009", "EX_05": "TR_010", "EX_06": "TR_012"}
-            prev["outcome"] = "MANUAL_REVIEW"
-            prev["exceptions_required"] = sorted(set(prev.get("exceptions_required", []) + route))
-            prev["exception_labels"] = {e: C.EXCEPTIONS[e][0] for e in prev["exceptions_required"]}
-            for e in route:
-                prev["trigger_codes"].append(trig[e])
-                prev["trigger_labels"][trig[e]] = C.TRIGGERS[trig[e]]
-            prev["required_authority"] = max([prev["required_authority"]] + [C.EXCEPTIONS[e][1] for e in route])
-            prev["required_authority_label"] = C.AUTHORITY_LEVELS[prev["required_authority"]][0]
+            apply_review_route(prev, route)
             prev["affordability"]["offer"] = {"amount": aff["requested_amount"], "term": aff["requested_term"],
                                               "instalment": aff["requested"]["instalment"]}
             audit(conn, "client", "CLIENT", "OFFER_REVIEW_REQUESTED", decision_id, row["client_id"], exceptions=route)

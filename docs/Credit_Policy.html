@@ -868,7 +868,7 @@ Amounts in PLN. "STP up to" = the largest amount approved without a human (above
 <td>Cash loan</td>
 <td>1,000 – 250,000</td>
 <td>6 – 120 m</td>
-<td>14.9 %</td>
+<td>14.4 %</td>
 <td>✓</td>
 <td>✓</td>
 <td>✓</td>
@@ -886,7 +886,7 @@ Amounts in PLN. "STP up to" = the largest amount approved without a human (above
 <td>Overdraft</td>
 <td>500 – 30,000</td>
 <td>12 m (renewable)</td>
-<td>revolving</td>
+<td>14.4 % (revolving)</td>
 <td>✓</td>
 <td>✓</td>
 <td>✓</td>
@@ -895,7 +895,7 @@ Amounts in PLN. "STP up to" = the largest amount approved without a human (above
 <td>Credit card</td>
 <td>500 – 50,000</td>
 <td>12 m (renewable)</td>
-<td>revolving</td>
+<td>14.4 % (revolving)</td>
 <td>✓</td>
 <td>✓</td>
 <td>✓</td>
@@ -1078,18 +1078,18 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 </tr>
 <tr>
 <td>I(80,000; 60)</td>
-<td>annuity at 14.9 %</td>
-<td>1,899</td>
+<td>annuity at 14.4 %</td>
+<td>1,878</td>
 </tr>
 <tr>
 <td>DSTI / DTI / LTI</td>
-<td>2,499 / 7,000; 97,000 / 84,000; 80,000 / 84,000</td>
-<td>35.7 % ✓ · 1.15 ✓ · 0.95 ✓</td>
+<td>2,478 / 7,000; 97,000 / 84,000; 80,000 / 84,000</td>
+<td>35.4 % ✓ · 1.15 ✓ · 0.95 ✓</td>
 </tr>
 <tr>
 <td>Residual income</td>
-<td>7,000 − 2,500 − 600 − 1,899</td>
-<td>2,001 ≥ 400 ✓</td>
+<td>7,000 − 2,500 − 600 − 1,878</td>
+<td>2,022 ≥ 400 ✓</td>
 </tr>
 <tr>
 <td>A_max</td>
@@ -1144,7 +1144,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 <tr>
 <td>RF_001</td>
 <td>Politically exposed person</td>
-<td>source of funds, enhanced due diligence (min. level 2)</td>
+<td>source of funds, enhanced due diligence; senior-management approval (min. level 3)</td>
 </tr>
 <tr>
 <td>VEL_001</td>
@@ -1271,7 +1271,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 </table>
 <p><strong>Never exceptionable:</strong> Layer 0–2 rules (data, hard stops, fraud), BIK &lt; 400, PD_INT &gt; 12.5 %, PD_ML &gt; 25 %, product range (PR_001), BNPL in Beta (RS_004). Rules that cannot be excepted can be overridden only by BYPASS (whitelist), and only for RS_001–RS_006, HS_003, HS_004, HS_007, HS_010 — never for fraud, sanctions, bankruptcy or the blacklist.</p>
 <h3>4.3 Delegation of authority (DoA)</h3>
-<p>Required level = max(level by total exposure after the loan, level of every exception, PEP → 2, BYPASS → 3).</p>
+<p>Required level = max(level by total exposure after the loan, level of every exception, PEP → 3, BYPASS → 3).</p>
 <table>
 <thead>
 <tr>
@@ -1643,7 +1643,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 <tr>
 <td>29</td>
 <td>PEP</td>
-<td>MANUAL RF_001, level ≥ 2</td>
+<td>MANUAL RF_001, level ≥ 3</td>
 </tr>
 <tr>
 <td>30</td>
@@ -1687,6 +1687,133 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 </tr>
 </tbody>
 </table>
+<h2>Appendix E — Legal and regulatory compliance review (2026-12-21)</h2>
+<p>Review of policy <code>retail-2.0</code> against Polish law and KNF Recommendation T. <strong>Status: desk review for a portfolio project — not legal advice; a bank would need sign-off from Compliance and Legal.</strong> Where the source text could not be read, the item is marked <em>to verify</em> rather than assumed.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Requirement</th>
+<th>Source</th>
+<th>Policy</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Maximum interest = 2 × (NBP reference rate + 3.5 pp) = <strong>14.5 %</strong> at reference rate 3.75 %</td>
+<td>Civil Code art. 359 §2¹; RPP decision Dec 2026</td>
+<td>Cash loan was 14.9 % → <strong>lowered to 14.4 %</strong>; cards / overdrafts 14.4 %; consolidation 12.9 %; 0 % products. Parameter <code>MAX_NOMINAL_RATE</code>, test fails if any product exceeds it</td>
+<td><strong>Fixed</strong></td>
+</tr>
+<tr>
+<td>2</td>
+<td>Cap on non-interest costs</td>
+<td>Consumer Credit Act art. 36a</td>
+<td>No fees or commissions in the demo products (<code>NON_INTEREST_COSTS = 0</code>)</td>
+<td>Compliant</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Creditworthiness assessment before granting; refusal if negative</td>
+<td>Banking Law art. 70; Consumer Credit Act art. 9</td>
+<td>Layers 0–3, verified income, A_max; no approval without passing AF_001–AF_006 or a catalogued exception</td>
+<td>Compliant</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Information which database caused the refusal</td>
+<td>Consumer Credit Act art. 9 ust. 3</td>
+<td>RJ_BIK, RJ_BIG messages name the bureau</td>
+<td>Compliant</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Free written explanation of the creditworthiness assessment, also for automated assessments</td>
+<td>Banking Law art. 70a, art. 105a ust. 1a; Consumer Credit Act art. 10 ust. 2</td>
+<td>Added to every automated refusal message; decision stores every rule, score factor and limit, so the explanation can be produced</td>
+<td><strong>Fixed</strong> (message)</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Automated decision: human intervention, express view, contest</td>
+<td>GDPR art. 22</td>
+<td>Message + chat; client can request individual review; analyst queue</td>
+<td>Compliant</td>
+</tr>
+<tr>
+<td>7</td>
+<td>DtI / DSTI limits set by the bank; historically recommended ≤ 50 % (income ≤ average wage) and ≤ 65 % (above)</td>
+<td>KNF Recommendation T (2010, amended 2013)</td>
+<td>DSTI 40 % / 50 % / 60 % by income band, capped by segment (40–60 %) — at or below the historical KNF levels</td>
+<td>Compliant (conservative)</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Income verification on documents / reliable sources</td>
+<td>Recommendation T; Consumer Credit Act art. 9</td>
+<td>6-month verified window, AIS or documents, FR_002 mismatch check, haircuts for volatile income</td>
+<td>Compliant</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Use of credit bureau data</td>
+<td>Recommendation T; Banking Law art. 105</td>
+<td>BIK, BIG, KRD, CRIF checked before every decision; consents DQ_001</td>
+<td>Compliant</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Maximum maturity of consumer credit (some sources mention 8 years / 96 months)</td>
+<td>Recommendation T — <strong>official text not retrieved</strong></td>
+<td>Cash and consolidation loans up to 120 months</td>
+<td><strong>To verify</strong> against the KNF text; if confirmed, set term_max to 96</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Scoring model documentation, validation and monitoring</td>
+<td>Recommendation T; Recommendation W (model risk)</td>
+<td>Out-of-time validation of the ML model, routing test, version stored with every decision; formal periodic validation not yet defined</td>
+<td><strong>Partly</strong> — add a monitoring/validation schedule</td>
+</tr>
+<tr>
+<td>12</td>
+<td>PEP: enhanced due diligence, senior-management approval</td>
+<td>AML Act (art. 46)</td>
+<td>RF_001 → manual review, min. authority raised from 2 to <strong>3</strong> (credit manager)</td>
+<td><strong>Fixed</strong> (conservative interpretation)</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Consumer credit limit of the Act</td>
+<td>Consumer Credit Act art. 3 (255,550 PLN; 437,700 PLN under CCD2)</td>
+<td>Bank maximum exposure 300,000 PLN; products up to 250,000 PLN — within the Act's scope</td>
+<td>Compliant</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Age criteria must be risk-justified, not discriminatory</td>
+<td>Equal-treatment rules</td>
+<td>18 at application, 75 at maturity, justified by repayment horizon; TR_007 is a review, not a refusal</td>
+<td>Compliant</td>
+</tr>
+<tr>
+<td>15</td>
+<td>CCD2 (Directive 2023/2225) — applies from 20 Nov 2026; Polish act (draft UC171) not yet adopted</td>
+<td>CCD2</td>
+<td>Already met: assessment on real financial situation, right to human review, explanations, BNPL assessed like other credit</td>
+<td>Monitor the Polish act</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Sandbox</td>
+<td>—</td>
+<td>No real bureau, AIS or identity is queried; all data synthetic</td>
+<td>n/a</td>
+</tr>
+</tbody>
+</table>
 <h2>Appendix B — Calibration and routing test</h2>
 <p><code>scripts/routing_test.py</code> runs a synthetic applicant population (bureau events, income, debt and product mix; BIK correlated with the real ML score) through the real model and engine. Results and the full breakdown: Part III.</p>
 <p>Calibration decisions taken from the test (v2.0 final):
@@ -1717,19 +1844,19 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td><strong>Decided without an analyst</strong></td>
-<td><strong>4,127 (82.5 %)</strong></td>
+<td><strong>4,130 (82.6 %)</strong></td>
 </tr>
 <tr>
 <td><strong>Sent to an analyst</strong></td>
-<td><strong>873 (17.5 %)</strong></td>
+<td><strong>870 (17.4 %)</strong></td>
 </tr>
 <tr>
 <td>Approved straight-through (incl. accepted counter-offers)</td>
-<td>2,241 (44.8 %)</td>
+<td>2,249 (45.0 %)</td>
 </tr>
 <tr>
 <td>Rejected automatically</td>
-<td>1,536 (30.7 %)</td>
+<td>1,530 (30.6 %)</td>
 </tr>
 </tbody>
 </table>
@@ -1745,28 +1872,28 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>APPROVE</td>
-<td>2,053</td>
-<td>41.1 %</td>
+<td>2,067</td>
+<td>41.3 %</td>
 </tr>
 <tr>
 <td>REJECT</td>
-<td>1,533</td>
-<td>30.7 %</td>
-</tr>
-<tr>
-<td>COUNTER_OFFER</td>
-<td>668</td>
-<td>13.4 %</td>
+<td>1,527</td>
+<td>30.5 %</td>
 </tr>
 <tr>
 <td>MANUAL_REVIEW</td>
-<td>665</td>
+<td>663</td>
 <td>13.3 %</td>
 </tr>
 <tr>
+<td>COUNTER_OFFER</td>
+<td>660</td>
+<td>13.2 %</td>
+</tr>
+<tr>
 <td>HOLD</td>
-<td>56</td>
-<td>1.1 %</td>
+<td>58</td>
+<td>1.2 %</td>
 </tr>
 <tr>
 <td>AUTO_CLOSE</td>
@@ -1787,18 +1914,18 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>APPROVE</td>
-<td>2,053</td>
-<td>41.1 %</td>
+<td>2,067</td>
+<td>41.3 %</td>
 </tr>
 <tr>
 <td>REJECT</td>
-<td>1,536</td>
-<td>30.7 %</td>
+<td>1,530</td>
+<td>30.6 %</td>
 </tr>
 <tr>
 <td>MANUAL_REVIEW</td>
-<td>873</td>
-<td>17.5 %</td>
+<td>870</td>
+<td>17.4 %</td>
 </tr>
 <tr>
 <td>OFFER_DECLINED</td>
@@ -1807,17 +1934,17 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 </tr>
 <tr>
 <td>APPROVE_AFTER_OFFER</td>
-<td>188</td>
-<td>3.8 %</td>
+<td>182</td>
+<td>3.6 %</td>
 </tr>
 <tr>
 <td>HOLD</td>
-<td>56</td>
-<td>1.1 %</td>
+<td>58</td>
+<td>1.2 %</td>
 </tr>
 <tr>
 <td>AUTO_CLOSE</td>
-<td>29</td>
+<td>28</td>
 <td>0.6 %</td>
 </tr>
 </tbody>
@@ -1836,8 +1963,8 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tr>
 <td>TR_002</td>
 <td>Amount above the segment's STP limit</td>
-<td>333</td>
-<td>38.1 %</td>
+<td>334</td>
+<td>38.4 %</td>
 </tr>
 <tr>
 <td>TR_007</td>
@@ -1848,14 +1975,14 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tr>
 <td>TR_004</td>
 <td>Thin BIK file on a larger amount</td>
-<td>144</td>
-<td>16.5 %</td>
+<td>145</td>
+<td>16.7 %</td>
 </tr>
 <tr>
 <td>VEL_001</td>
 <td>Application velocity</td>
-<td>118</td>
-<td>13.5 %</td>
+<td>115</td>
+<td>13.2 %</td>
 </tr>
 <tr>
 <td>TR_001</td>
@@ -1866,8 +1993,8 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tr>
 <td>TR_006</td>
 <td>Cash-paid employment income</td>
-<td>54</td>
-<td>6.2 %</td>
+<td>53</td>
+<td>6.1 %</td>
 </tr>
 <tr>
 <td>TR_010</td>
@@ -1878,14 +2005,14 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tr>
 <td>DQ_003</td>
 <td>Applicant geolocated outside Poland</td>
-<td>39</td>
-<td>4.5 %</td>
+<td>40</td>
+<td>4.6 %</td>
 </tr>
 <tr>
 <td>DQ_005b</td>
 <td>External database error on a larger amount</td>
-<td>38</td>
-<td>4.4 %</td>
+<td>36</td>
+<td>4.1 %</td>
 </tr>
 <tr>
 <td>RF_001</td>
@@ -1897,7 +2024,7 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <td>TR_003</td>
 <td>BIK and ML model scores disagree strongly</td>
 <td>17</td>
-<td>1.9 %</td>
+<td>2.0 %</td>
 </tr>
 <tr>
 <td>TR_009</td>
@@ -1920,39 +2047,39 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>Sigma high</td>
-<td>305</td>
-<td>227</td>
+<td>302</td>
+<td>224</td>
 <td>39</td>
 </tr>
 <tr>
 <td>Sigma low</td>
-<td>643</td>
-<td>449</td>
-<td>97</td>
+<td>651</td>
+<td>454</td>
+<td>98</td>
 </tr>
 <tr>
 <td>Alpha high</td>
 <td>765</td>
-<td>538</td>
+<td>541</td>
 <td>115</td>
 </tr>
 <tr>
 <td>Alpha low</td>
-<td>961</td>
-<td>591</td>
-<td>218</td>
+<td>962</td>
+<td>594</td>
+<td>216</td>
 </tr>
 <tr>
 <td>Beta high</td>
-<td>918</td>
+<td>915</td>
 <td>371</td>
 <td>277</td>
 </tr>
 <tr>
 <td>Beta low</td>
-<td>320</td>
+<td>319</td>
 <td>65</td>
-<td>127</td>
+<td>125</td>
 </tr>
 </tbody>
 </table>
@@ -1968,32 +2095,32 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>RS_003</td>
-<td>419</td>
+<td>418</td>
 <td>8.4 %</td>
 </tr>
 <tr>
 <td>HS_003</td>
-<td>288</td>
-<td>5.8 %</td>
+<td>287</td>
+<td>5.7 %</td>
 </tr>
 <tr>
 <td>HS_007</td>
-<td>165</td>
+<td>164</td>
 <td>3.3 %</td>
 </tr>
 <tr>
 <td>HS_004</td>
-<td>146</td>
+<td>144</td>
 <td>2.9 %</td>
 </tr>
 <tr>
 <td>HS_005</td>
-<td>84</td>
+<td>83</td>
 <td>1.7 %</td>
 </tr>
 <tr>
 <td>RS_004</td>
-<td>75</td>
+<td>73</td>
 <td>1.5 %</td>
 </tr>
 <tr>
@@ -2003,12 +2130,12 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 </tr>
 <tr>
 <td>HS_001</td>
-<td>64</td>
+<td>63</td>
 <td>1.3 %</td>
 </tr>
 <tr>
 <td>FR_003</td>
-<td>46</td>
+<td>45</td>
 <td>0.9 %</td>
 </tr>
 <tr>
@@ -2017,27 +2144,27 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <td>0.8 %</td>
 </tr>
 <tr>
+<td>RS_002</td>
+<td>33</td>
+<td>0.7 %</td>
+</tr>
+<tr>
 <td>FR_002</td>
 <td>32</td>
 <td>0.6 %</td>
 </tr>
 <tr>
-<td>RS_002</td>
-<td>31</td>
-<td>0.6 %</td>
-</tr>
-<tr>
 <td>HS_002</td>
-<td>23</td>
+<td>24</td>
 <td>0.5 %</td>
 </tr>
 <tr>
-<td>HS_006</td>
-<td>21</td>
+<td>PR_001</td>
+<td>22</td>
 <td>0.4 %</td>
 </tr>
 <tr>
-<td>PR_001</td>
+<td>HS_006</td>
 <td>21</td>
 <td>0.4 %</td>
 </tr>
@@ -2067,33 +2194,33 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>BIK</td>
-<td>12</td>
+<td>13</td>
 <td>19</td>
-<td>31</td>
+<td>32</td>
 </tr>
 <tr>
 <td>BIG</td>
 <td>7</td>
-<td>12</td>
-<td>19</td>
+<td>10</td>
+<td>17</td>
 </tr>
 <tr>
 <td>KRD</td>
 <td>4</td>
-<td>18</td>
-<td>22</td>
+<td>17</td>
+<td>21</td>
 </tr>
 <tr>
 <td>CRIF</td>
-<td>2</td>
+<td>1</td>
+<td>16</td>
 <td>17</td>
-<td>19</td>
 </tr>
 <tr>
 <td><strong>All</strong></td>
 <td><strong>25</strong></td>
-<td><strong>66</strong></td>
-<td><strong>91</strong></td>
+<td><strong>62</strong></td>
+<td><strong>87</strong></td>
 </tr>
 </tbody>
 </table></body></html>

@@ -206,10 +206,10 @@ Amounts in PLN. "STP up to" = the largest amount approved without a human (above
 
 | Product | Amount | Term | APR | Sigma | Alpha | Beta |
 |---|---|---|---|---|---|---|
-| Cash loan | 1,000 – 250,000 | 6 – 120 m | 14.9 % | ✓ | ✓ | ✓ |
+| Cash loan | 1,000 – 250,000 | 6 – 120 m | 14.4 % | ✓ | ✓ | ✓ |
 | Consolidation loan | 5,000 – 250,000 | 12 – 120 m | 12.9 % | ✓ | ✓ | ✓ |
-| Overdraft | 500 – 30,000 | 12 m (renewable) | revolving | ✓ | ✓ | ✓ |
-| Credit card | 500 – 50,000 | 12 m (renewable) | revolving | ✓ | ✓ | ✓ |
+| Overdraft | 500 – 30,000 | 12 m (renewable) | 14.4 % (revolving) | ✓ | ✓ | ✓ |
+| Credit card | 500 – 50,000 | 12 m (renewable) | 14.4 % (revolving) | ✓ | ✓ | ✓ |
 | 0 % instalment loan | 300 – 30,000 | 3 – 36 m | 0 % | ✓ | ✓ | ✓ |
 | BNPL | 50 – 3,000 | 1 – 3 m | 0 % | ✓ | ✓ | ✗ → RS_004 |
 
@@ -282,9 +282,9 @@ Cash loan 80,000 PLN / 60 m; UoP 7,000 PLN verified, 36 months tenure; 2 adults 
 | PD_INT | logit⁻¹(0.7·logit(0.76 %) + 0.3·logit(2 %)) | 1.02 % |
 | Score | 600 − 57.7·(logit(1.02 %) − logit(2 %)) | **640 → Sigma low** |
 | NI_adj, LC, EDS, ED | 7,000 · 1.0; 1,300 + 500 + 700; 450 + 3 % · 5,000; 12,000 + 5,000 | 7,000; 2,500; 600; 17,000 |
-| I(80,000; 60) | annuity at 14.9 % | 1,899 |
-| DSTI / DTI / LTI | 2,499 / 7,000; 97,000 / 84,000; 80,000 / 84,000 | 35.7 % ✓ · 1.15 ✓ · 0.95 ✓ |
-| Residual income | 7,000 − 2,500 − 600 − 1,899 | 2,001 ≥ 400 ✓ |
+| I(80,000; 60) | annuity at 14.4 % | 1,878 |
+| DSTI / DTI / LTI | 2,478 / 7,000; 97,000 / 84,000; 80,000 / 84,000 | 35.4 % ✓ · 1.15 ✓ · 0.95 ✓ |
+| Residual income | 7,000 − 2,500 − 600 − 1,878 | 2,022 ≥ 400 ✓ |
 | A_max | min(250k, 200k, 250k − 17k, 1.4 · 84k, 1.8 · 84k − 17k, PV(3,500; 60)) | **117,500** (LTI binds) |
 | Routing | 80,000 ≤ Sigma low STP 100,000, no trigger | **APPROVE (STP)** — the same request for 110,000 would get TR_002 → MANUAL, level 3 |
 
@@ -303,7 +303,7 @@ The engine approves automatically **only** when there is no trigger code. Any tr
 | TR_013 | More than 2 exceptions on one case (EX_07) | credit committee decision |
 | FLT_001 | ML model score unavailable | decision on BIK-only PD |
 | FLT_002 | BIK score outside the valid scale | re-pull the report |
-| RF_001 | Politically exposed person | source of funds, enhanced due diligence (min. level 2) |
+| RF_001 | Politically exposed person | source of funds, enhanced due diligence; senior-management approval (min. level 3) |
 | VEL_001 | ≥ 3 applications in the last 30 days | over-borrowing, fraud |
 | TR_001 | Tenure 3–5 months (UoP, mandate, company, rental, alimony, 800+, foreign) | ZUS certificate, contract continuity (EX_01) |
 | TR_002 | Amount above the segment's STP limit | full underwriting of documents |
@@ -336,7 +336,7 @@ Exceptions are the **only** way an analyst can approve outside the standard limi
 
 ### 4.3 Delegation of authority (DoA)
 
-Required level = max(level by total exposure after the loan, level of every exception, PEP → 2, BYPASS → 3).
+Required level = max(level by total exposure after the loan, level of every exception, PEP → 3, BYPASS → 3).
 
 | Level | Role | Total exposure up to |
 |---|---|---|
@@ -426,7 +426,7 @@ Every automated refusal also carries: *"This decision was made automatically. Yo
 | 26 | Client declines counter-offer | WITHDRAWN, no cooling-off |
 | 27 | Client asks for individual review | MANUAL with exceptions (if bands allow) |
 | 28 | Whitelisted client would be rejected (bypassable code) | MANUAL TR_008, level ≥ 3 |
-| 29 | PEP | MANUAL RF_001, level ≥ 2 |
+| 29 | PEP | MANUAL RF_001, level ≥ 3 |
 | 30 | Final instalment at 70–75 | amount ≤ 10,000 PLN: no trigger, normal rules · amount > 10,000 PLN: MANUAL TR_007 |
 | 31 | Tenure 3–5 months | MANUAL TR_001 + EX_01 |
 | 32 | Cash salary (UoP) | MANUAL TR_006 |
@@ -435,6 +435,29 @@ Every automated refusal also carries: *"This decision was made automatically. Yo
 | 35 | Documents not verified | approval blocked |
 | 36 | Analyst needs more documents | WAITING_FOR_ADDITIONAL_DOCUMENTS + chat |
 | 37 | More than 2 exceptions | MANUAL TR_013 + EX_07, committee (level 4) |
+
+## Appendix E — Legal and regulatory compliance review (2026-12-21)
+
+Review of policy `retail-2.0` against Polish law and KNF Recommendation T. **Status: desk review for a portfolio project — not legal advice; a bank would need sign-off from Compliance and Legal.** Where the source text could not be read, the item is marked *to verify* rather than assumed.
+
+| # | Requirement | Source | Policy | Status |
+|---|---|---|---|---|
+| 1 | Maximum interest = 2 × (NBP reference rate + 3.5 pp) = **14.5 %** at reference rate 3.75 % | Civil Code art. 359 §2¹; RPP decision Dec 2026 | Cash loan was 14.9 % → **lowered to 14.4 %**; cards / overdrafts 14.4 %; consolidation 12.9 %; 0 % products. Parameter `MAX_NOMINAL_RATE`, test fails if any product exceeds it | **Fixed** |
+| 2 | Cap on non-interest costs | Consumer Credit Act art. 36a | No fees or commissions in the demo products (`NON_INTEREST_COSTS = 0`) | Compliant |
+| 3 | Creditworthiness assessment before granting; refusal if negative | Banking Law art. 70; Consumer Credit Act art. 9 | Layers 0–3, verified income, A_max; no approval without passing AF_001–AF_006 or a catalogued exception | Compliant |
+| 4 | Information which database caused the refusal | Consumer Credit Act art. 9 ust. 3 | RJ_BIK, RJ_BIG messages name the bureau | Compliant |
+| 5 | Free written explanation of the creditworthiness assessment, also for automated assessments | Banking Law art. 70a, art. 105a ust. 1a; Consumer Credit Act art. 10 ust. 2 | Added to every automated refusal message; decision stores every rule, score factor and limit, so the explanation can be produced | **Fixed** (message) |
+| 6 | Automated decision: human intervention, express view, contest | GDPR art. 22 | Message + chat; client can request individual review; analyst queue | Compliant |
+| 7 | DtI / DSTI limits set by the bank; historically recommended ≤ 50 % (income ≤ average wage) and ≤ 65 % (above) | KNF Recommendation T (2010, amended 2013) | DSTI 40 % / 50 % / 60 % by income band, capped by segment (40–60 %) — at or below the historical KNF levels | Compliant (conservative) |
+| 8 | Income verification on documents / reliable sources | Recommendation T; Consumer Credit Act art. 9 | 6-month verified window, AIS or documents, FR_002 mismatch check, haircuts for volatile income | Compliant |
+| 9 | Use of credit bureau data | Recommendation T; Banking Law art. 105 | BIK, BIG, KRD, CRIF checked before every decision; consents DQ_001 | Compliant |
+| 10 | Maximum maturity of consumer credit (some sources mention 8 years / 96 months) | Recommendation T — **official text not retrieved** | Cash and consolidation loans up to 120 months | **To verify** against the KNF text; if confirmed, set term_max to 96 |
+| 11 | Scoring model documentation, validation and monitoring | Recommendation T; Recommendation W (model risk) | Out-of-time validation of the ML model, routing test, version stored with every decision; formal periodic validation not yet defined | **Partly** — add a monitoring/validation schedule |
+| 12 | PEP: enhanced due diligence, senior-management approval | AML Act (art. 46) | RF_001 → manual review, min. authority raised from 2 to **3** (credit manager) | **Fixed** (conservative interpretation) |
+| 13 | Consumer credit limit of the Act | Consumer Credit Act art. 3 (255,550 PLN; 437,700 PLN under CCD2) | Bank maximum exposure 300,000 PLN; products up to 250,000 PLN — within the Act's scope | Compliant |
+| 14 | Age criteria must be risk-justified, not discriminatory | Equal-treatment rules | 18 at application, 75 at maturity, justified by repayment horizon; TR_007 is a review, not a refusal | Compliant |
+| 15 | CCD2 (Directive 2023/2225) — applies from 20 Nov 2026; Polish act (draft UC171) not yet adopted | CCD2 | Already met: assessment on real financial situation, right to human review, explanations, BNPL assessed like other credit | Monitor the Polish act |
+| 16 | Sandbox | — | No real bureau, AIS or identity is queried; all data synthetic | n/a |
 
 ## Appendix B — Calibration and routing test
 

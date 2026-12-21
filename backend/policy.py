@@ -117,8 +117,30 @@ def _today(today: Optional[date]) -> date:
     return today or date.today()
 
 
+def _add_years(d: date, years: int) -> date:
+    try:
+        return d.replace(year=d.year + years)
+    except ValueError:            # 29 Feb -> 28 Feb
+        return d.replace(year=d.year + years, day=28)
+
+
+def add_months(d: date, months: int) -> date:
+    y, m = divmod(d.month - 1 + months, 12)
+    y, m = d.year + y, m + 1
+    for day in (d.day, 30, 29, 28):
+        try:
+            return date(y, m, min(d.day, day))
+        except ValueError:
+            continue
+    return date(y, m, 28)
+
+
 def _age(birth: date, on: date) -> float:
-    return (on - birth).days / 365.25
+    """Calendar age: full years + fraction of the current year (birthday-exact)."""
+    years = on.year - birth.year - ((on.month, on.day) < (birth.month, birth.day))
+    last = _add_years(birth, years)
+    nxt = _add_years(birth, years + 1)
+    return years + (on - last).days / max(1, (nxt - last).days)
 
 
 def expected_income_window_end(on: date) -> str:
@@ -324,12 +346,13 @@ def _layer1(d, ctx: Ctx, on: date):
     a, p, inc, b = d["applicant"], d["product"], d.get("income", {}), d.get("bureau", {})
     birth = datetime.strptime(a["birth_date"], "%Y-%m-%d").date()
     age_now = _age(birth, on)
-    age_end = age_now + int(p["term_months"]) / 12
-    if age_now < C.MIN_AGE or age_end > C.MAX_AGE_AT_MATURITY:
+    maturity = add_months(on, int(p["term_months"]))   # revolving: end of the current 12-month period
+    age_end = _age(birth, maturity)
+    if on < _add_years(birth, C.MIN_AGE) or maturity > _add_years(birth, C.MAX_AGE_AT_MATURITY):
         ctx.fail(L, "HS_001", "Age", f"Age {age_now:.1f} now, {age_end:.1f} at maturity")
         return
     ctx.add(L, "HS_001", "Age", "PASS", f"Age {age_now:.0f}, {age_end:.0f} at maturity")
-    if age_end > C.OLDER_AGE_TRIGGER and float(p["amount"]) > C.OLDER_AGE_TRIGGER_AMOUNT:
+    if maturity > _add_years(birth, C.OLDER_AGE_TRIGGER) and float(p["amount"]) > C.OLDER_AGE_TRIGGER_AMOUNT:
         ctx.add(L, "TR_007", "Age at maturity", "TRIGGER", f"{age_end:.1f} years at final instalment")
 
     if a.get("residency", "PL") not in C.ELIGIBLE_RESIDENCY:
@@ -416,10 +439,12 @@ def _layer2(d, ctx: Ctx, mode: str):
     ctx.add(L, "FR_001", "Document tampering", "PASS", "No manipulation detected")
     if mode == "FULL" and inc.get("verified_net") is not None:
         declared, verified = float(inc.get("declared_net") or 0), float(inc["verified_net"])
-        if verified <= 0 or declared > verified * (1 + C.INCOME_MISMATCH_FRAUD):
+        if verified <= 0 or declared > verified * (1 + C.INCOME_MISMATCH_FRAUD) + 1e-6:
             ctx.fail(L, "FR_002", "Data consistency", f"Declared {declared:.0f} vs verified {verified:.0f} PLN")
             return
         ctx.add(L, "FR_002", "Data consistency", "PASS", f"Declared {declared:.0f} vs verified {verified:.0f} PLN")
+    if a.get("shared_contact"):
+        ctx.add(L, "FR_004", "Shared phone / e-mail", "INFO", "Contact data used by another PESEL - accepted, informational")
     if a.get("vpn"):
         ctx.fail(L, "FR_003", "VPN / proxy", "Connection through VPN or proxy")
         return
@@ -460,7 +485,7 @@ def _segment(d, ctx: Ctx, on: date) -> Tuple[Optional[str], Dict[str, Any]]:
     else:
         ctx.add(L, "SC_002", "ML model PD", "PASS", f"Model PD {_pct(sc['pd_ml'])} (knock-out {_pct(C.ML_PD_KNOCKOUT)})")
     adj = ", ".join(f"{x['factor']} {x['logit']:+.2f}" for x in sc["adjustments"]) or "none"
-    ok = sc["pd_internal"] <= C.PD_MAX_ACCEPTED
+    ok = sc["pd_internal"] <= C.PD_MAX_ACCEPTED + 1e-9
     ctx.add(L, "SC_003", "Internal PD / score", "PASS" if ok else "FAIL",
             f"PD {_pct(sc['pd_internal'])} (max {_pct(C.PD_MAX_ACCEPTED)}), score {sc['internal_score']} "
             f"[{sc['basis']}; adjustments: {adj}]")
@@ -621,9 +646,9 @@ def _affordability(d, ctx: Ctx, seg: str) -> Dict[str, Any]:
                 f"{offer['amount']:,.0f} PLN / {offer['term']} m, instalment {offer['instalment']:,.0f} PLN")
         return info
     if route:
-        trig = {"EX_02": "TR_011", "EX_03": "TR_005", "EX_04": "TR_009", "EX_05": "TR_010", "EX_06": "TR_012"}
         for e in info["exception_route"]:
-            ctx.add(L, trig[e], C.TRIGGERS[trig[e]], "TRIGGER", C.EXCEPTIONS[e][0])
+            t = EXCEPTION_TRIGGER[e]
+            ctx.add(L, t, C.TRIGGERS[t], "TRIGGER", C.EXCEPTIONS[e][0])
             ctx.exceptions.append(e)
         info["decision_basis"] = "EXCEPTION_ROUTE"
         info["offer"] = {"amount": amount, "term": term, "instalment": req["instalment"]}
@@ -638,6 +663,8 @@ def _affordability(d, ctx: Ctx, seg: str) -> Dict[str, Any]:
 # --------------------------------------------------------------------------------------
 # Public API
 # --------------------------------------------------------------------------------------
+EXCEPTION_TRIGGER = {"EX_01": "TR_001", "EX_02": "TR_011", "EX_03": "TR_005", "EX_04": "TR_009",
+                     "EX_05": "TR_010", "EX_06": "TR_012", "EX_07": "TR_013"}
 BYPASSABLE = {"RS_001", "RS_002", "RS_003", "RS_004", "RS_005", "RS_006", "HS_003", "HS_004", "HS_007", "HS_010"}
 
 
@@ -705,7 +732,7 @@ def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] 
         ctx.add("L4_ROUTING", "TR_013", C.TRIGGERS["TR_013"], "TRIGGER", f"{len(exc) - 1} exceptions: {', '.join(exc[:-1])}")
         level = 4
     if "RF_001" in ctx.triggers:
-        level = max(level, 2)
+        level = max(level, C.PEP_MIN_AUTHORITY)
     if bypass_applied:
         level = max(level, 3)
 
@@ -748,6 +775,31 @@ def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] 
         "affordability": offer_info,
         "rules": [r.as_dict() for r in ctx.rules],
     }
+
+
+def apply_review_route(result: Dict[str, Any], route: List[str]) -> Dict[str, Any]:
+    """Client asked for individual review of the original request: add the route's exceptions and triggers,
+    EX_07/TR_013 for more than 2 exceptions, and the authority level they require."""
+    r = result
+    r["outcome"] = "MANUAL_REVIEW"
+    exc = [e for e in dict.fromkeys(r.get("exceptions_required", []) + list(route)) if e != "EX_07"]
+    for e in route:
+        t = EXCEPTION_TRIGGER[e]
+        if t not in r["trigger_codes"]:
+            r["trigger_codes"].append(t)
+        r["trigger_labels"][t] = C.TRIGGERS[t]
+    level = max([r.get("required_authority", 1)] + [C.EXCEPTIONS[e][1] for e in exc])
+    if len(exc) > 2:
+        exc.append("EX_07")
+        if "TR_013" not in r["trigger_codes"]:
+            r["trigger_codes"].append("TR_013")
+        r["trigger_labels"]["TR_013"] = C.TRIGGERS["TR_013"]
+        level = 4
+    r["exceptions_required"] = exc
+    r["exception_labels"] = {e: C.EXCEPTIONS[e][0] for e in exc}
+    r["required_authority"] = level
+    r["required_authority_label"] = C.AUTHORITY_LEVELS[level][0]
+    return r
 
 
 def is_hard_stop(result: Dict[str, Any]) -> bool:

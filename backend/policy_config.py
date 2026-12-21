@@ -94,9 +94,15 @@ LIVING_COST = {"applicant": 1_300, "adult": 500, "child": 700}   # other adults:
 DISPOSABLE_BUFFER = 300
 BUFFER_PER_CHILD = 100
 
+# Legal interest cap (Civil Code art. 359 par. 2^1): max interest = 2 x (NBP reference rate + 3.5 pp)
+NBP_REFERENCE_RATE = 0.0375          # unchanged since 5 Mar 2026 (RPP decision 2 Dec 2026)
+MAX_NOMINAL_RATE = 2 * (NBP_REFERENCE_RATE + 0.035)    # 14.5 %
+REVOLVING_NOMINAL_RATE = 0.144       # cards / overdrafts (instalment for affordability = 3 % of limit)
+NON_INTEREST_COSTS = 0.0             # no fees or commissions in the demo products (statutory cap not reached)
+
 PRODUCTS = {
     # code: label, min, max, term_min, term_max, apr (None = revolving 3 %), allowed segment families
-    "CASH_LOAN": ("Cash loan", 1_000, 250_000, 6, 120, 0.149, ("SIGMA", "ALPHA", "BETA")),
+    "CASH_LOAN": ("Cash loan", 1_000, 250_000, 6, 120, 0.144, ("SIGMA", "ALPHA", "BETA")),
     "CONSOLIDATION": ("Consolidation loan", 5_000, 250_000, 12, 120, 0.129, ("SIGMA", "ALPHA", "BETA")),
     "OVERDRAFT": ("Overdraft", 500, 30_000, 12, 12, None, ("SIGMA", "ALPHA", "BETA")),
     "CREDIT_CARD": ("Credit card", 500, 50_000, 12, 12, None, ("SIGMA", "ALPHA", "BETA")),
@@ -164,4 +170,7 @@ REASON_BY_CODE = {
     "DQ_005": "RJ_TECH",
 }
 AUTOMATED_DECISION_NOTE = ("This decision was made automatically. You have the right to obtain human intervention, "
-                           "to express your point of view and to contest the decision - reply in the application chat.")
+                           "to express your point of view and to contest the decision - reply in the application chat. "
+                           "You may also request, free of charge, a written explanation of the creditworthiness assessment "
+                           "and of the factors, including personal data, that influenced it.")
+PEP_MIN_AUTHORITY = 3                # AML Act: senior-management approval of a PEP relationship
