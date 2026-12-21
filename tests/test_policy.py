@@ -18,6 +18,10 @@ def base(**over):
                    "tenure_months": 36, "window_end": expected_income_window_end(TODAY), "ais_ok": True},
         "bureau": {"available": True, "report_type": "CONSENT", "report_age_days": 0, "bik_score": 540,
                    "loans": [], "revolving_limits": []},
+        "employer": {"name": "Sample Employer Sp. z o.o.", "nip": "5260250995",
+                     "registry": {"status": "ACTIVE", "register": "KRS"}},
+        "behaviour": {"gambling_tx": 0, "gambling_share": 0.0, "crypto_share": 0.0, "investment_tx": 0,
+                      "new_credit": 0, "payday_loans": 0},
         "fraud": {}, "history": {"applications_30d": 0, "approvals_30d": 0, "past": []}, "flags": {},
         "pd": 0.02,
     }
@@ -72,8 +76,9 @@ def test_triggers_and_authority():
     assert r["outcome"] == "MANUAL_REVIEW" and "TR_002" in r["trigger_codes"] and r["required_authority"] == 3
     r = ev(**{"applicant.pep": True})
     assert "RF_001" in r["trigger_codes"] and r["required_authority"] >= 2
-    r = ev(**{"income.tenure_months": 4})
-    assert "TR_001" in r["trigger_codes"] and "EX_01" in r["exceptions_required"]
+    assert ev(**{"income.tenure_months": 4})["decisive_code"] == "HS_010"     # no shortened-tenure exception
+    r = ev(**{"income.paid_to_account": False})
+    assert "TR_006" in r["trigger_codes"] and r["exceptions_required"] == ["EX_01"]
 
 
 def test_scores_and_segments():
@@ -95,11 +100,11 @@ def test_scores_and_segments():
                  "bureau.bik_score": 430, "pd": 0.06})["decisive_code"] == "RS_004"
 
 
-def test_segment_maximum_exception():
+def test_segment_maximum_is_never_exceeded():
     r = ev(pd=0.05, **{"bureau.bik_score": 470, "product.amount": 60000, "product.term_months": 120,
                        "income.declared_net": 13000, "income.verified_net": 13000})
     assert r["segment"] == "BETA_HIGH" and r["outcome"] == "COUNTER_OFFER"
-    assert r["affordability"]["offer"]["amount"] == 50000 and "EX_02" in r["affordability"]["exception_route"]
+    assert r["affordability"]["offer"]["amount"] == 50000 and "exception_route" not in r["affordability"]
 
 
 def test_ratios():
@@ -141,20 +146,18 @@ def test_prescreen_and_documents():
     assert "BANK_STATEMENT" not in required_documents_for(base())
 
 
-def test_exposure_exception_with_authority_and_ceiling():
+def test_exposure_cap_is_never_exceeded():
     from backend import policy as P
     from backend import policy_config as C
     big = {"income.declared_net": 20000, "income.verified_net": 20000,
            "bureau.loans": [{"balance": 200000, "instalment": 1000}]}
-    # Sigma low: cap 250k; 280k after the loan is within +20 % -> EX_04 available
+    # Sigma low: cap 250k; 280k after the loan -> counter-offer within the cap, never an exposure exception
     r = ev(**big, **{"product.amount": 80000, "product.term_months": 120})
     assert r["segment"] == "SIGMA_LOW"
-    assert r["outcome"] == "COUNTER_OFFER" and r["affordability"]["exception_route"] == ["EX_04"]
-    # individual review of 280k exposure: EX_04 needs level 3, exposure above 250k needs level 4
-    assert max(P.authority_for_amount(280000), C.EXCEPTIONS["EX_04"][1]) == 4
-    # Sigma high: cap equals the bank ceiling 300k -> nothing above 300k, no EX_04
+    assert r["outcome"] == "COUNTER_OFFER" and r["affordability"]["offer"]["amount"] + 200000 <= 250000
+    assert not r["exceptions_required"]
     r = ev(pd=0.01, **{**big, "bureau.bik_score": 560, "product.amount": 120000, "product.term_months": 120})
-    assert r["segment"] == "SIGMA_HIGH" and "EX_04" not in r["affordability"].get("exception_route", [])
+    assert r["segment"] == "SIGMA_HIGH"
     assert r["affordability"]["offer"]["amount"] + 200000 <= C.BANK_MAX_EXPOSURE
 
 

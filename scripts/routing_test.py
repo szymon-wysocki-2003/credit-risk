@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT))
 
 from backend import policy_config as C  # noqa: E402
 from backend.identity import pesel_for_birth_date  # noqa: E402
+from backend.registry import generate_nip  # noqa: E402
 from backend.policy import evaluate, expected_income_window_end, SEGMENT_ORDER  # noqa: E402
 from backend.simulation import feature_pool  # noqa: E402
 
@@ -32,6 +33,9 @@ EVENTS = {
     "sanctions": 0.001, "pep": 0.005, "vpn": 0.01, "geo": 0.015, "mismatch": 0.01, "no_residency": 0.005,
     "tenure_short": 0.04, "tenure_too_short": 0.02, "cash_salary": 0.03, "velocity": 0.04,
     "thin_file": 0.07, "bureau_down": 0.02, "missing_consent": 0.01,
+    # behavioural patterns on the account (AIS, 90 days) and employer register status
+    "gambling": 0.03, "crypto": 0.015, "trading": 0.015, "payday_some": 0.04, "payday_excess": 0.015,
+    "new_credit": 0.04, "short_history": 0.01, "employer_unknown": 0.01, "employer_closed": 0.005,
 }
 SOURCES = [("UOP", 62), ("MANDATE", 8), ("JDG", 10), ("COMPANY", 3), ("PENSION", 10), ("RENTAL", 2),
            ("ALIMONY", 1), ("BENEFIT_800", 1), ("FOREIGN", 3)]
@@ -122,7 +126,8 @@ def make_case(rng, pds):
         "product": {"type": ptype, "amount": amount, "term_months": term},
         "income": {"source": src, "declared_net": declared, "verified_net": round(verified, 2),
                    "paid_to_account": not (ev["cash_salary"] and src == "UOP"), "tenure_months": tenure,
-                   "window_end": expected_income_window_end(TODAY), "ais_ok": True},
+                   "window_end": expected_income_window_end(TODAY), "ais_ok": True,
+                   "history_months": 3 if ev["short_history"] else 6},
         "bureau": {"available": not ev["bureau_down"], "report_type": "CONSENT", "report_age_days": 0,
                    "failed_sources": [rng.choice(C.BUREAU_SOURCES)] if ev["bureau_down"] else [],
                    "bik_score": None if ev["thin_file"] else bik,
@@ -131,6 +136,14 @@ def make_case(rng, pds):
                    "bankruptcy_60m": ev["bankruptcy"], "big_krd_amount": 650 if ev["big_krd"] else 0,
                    "big_krd_days_since": 120, "loans": [] if ev["thin_file"] else loans,
                    "revolving_limits": rng.choice([[], [], [3_000], [5_000, 2_000], [10_000]])},
+        "employer": ({"name": "Sample Employer Sp. z o.o.", "nip": generate_nip(rng),
+                      "registry": {"status": "NOT_FOUND" if ev["employer_unknown"] else
+                                   ("CLOSED" if ev["employer_closed"] else "ACTIVE"), "register": "KRS"}}
+                     if src in C.EMPLOYER_REQUIRED_SOURCES else None),
+        "behaviour": {"gambling_tx": 12 if ev["gambling"] else 0, "gambling_share": 0.1 if ev["gambling"] else 0.0,
+                      "crypto_share": 0.3 if ev["crypto"] else 0.0, "investment_tx": 15 if ev["trading"] else 1,
+                      "new_credit": 3 if ev["new_credit"] else rng.choice([0, 0, 1]),
+                      "payday_loans": 4 if ev["payday_excess"] else (1 if ev["payday_some"] else 0)},
         "fraud": {},
         "history": {"applications_30d": 3 if ev["velocity"] else rng.choice([0, 0, 1]), "approvals_30d": 0, "past": []},
         "flags": {},

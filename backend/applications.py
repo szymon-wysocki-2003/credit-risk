@@ -13,8 +13,9 @@ from backend import policy_config as C
 from backend.db import audit, get_conn, now_utc
 from backend.documents import ensure_no_open_application, load_owned_application, upsert_client
 from backend.identity import normalize_id_number, pesel_birth_date
-from backend.policy import apply_review_route, evaluate, expected_income_window_end, required_documents_for
-from backend.simulation import SCENARIOS, sample_features, simulate_bureau
+from backend.policy import evaluate, expected_income_window_end, required_documents_for
+from backend.registry import lookup as registry_lookup, normalize_nip
+from backend.simulation import SCENARIOS, sample_features, simulate_behaviour, simulate_bureau
 from backend.workflow import add_message, client_flag_state
 
 router = APIRouter()
@@ -48,6 +49,8 @@ class ApplicationRequest(BaseModel):
     declared_net: float = Field(..., ge=0)
     paid_to_account: bool = True
     tenure_months: int = Field(default=12, ge=0, le=600)
+    employer_name: Optional[str] = Field(default=None, max_length=200, description="Employer, or own business for JDG / COMPANY")
+    employer_nip: Optional[str] = Field(default=None, max_length=13, description="Employer / own business NIP (10 digits)")
     consents: Dict[str, bool] = Field(default_factory=dict)
     channel: str = Field(default="CLIENT", description="CLIENT or ADVISOR")
     scenario: Optional[str] = Field(default=None, description="Sandbox scenario: " + ", ".join(SCENARIOS))
@@ -61,7 +64,7 @@ class ClientIdentity(BaseModel):
 
 
 class OfferAction(ClientIdentity):
-    action: str = Field(..., description="ACCEPT, DECLINE or REQUEST_REVIEW")
+    action: str = Field(..., description="ACCEPT or DECLINE")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -108,8 +111,16 @@ def build_dossier(req: ApplicationRequest, rng: random.Random) -> Dict[str, Any]
     income = {"source": req.income_source.upper(), "declared_net": req.declared_net,
               "paid_to_account": req.paid_to_account, "tenure_months": req.tenure_months,
               "verified_net": None, "window_end": None, "ais_ok": True}
+    employer = None
+    src = req.income_source.upper()
+    if src in C.EMPLOYER_REQUIRED_SOURCES:
+        nip = normalize_nip(req.employer_nip)
+        employer = {"name": (req.employer_name or "").strip(), "nip": nip,
+                    "registry": registry_lookup(nip, req.employer_name, src in C.OWN_BUSINESS_SOURCES,
+                                                sc.get("employer_status"))}
     return {
         "applicant": applicant,
+        "employer": employer,
         "consents": {k.upper(): bool(v) for k, v in req.consents.items()},
         "product": {"type": req.product_type.upper(), "amount": req.amount, "term_months": req.term_months},
         "income": income,
@@ -142,7 +153,7 @@ def _outcome_message(result: Dict[str, Any]) -> str:
     if o == "COUNTER_OFFER":
         txt = (f"We cannot grant the requested amount, but we can offer {offer.get('amount', 0):,.0f} PLN "
                f"for {offer.get('term')} months (instalment {offer.get('instalment', 0):,.2f} PLN). "
-               "You can accept or decline the offer in the portal.")
+               "Please authorize or reject the offer on the offer screen (stage 4).")
         if aff.get("exception_route"):
             txt += " You may also ask for an individual review of your original request."
         return txt
@@ -278,6 +289,10 @@ def submit_documents(decision_id: int, payload: ClientIdentity):
         # Simulated AIS / document verification of income
         inc["verified_net"] = round(inc["declared_net"] * sc_inc.get("verified_factor", 1.0), 2)
         inc["window_end"] = sc_inc.get("window_end", expected_income_window_end(datetime.now().date()))
+        # Simulated AIS transaction analysis (90 days): behaviour patterns + months of income on the account
+        beh = simulate_behaviour(dossier["applicant"]["pesel"], dossier.get("scenario"))
+        inc["history_months"] = beh.pop("history_months")
+        dossier["behaviour"] = beh
         dossier["history"] = client_history(conn, row["client_id"], decision_id)
         dossier["flags"] = client_flag_state(conn, row["client_id"])
         dossier["pd"] = row["pd_probability"]
@@ -315,16 +330,7 @@ def respond_to_offer(decision_id: int, payload: OfferAction):
             conn.execute("UPDATE decisions SET amount = ?, term_months = ? WHERE id = ?", (offer["amount"], offer["term"], decision_id))
             audit(conn, "client", "CLIENT", "OFFER_ACCEPTED", decision_id, row["client_id"], offer=offer)
             status = apply_result(conn, decision_id, result, dossier)
-        elif action == "REQUEST_REVIEW":
-            route = aff.get("exception_route") or []
-            if not route:
-                raise HTTPException(status_code=409, detail="Individual review is not available for this request.")
-            apply_review_route(prev, route)
-            prev["affordability"]["offer"] = {"amount": aff["requested_amount"], "term": aff["requested_term"],
-                                              "instalment": aff["requested"]["instalment"]}
-            audit(conn, "client", "CLIENT", "OFFER_REVIEW_REQUESTED", decision_id, row["client_id"], exceptions=route)
-            status = apply_result(conn, decision_id, prev, dossier)
         else:
-            raise HTTPException(status_code=422, detail="action must be ACCEPT, DECLINE or REQUEST_REVIEW")
+            raise HTTPException(status_code=422, detail="action must be ACCEPT or DECLINE")
         conn.commit()
     return {"decision_id": decision_id, "status": status}

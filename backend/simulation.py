@@ -42,7 +42,7 @@ SCENARIOS: Dict[str, Dict[str, Any]] = {
     "BETA_LOW_SMALL": {"label": "Beta low, small ticket (typically: STP approve up to 5,000 PLN)", "band": "D",
                        "bureau": {"bik_score": 415, "loans": [], "revolving_limits": []},
                        "product": {"type": "CASH_LOAN", "amount": 4_000, "term_months": 24}},
-    "SEGMENT_STEP_UP": {"label": "Amount above segment max (typically: manual review EX_02 / counter-offer)", "band": "B",
+    "SEGMENT_STEP_UP": {"label": "Amount above segment max (typically: counter-offer at the segment maximum)", "band": "B",
                         "bureau": {"bik_score": 470, "loans": [], "revolving_limits": []},
                         "product": {"type": "CASH_LOAN", "amount": 60_000, "term_months": 120},
                         "income": {"source": "UOP", "declared_net": 13_000}},
@@ -66,7 +66,7 @@ SCENARIOS: Dict[str, Dict[str, Any]] = {
     "VPN": {"label": "Connection via VPN (typically: fraud reject FR_003)", "band": "B", "applicant": {"vpn": True}},
     "INCOME_MISMATCH": {"label": "Declared income much higher than verified (typically: fraud reject FR_002)",
                         "band": "B", "income": {"verified_factor": 0.6}},
-    "SHORT_TENURE": {"label": "4 months in current job (typically: manual review TR_001 / EX_01)", "band": "B",
+    "SHORT_TENURE": {"label": "4 months in current job (typically: reject HS_010)", "band": "B",
                      "income": {"source": "UOP", "tenure_months": 4}},
     "JDG_NEW": {"label": "Sole trader for 8 months (typically: reject HS_010)", "band": "B",
                 "income": {"source": "JDG", "tenure_months": 8}},
@@ -80,11 +80,48 @@ SCENARIOS: Dict[str, Dict[str, Any]] = {
                       "product": {"type": "CONSOLIDATION", "amount": 30_000, "term_months": 84},
                       "bureau": {"bik_score": 500, "loans": [{"balance": 18_000, "instalment": 720, "consolidate": True},
                                                             {"balance": 9_000, "instalment": 450, "consolidate": True}]}},
+    "CREDIT_CARD": {"label": "Credit card 10,000 PLN limit, burden 5 % of limit (typically: STP approve)", "band": "B",
+                    "bureau": {"bik_score": 515}, "product": {"type": "CREDIT_CARD", "amount": 10_000, "term_months": 12}},
+    "OVERDRAFT": {"label": "Overdraft 5,000 PLN (typically: STP approve)", "band": "B",
+                  "bureau": {"bik_score": 500}, "product": {"type": "OVERDRAFT", "amount": 5_000, "term_months": 12}},
+    "BNPL_PURCHASE": {"label": "Buy now, pay later 1,500 PLN (typically: STP approve)", "band": "A",
+                      "bureau": {"bik_score": 530}, "product": {"type": "BNPL", "amount": 1_500, "term_months": 3}},
+    "INSTALMENT_PURCHASE": {"label": "0 % instalment purchase 6,000 PLN / 20 m (typically: STP approve)", "band": "B",
+                            "bureau": {"bik_score": 505}, "product": {"type": "INSTALMENT_0", "amount": 6_000, "term_months": 20}},
+    "GAMBLING": {"label": "Gambling transactions on the account (typically: manual review TR_014)", "band": "B",
+                 "behaviour": {"gambling_tx": 14, "gambling_share": 0.12}},
+    "CRYPTO_TRADING": {"label": "Large transfers to crypto exchanges / brokers (typically: manual review TR_014)", "band": "B",
+                       "behaviour": {"crypto_share": 0.35, "investment_tx": 18}},
+    "PAYDAY_SOME": {"label": "One payday loan in 90 days (typically: manual review TR_016)", "band": "C",
+                    "behaviour": {"payday_loans": 1}},
+    "PAYDAY_EXCESSIVE": {"label": "Excessive payday loans, 4 in 90 days (typically: reject BH_001)", "band": "C",
+                         "behaviour": {"payday_loans": 4}},
+    "FREQUENT_CREDIT": {"label": "Many new loans in 90 days (typically: manual review TR_015)", "band": "C",
+                        "behaviour": {"new_credit": 4}},
+    "SHORT_INCOME_HISTORY": {"label": "Only 3 months of income on the account (typically: reject HS_012)", "band": "B",
+                             "behaviour": {"history_months": 3}},
+    "EMPLOYER_CLOSED": {"label": "Employer deleted from the register (typically: reject HS_011)", "band": "B",
+                        "income": {"source": "UOP"}, "employer_status": "CLOSED"},
+    "JDG_SUSPENDED": {"label": "Own business suspended in CEIDG (typically: reject HS_011)", "band": "B",
+                      "income": {"source": "JDG", "tenure_months": 30}, "employer_status": "SUSPENDED"},
+    "EMPLOYER_UNKNOWN": {"label": "Employer NIP not found in any register (typically: manual review TR_017)", "band": "B",
+                         "income": {"source": "UOP"}, "employer_status": "NOT_FOUND"},
     "OVER_INDEBTED": {"label": "Heavy existing debt (typically: reject RS_003)", "band": "C",
                       "bureau": {"bik_score": 470, "loans": [{"balance": 60_000, "instalment": 2_100}],
                                  "revolving_limits": [15_000, 10_000]},
                       "income": {"declared_net": 4_200}},
 }
+
+
+def simulate_behaviour(pesel: str, scenario: Optional[str] = None) -> Dict[str, Any]:
+    """Simulated AIS transaction analysis (last 90 days). Mostly clean; scenario overrides on top."""
+    rng = random.Random("ais-" + pesel)
+    out = {"gambling_tx": rng.choice([0] * 9 + [1]), "gambling_share": 0.0, "crypto_share": rng.choice([0.0] * 8 + [0.03]),
+           "investment_tx": rng.choice([0, 0, 0, 1, 2]), "new_credit": rng.choice([0, 0, 0, 1]), "payday_loans": 0,
+           "history_months": 6}
+    if scenario and scenario in SCENARIOS:
+        out.update(SCENARIOS[scenario].get("behaviour", {}))
+    return out
 
 
 def simulate_bureau(pesel: str, scenario: Optional[str] = None) -> Dict[str, Any]:

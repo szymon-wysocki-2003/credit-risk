@@ -13,6 +13,9 @@ Input dossier (dict):
           arrears_7d, arrears_30d, chronic_arrears_36m, collection_12m, debt_sale_36m, litigation_36m,
           bankruptcy_60m, big_krd_amount, big_krd_days_since,
           loans: [{balance, instalment, consolidate}], revolving_limits: [limit, ...]
+  employer: name, nip, registry: {status ACTIVE|SUSPENDED|CLOSED|NOT_FOUND|UNAVAILABLE, register, regon, ...}
+  behaviour (FULL, from AIS / statements, last 90 days): gambling_share, gambling_tx, crypto_share, investment_tx,
+             new_credit, payday_loans; income.history_months = months of verified income on the account
   fraud: doc_tampering
   history: applications_30d, approvals_30d, past: [{type: TECH|HARD_STOP|ANALYST_REJECT|APPROVED, date}]
   flags: blacklisted, bypass
@@ -70,10 +73,7 @@ def required_documents_for(dossier: Dict[str, Any]) -> List[str]:
     docs = required_documents(src)
     if inc.get("ais_ok") and "BANK_STATEMENT" in docs:
         docs.remove("BANK_STATEMENT")  # PSD2/AIS replaces statements
-    min_tenure = C.INCOME_SOURCES.get(src, ("", True, 6, True))[2]
     if src == "UOP" and not inc.get("paid_to_account", True):
-        docs.append("ZUS_CERTIFICATE")
-    elif C.REDUCED_TENURE_MIN <= (inc.get("tenure_months") or 0) < min_tenure:
         docs.append("ZUS_CERTIFICATE")
     if dossier.get("product", {}).get("type") == "CONSOLIDATION":
         docs.append("DEBT_STATEMENT")
@@ -328,6 +328,16 @@ def _layer0(d, ctx: Ctx, mode: str, on: date):
         ctx.add(L, "DQ_TTL", "BIK report validity", "PASS" if age <= ttl else "INFO",
                 f"Report {age} day(s) old (TTL {ttl}){'' if age <= ttl else ' - refreshed'}")
 
+    src = (inc.get("source") or "").upper()
+    if src in C.EMPLOYER_REQUIRED_SOURCES:
+        from backend.registry import valid_nip
+        emp = d.get("employer") or {}
+        who = "own business" if src in C.OWN_BUSINESS_SOURCES else "employer"
+        if not (emp.get("name") or "").strip() or not valid_nip(emp.get("nip")):
+            ctx.fail(L, "DQ_008", "Employer NIP", f"Missing {who} name or invalid NIP ({emp.get('nip') or 'none'}) - please correct", "HOLD")
+            return
+        ctx.add(L, "DQ_008", "Employer NIP", "PASS", f"{emp['name']} · NIP {emp['nip']} (checksum valid)")
+
     if not inc.get("ais_ok", True):
         ctx.add(L, "DQ_006", "PSD2 / AIS", "INFO", "AIS download failed - bank statement upload required")
     if a.get("pesel_reserved"):
@@ -341,7 +351,7 @@ def _layer0(d, ctx: Ctx, mode: str, on: date):
         ctx.add(L, "DQ_004", "Income window", "PASS", f"6 months up to {exp}")
 
 
-def _layer1(d, ctx: Ctx, on: date):
+def _layer1(d, ctx: Ctx, on: date, mode: str = "FULL"):
     L = "L1_HARD_STOPS"
     a, p, inc, b = d["applicant"], d["product"], d.get("income", {}), d.get("bureau", {})
     birth = datetime.strptime(a["birth_date"], "%Y-%m-%d").date()
@@ -419,15 +429,36 @@ def _layer1(d, ctx: Ctx, on: date):
     ctx.add(L, "HS_009", "Income source", "PASS", label + ("" if paid_to_account else " (cash)"))
     if src == "UOP" and not paid_to_account:
         ctx.add(L, "TR_006", "Cash income", "TRIGGER", "Cash salary - ZUS + employer certificate required")
-
-    tenure = inc.get("tenure_months") or 0
-    if tenure >= min_tenure:
-        ctx.add(L, "HS_010", "Tenure", "PASS", f"{tenure} months (min {min_tenure})")
-    elif reduced_ok and tenure >= C.REDUCED_TENURE_MIN:
-        ctx.add(L, "TR_001", "Tenure", "TRIGGER", f"{tenure} months (min {min_tenure}) - additional documents")
         ctx.exceptions.append("EX_01")
-    else:
+
+    # tenure: below the minimum is always a rejection (no shortened-tenure exception since 2.1)
+    tenure = inc.get("tenure_months") or 0
+    if tenure < min_tenure:
         ctx.fail(L, "HS_010", "Tenure", f"{tenure} months, minimum {min_tenure}")
+        return
+    ctx.add(L, "HS_010", "Tenure", "PASS", f"{tenure} months (min {min_tenure})")
+    hist = inc.get("history_months")
+    if mode == "FULL" and hist is not None and min_tenure > 0:
+        need = max(C.INCOME_HISTORY_MIN_MONTHS, 0)
+        if hist < need:
+            ctx.fail(L, "HS_012", "Verified income history", f"{hist} months of income on the account, required {need}")
+            return
+        ctx.add(L, "HS_012", "Verified income history", "PASS", f"{hist} months of income on the account (min {need})")
+
+    if src in C.EMPLOYER_REQUIRED_SOURCES:
+        emp = d.get("employer") or {}
+        reg = emp.get("registry") or {}
+        st = reg.get("status", "UNAVAILABLE")
+        who = "Own business" if src in C.OWN_BUSINESS_SOURCES else "Employer"
+        desc = f"{who} {emp.get('name', '')} · NIP {emp.get('nip', '')} · {reg.get('register') or 'register'}: {st}"
+        if st in ("SUSPENDED", "CLOSED"):
+            ctx.fail(L, "HS_011", "Employer status", desc + " - income source not active")
+            return
+        if st == "ACTIVE":
+            ctx.add(L, "HS_011", "Employer status", "PASS", desc)
+        else:
+            ctx.add(L, "TR_017", C.TRIGGERS["TR_017"], "TRIGGER", desc + " - registry extract / employer certificate")
+            ctx.exceptions.append("EX_02")
 
 
 def _layer2(d, ctx: Ctx, mode: str):
@@ -449,6 +480,33 @@ def _layer2(d, ctx: Ctx, mode: str):
         ctx.fail(L, "FR_003", "VPN / proxy", "Connection through VPN or proxy")
         return
     ctx.add(L, "FR_003", "VPN / proxy", "PASS", "Direct connection")
+    bh = d.get("behaviour")
+    if mode == "FULL" and bh is not None:
+        payday = int(bh.get("payday_loans", 0) or 0)
+        if payday >= C.PAYDAY_REJECT:
+            ctx.fail(L, "BH_001", "Payday loans", f"{payday} payday loans in 90 days (max {C.PAYDAY_REJECT - 1}) - excessive short-term borrowing")
+            return
+        if payday >= C.PAYDAY_TRIGGER:
+            ctx.add(L, "TR_016", C.TRIGGERS["TR_016"], "TRIGGER", f"{payday} payday loan(s) in 90 days")
+        else:
+            ctx.add(L, "BH_001", "Payday loans", "PASS", "None in 90 days")
+        flags = []
+        if (bh.get("gambling_share", 0) or 0) >= C.GAMBLING_SHARE_TRIGGER or (bh.get("gambling_tx", 0) or 0) >= C.GAMBLING_TX_TRIGGER:
+            flags.append(f"gambling {bh.get('gambling_tx', 0)} tx / {100 * (bh.get('gambling_share', 0) or 0):.0f} % of outflows")
+        if (bh.get("crypto_share", 0) or 0) >= C.CRYPTO_SHARE_TRIGGER:
+            flags.append(f"crypto exchanges {100 * bh['crypto_share']:.0f} % of outflows")
+        if (bh.get("investment_tx", 0) or 0) >= C.INVESTMENT_TX_TRIGGER:
+            flags.append(f"{bh['investment_tx']} investment / trading transfers")
+        if flags:
+            ctx.add(L, "TR_014", C.TRIGGERS["TR_014"], "TRIGGER", "; ".join(flags))
+            ctx.exceptions.append("EX_03")
+        else:
+            ctx.add(L, "BH_002", "Spending patterns", "PASS", "No gambling, crypto or trading pattern")
+        nc = int(bh.get("new_credit", 0) or 0)
+        if nc >= C.NEW_CREDIT_TRIGGER:
+            ctx.add(L, "TR_015", C.TRIGGERS["TR_015"], "TRIGGER", f"{nc} new loans / credit lines in 90 days")
+        else:
+            ctx.add(L, "BH_003", "New credit", "PASS", f"{nc} in 90 days")
     # an approval in the last 30 days is already blocked by cooling-off CP_004 (Layer 1)
     if (h.get("applications_30d", 0) or 0) >= C.VELOCITY_MAX_APPS_30D:
         ctx.add(L, "VEL_001", "Velocity", "TRIGGER", f"{h.get('applications_30d', 0)} applications in 30 days")
@@ -522,6 +580,10 @@ def _affordability(d, ctx: Ctx, seg: str) -> Dict[str, Any]:
     p, inc, a, b = d["product"], d.get("income", {}), d["applicant"], d.get("bureau", {})
     ptype = p["type"]
     label, pmin, pmax, tmin, tmax, apr, _ = C.PRODUCTS[ptype]
+    kind = C.PRODUCT_ASSESSMENT.get(ptype, "LOAN")
+    if kind == "REVOLVING":
+        apr = None                                          # burden = 5 % of the limit / amount
+    lti_on = kind in C.LTI_APPLIES
     amount, term = float(p["amount"]), int(p["term_months"])
     if not (pmin <= amount <= pmax) or not (tmin <= term <= tmax):
         ctx.fail(L, "PR_001", "Product parameters", f"{label}: amount {pmin}-{pmax} PLN, term {tmin}-{tmax} months")
@@ -560,24 +622,20 @@ def _affordability(d, ctx: Ctx, seg: str) -> Dict[str, Any]:
                 "exposure_after": existing_exp + amt,
                 "disposable": income - living - eds - inst}
 
-    def checks(m, amt, x_dsti=0.0, x_exp=0.0, x_ratio=0.0, x_buf=None, x_seg=False):
-        seg_max = S["max_amount"]
-        if x_seg:
-            i = SEGMENT_ORDER.index(seg)
-            seg_max = SEGMENTS[SEGMENT_ORDER[i - 1]]["max_amount"] if i > 0 else seg_max
+    def checks(m, amt):
         return {
-            "AF_001": m["dsti"] <= lim + x_dsti + 1e-9,
-            "AF_002": m["dti"] <= S["dti"] * (1 + x_ratio) + 1e-9,
-            "AF_003": m["lti"] <= S["lti"] * (1 + x_ratio) + 1e-9,
-            "AF_004": m["disposable"] >= (buffer if x_buf is None else x_buf) - 1e-6,
-            "AF_005": m["exposure_after"] <= min(exp_cap * (1 + x_exp), C.BANK_MAX_EXPOSURE) + 1e-6,
-            "AF_006": amt <= seg_max + 1e-6,
+            "AF_001": m["dsti"] <= lim + 1e-9,
+            "AF_002": m["dti"] <= S["dti"] + 1e-9,
+            "AF_003": (m["lti"] <= S["lti"] + 1e-9) if lti_on else True,
+            "AF_004": m["disposable"] >= buffer - 1e-6,
+            "AF_005": m["exposure_after"] <= exp_cap + 1e-6,
+            "AF_006": amt <= S["max_amount"] + 1e-6,
         }
 
     max_inst = min(lim * income - eds, income - living - eds - buffer)
 
     def max_amount(t: int) -> float:
-        return max(0.0, min(pmax, S["max_amount"], exp_cap - existing_exp, S["lti"] * annual,
+        return max(0.0, min(pmax, S["max_amount"], exp_cap - existing_exp, S["lti"] * annual if lti_on else pmax,
                             S["dti"] * annual - existing_exp, amount_for_instalment(max_inst, t, apr)))
 
     req = metrics(amount, term)
@@ -585,7 +643,7 @@ def _affordability(d, ctx: Ctx, seg: str) -> Dict[str, Any]:
     max_req_term = _round_down(max_amount(term))
     max_at_max_term = _round_down(max_amount(tmax))
     info = {
-        "product": ptype, "product_label": label, "requested_amount": amount, "requested_term": term, "apr": apr,
+        "product": ptype, "product_label": label, "assessment": kind, "lti_applies": lti_on, "requested_amount": amount, "requested_term": term, "apr": apr,
         "segment": seg, "segment_label": C.SEGMENT_LABELS[seg], "segment_max_amount": S["max_amount"],
         "net_income": ni, "income_haircut": haircut, "income_used": round(income, 2),
         "income_verified": inc.get("verified_net") is not None,
@@ -597,7 +655,8 @@ def _affordability(d, ctx: Ctx, seg: str) -> Dict[str, Any]:
     }
     names = {"AF_001": ("Affordability (DSTI)", f"DSTI {req['dsti'] * 100:.1f} % (limit {lim * 100:.0f} %), instalment {req['instalment']:,.0f} PLN"),
              "AF_002": ("Debt-to-income (DTI)", f"DTI {req['dti']:.2f} (limit {S['dti']}) - all unsecured debt / annual income"),
-             "AF_003": ("Loan-to-income (LTI)", f"LTI {req['lti']:.2f} (limit {S['lti']}) - new loan / annual income"),
+             "AF_003": ("Loan-to-income (LTI)", f"LTI {req['lti']:.2f} (limit {S['lti']}) - new loan / annual income" if lti_on
+                        else f"Not applied to {label.lower()} (simplified assessment: monthly burden {'5 % of limit' if kind == 'REVOLVING' else 'amount / term'})"),
              "AF_004": ("Residual income", f"{req['disposable']:,.0f} PLN after living cost {living:,.0f} and instalments (min {buffer:,.0f})"),
              "AF_005": ("Exposure cap", f"Exposure after {req['exposure_after']:,.0f} PLN (cap {exp_cap:,.0f} PLN)"),
              "AF_006": ("Segment maximum", f"{amount:,.0f} PLN (segment max {S['max_amount']:,} PLN)")}
@@ -624,34 +683,12 @@ def _affordability(d, ctx: Ctx, seg: str) -> Dict[str, Any]:
                 offer = {"amount": float(mx), "term": t, "instalment": metrics(mx, t)["instalment"], "type": "LOWER_AMOUNT"}
                 break
 
-    # exception route for the original request
-    exc = {}
-    if not res["AF_001"]:
-        exc["EX_03"] = req["dsti"] <= lim + C.DSTI_EXCEPTION_PP
-    if not res["AF_002"] or not res["AF_003"]:
-        exc["EX_06"] = all(checks(req, amount, x_ratio=C.RATIO_EXCEPTION_PCT)[k] for k in ("AF_002", "AF_003"))
-    if not res["AF_004"]:
-        exc["EX_05"] = req["disposable"] >= 0
-    if not res["AF_005"]:
-        exc["EX_04"] = checks(req, amount, x_exp=C.EXPOSURE_EXCEPTION_PCT)["AF_005"]
-    if not res["AF_006"]:
-        exc["EX_02"] = SEGMENT_ORDER.index(seg) > 0 and checks(req, amount, x_seg=True)["AF_006"]
-    route = bool(exc) and all(exc.values())
-    info["exception_route"] = sorted(exc) if route else []
-
+    # no exception route: affordability limits are never exceeded
     if offer:
         info["decision_basis"] = "COUNTER_OFFER"
         info["offer"] = offer
         ctx.add(L, "OFFER", "Counter-offer", "INFO",
                 f"{offer['amount']:,.0f} PLN / {offer['term']} m, instalment {offer['instalment']:,.0f} PLN")
-        return info
-    if route:
-        for e in info["exception_route"]:
-            t = EXCEPTION_TRIGGER[e]
-            ctx.add(L, t, C.TRIGGERS[t], "TRIGGER", C.EXCEPTIONS[e][0])
-            ctx.exceptions.append(e)
-        info["decision_basis"] = "EXCEPTION_ROUTE"
-        info["offer"] = {"amount": amount, "term": term, "instalment": req["instalment"]}
         return info
     if 0 < max_at_max_term < pmin:
         ctx.fail(L, "RS_006", "Below product minimum", f"Maximum {max_at_max_term:,} PLN below product minimum {pmin:,} PLN")
@@ -663,8 +700,7 @@ def _affordability(d, ctx: Ctx, seg: str) -> Dict[str, Any]:
 # --------------------------------------------------------------------------------------
 # Public API
 # --------------------------------------------------------------------------------------
-EXCEPTION_TRIGGER = {"EX_01": "TR_001", "EX_02": "TR_011", "EX_03": "TR_005", "EX_04": "TR_009",
-                     "EX_05": "TR_010", "EX_06": "TR_012", "EX_07": "TR_013"}
+EXCEPTION_TRIGGER = {"EX_01": "TR_006", "EX_02": "TR_017", "EX_03": "TR_014", "EX_04": "TR_013"}
 BYPASSABLE = {"RS_001", "RS_002", "RS_003", "RS_004", "RS_005", "RS_006", "HS_003", "HS_004", "HS_007", "HS_010"}
 
 
@@ -678,7 +714,7 @@ def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] 
 
     _layer0(dossier, ctx, mode, on)
     if ctx.stop is None:
-        _layer1(dossier, ctx, on)
+        _layer1(dossier, ctx, on, mode)
     if ctx.stop is None:
         _layer2(dossier, ctx, mode)
     if ctx.stop is None:
@@ -713,7 +749,8 @@ def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] 
         thin = dossier.get("bureau", {}).get("bik_score") is None and dossier.get("bureau", {}).get("available", True)
         if thin and amount > C.THIN_FILE_TRIGGER_AMOUNT:
             ctx.add(L, "TR_004", C.TRIGGERS["TR_004"], "TRIGGER", f"No BIK history, amount above {C.THIN_FILE_TRIGGER_AMOUNT:,} PLN")
-        if basis == "COUNTER_OFFER" and not bypass_applied:
+        # bureau data missing (DQ_005b): no automatic counter-offer - the analyst queries the bureau first
+        if basis == "COUNTER_OFFER" and not bypass_applied and "DQ_005b" not in ctx.triggers:
             outcome = "COUNTER_OFFER"
         elif ctx.triggers or bypass_applied:
             outcome = "MANUAL_REVIEW"
@@ -728,7 +765,7 @@ def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] 
     for e in exc:
         level = max(level, C.EXCEPTIONS[e][1])
     if len(exc) > 2:
-        exc.append("EX_07")
+        exc.append("EX_04")
         ctx.add("L4_ROUTING", "TR_013", C.TRIGGERS["TR_013"], "TRIGGER", f"{len(exc) - 1} exceptions: {', '.join(exc[:-1])}")
         level = 4
     if "RF_001" in ctx.triggers:
@@ -773,33 +810,11 @@ def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] 
         "client_message": client_message,
         "cooling_until": cooling_until,
         "affordability": offer_info,
+        "employer": dossier.get("employer"),
+        "behaviour": dossier.get("behaviour"),
+        "income_history_months": dossier.get("income", {}).get("history_months"),
         "rules": [r.as_dict() for r in ctx.rules],
     }
-
-
-def apply_review_route(result: Dict[str, Any], route: List[str]) -> Dict[str, Any]:
-    """Client asked for individual review of the original request: add the route's exceptions and triggers,
-    EX_07/TR_013 for more than 2 exceptions, and the authority level they require."""
-    r = result
-    r["outcome"] = "MANUAL_REVIEW"
-    exc = [e for e in dict.fromkeys(r.get("exceptions_required", []) + list(route)) if e != "EX_07"]
-    for e in route:
-        t = EXCEPTION_TRIGGER[e]
-        if t not in r["trigger_codes"]:
-            r["trigger_codes"].append(t)
-        r["trigger_labels"][t] = C.TRIGGERS[t]
-    level = max([r.get("required_authority", 1)] + [C.EXCEPTIONS[e][1] for e in exc])
-    if len(exc) > 2:
-        exc.append("EX_07")
-        if "TR_013" not in r["trigger_codes"]:
-            r["trigger_codes"].append("TR_013")
-        r["trigger_labels"]["TR_013"] = C.TRIGGERS["TR_013"]
-        level = 4
-    r["exceptions_required"] = exc
-    r["exception_labels"] = {e: C.EXCEPTIONS[e][0] for e in exc}
-    r["required_authority"] = level
-    r["required_authority_label"] = C.AUTHORITY_LEVELS[level][0]
-    return r
 
 
 def is_hard_stop(result: Dict[str, Any]) -> bool:

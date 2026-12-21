@@ -374,7 +374,7 @@ async function resolveCase(action) {
 
 const OUT_BADGE = { APPROVE: 'b-APPROVE', COUNTER_OFFER: 'b-MANUAL_REVIEW', MANUAL_REVIEW: 'b-MANUAL_REVIEW', REJECT: 'b-REJECT', HOLD: 'b-MANUAL_REVIEW', AUTO_CLOSE: 'b-REJECT', PASS: 'b-APPROVE' };
 const RES_BADGE = { PASS: 'b-APPROVE', FAIL: 'b-REJECT', TRIGGER: 'b-MANUAL_REVIEW', HOLD: 'b-MANUAL_REVIEW', INFO: '', SKIP: '' };
-const LAYER_LBL = { L0_DATA_QUALITY: 'Layer 0 · Data quality', L1_HARD_STOPS: 'Layer 1 · Hard stops', L2_FRAUD_VELOCITY: 'Layer 2 · Fraud & velocity', L3_RISK_AFFORDABILITY: 'Layer 3 · Risk & affordability', L4_ROUTING: 'Layer 4 · Routing' };
+const LAYER_LBL = { L0_DATA_QUALITY: 'Layer 0 · Data quality', L1_HARD_STOPS: 'Layer 1 · Hard stops', L2_FRAUD_VELOCITY: 'Layer 2 · Fraud, velocity & behaviour', L3_RISK_AFFORDABILITY: 'Layer 3 · Risk & affordability', L4_ROUTING: 'Layer 4 · Routing' };
 const pln = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' PLN');
 
 function renderPolicyStages(cur) {
@@ -403,7 +403,7 @@ function renderPolicyStages(cur) {
         <div><div class="mut">Instalment</div><div>${pln(req.instalment)}</div></div>
         <div><div class="mut">Income used</div><div>${pln(a.income_used)} ${a.income_haircut && a.income_haircut < 1 ? `<span class="mut">(${Math.round(a.income_haircut * 100)} % of ${pln(a.net_income)})</span>` : (a.income_verified ? '<span class="mut">(verified)</span>' : '<span class="mut">(declared)</span>')}</div></div>
         <div><div class="mut">Payment capacity</div><div>${pln(a.payment_capacity)} <span class="mut">/ max instalment ${pln(a.max_instalment)}</span></div></div>
-        <div><div class="mut">DTI / LTI</div><div>${(req.dti ?? 0).toFixed(2)} <span class="mut">/ ${a.dti_limit}</span> · ${(req.lti ?? 0).toFixed(2)} <span class="mut">/ ${a.lti_limit}</span></div></div>
+        <div><div class="mut">DTI / LTI</div><div>${(req.dti ?? 0).toFixed(2)} <span class="mut">/ ${a.dti_limit}</span> · ${a.lti_applies === false ? '<span class="mut">LTI n/a (' + esc((a.assessment || '').toLowerCase()) + ')</span>' : `${(req.lti ?? 0).toFixed(2)} <span class="mut">/ ${a.lti_limit}</span>`}</div></div>
         <div><div class="mut">DSTI</div><div>${(req.dsti * 100).toFixed(1)} % <span class="mut">/ limit ${(a.dsti_limit * 100).toFixed(0)} %</span></div></div>
         <div><div class="mut">Exposure after</div><div>${pln(req.exposure_after)} <span class="mut">/ cap ${pln(a.exposure_cap)}</span></div></div>
         <div><div class="mut">Living cost</div><div>${pln(a.living_cost)}</div></div>
@@ -412,6 +412,29 @@ function renderPolicyStages(cur) {
         <div><div class="mut">Segment maximum</div><div>${pln(a.segment_max_amount)}</div></div>
         ${offer ? `<div><div class="mut">Offer</div><div style="font-weight:600">${pln(offer.amount)} / ${offer.term} m · ${pln(offer.instalment)}</div></div>` : ''}
       </div>` : '';
+    const emp = pol.employer, reg = (emp && emp.registry) || {};
+    const ST_BADGE = { ACTIVE: 'b-APPROVE', SUSPENDED: 'b-REJECT', CLOSED: 'b-REJECT', NOT_FOUND: 'b-MANUAL_REVIEW', UNAVAILABLE: 'b-MANUAL_REVIEW' };
+    const empHtml = emp ? `
+      <div><div class="mut" style="margin-bottom:4px">Employer / own business (declared by the client, checked in the register)</div>
+      <div class="aff-grid">
+        <div><div class="mut">Name</div><div>${esc(emp.name || '—')}</div></div>
+        <div><div class="mut">NIP</div><div>${esc(emp.nip || '—')}</div></div>
+        <div><div class="mut">REGON</div><div>${esc(reg.regon || '—')}</div></div>
+        <div><div class="mut">Register</div><div>${esc(reg.register || '—')}${reg.registered_since ? ` <span class="mut">since ${esc(reg.registered_since)}</span>` : ''}</div></div>
+        <div><div class="mut">Status</div><div><span class="badge ${ST_BADGE[reg.status] || ''}">${esc(reg.status || 'not checked')}</span>${reg.sandbox ? ' <span class="mut">(sandbox)</span>' : ''}</div></div>
+      </div></div>` : '';
+    const bh = pol.behaviour;
+    const flag = (bad) => bad ? ' style="color:var(--bdot);font-weight:600"' : '';
+    const behHtml = bh ? `
+      <div><div class="mut" style="margin-bottom:4px">Account behaviour (AIS / statements, last 90 days)</div>
+      <div class="aff-grid">
+        <div><div class="mut">Gambling</div><div${flag(bh.gambling_tx >= 5 || bh.gambling_share >= 0.05)}>${bh.gambling_tx} tx · ${(100 * (bh.gambling_share || 0)).toFixed(0)} % of outflows</div></div>
+        <div><div class="mut">Crypto exchanges</div><div${flag(bh.crypto_share >= 0.2)}>${(100 * (bh.crypto_share || 0)).toFixed(0)} % of outflows</div></div>
+        <div><div class="mut">Investment / trading transfers</div><div${flag(bh.investment_tx >= 10)}>${bh.investment_tx}</div></div>
+        <div><div class="mut">Payday loans</div><div${flag(bh.payday_loans >= 1)}>${bh.payday_loans}</div></div>
+        <div><div class="mut">New credit</div><div${flag(bh.new_credit >= 3)}>${bh.new_credit}</div></div>
+        <div><div class="mut">Months of income on account</div><div${flag(pol.income_history_months != null && pol.income_history_months < 6)}>${pol.income_history_months ?? '—'}</div></div>
+      </div></div>` : '';
     return `
       <section class="sec" style="gap:10px">
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px">
@@ -434,6 +457,8 @@ function renderPolicyStages(cur) {
         <div>Required authority: <b>${esc(pol.required_authority_label || '—')}</b> (level ${need}) · you: <b>${esc(USERS[ANALYST][1])}</b> (level ${userLvl})
           ${userLvl < need ? '<span class="badge b-REJECT" style="margin-left:6px">Escalation needed to approve</span>' : '<span class="badge b-APPROVE" style="margin-left:6px">Within your authority</span>'}</div>
         ${pol.client_message ? `<div class="mut" style="font-size:12px">Client message: “${esc(pol.client_message)}”</div>` : ''}
+        ${empHtml}
+        ${behHtml}
         ${affHtml}
         ${layerHtml}
       </section>`;

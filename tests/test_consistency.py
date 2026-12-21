@@ -18,7 +18,7 @@ import routing_test as R  # noqa: E402
 
 DOC = (ROOT / "docs" / "POLICY.md").read_text(encoding="utf-8")
 SRC = (ROOT / "backend" / "policy.py").read_text(encoding="utf-8")
-HOLD_CODES = {"DQ_001", "DQ_002", "DQ_004"}
+HOLD_CODES = {"DQ_001", "DQ_002", "DQ_004", "DQ_008"}
 FAKE_PDS = {b: [v] for b, v in zip("ABCDEF", (0.022, 0.03, 0.045, 0.062, 0.085, 0.14))}
 
 
@@ -113,7 +113,8 @@ def test_population_invariants():
         for e in exc:                                     # every exception is explained by its trigger
             assert P.EXCEPTION_TRIGGER[e] in trig, (e, trig)
             assert r["required_authority"] >= C.EXCEPTIONS[e][1]
-        assert ("EX_07" in exc) == ("TR_013" in trig)
+        assert ("EX_04" in exc) == ("TR_013" in trig)
+        assert not r["affordability"].get("exception_route")          # no affordability exceptions
         if r["bypass_applied"]:
             assert "TR_008" in trig and r["required_authority"] >= 3
         if r.get("segment"):
@@ -121,9 +122,9 @@ def test_population_invariants():
             assert r["scores"]["internal_score"] >= P.SEGMENTS[r["segment"]]["min_score"] or \
                 d["bureau"].get("bik_score") is None or not d["bureau"].get("available", True)
     # the fuzzer must actually reach the important paths, otherwise the test proves nothing
-    for t in ("TR_002", "TR_004", "VEL_001", "DQ_005b", "TR_001"):
+    for t in ("TR_002", "TR_004", "VEL_001", "DQ_005b", "TR_014", "TR_015", "TR_016", "TR_017"):
         assert seen_triggers[t] > 0, t
-    for c in ("HS_003", "RS_003", "RS_002", "DQ_005"):
+    for c in ("HS_003", "RS_003", "RS_002", "DQ_005", "BH_001", "HS_011", "HS_012"):
         assert seen_rejects[c] > 0, c
 
 

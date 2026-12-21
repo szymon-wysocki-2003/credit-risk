@@ -32,7 +32,7 @@ def young_identity():
 def new_app(emp="UOP", ident=None, scenario="PEP", **over):
     ident = ident or young_identity()
     body = {**ident, "email": "test@example.com", "phone": "500600700", "product_type": "CASH_LOAN",
-            "amount": 10000, "term_months": 36, "income_source": emp, "declared_net": 6000,
+            "amount": 10000, "term_months": 36, "income_source": emp, "declared_net": 6000, "employer_name": "Sample Employer Sp. z o.o.", "employer_nip": "5260250995",
             "tenure_months": 24, "consents": CONSENTS, "scenario": scenario}
     body.update(over)
     r = client.post("/client/applications", json=body)

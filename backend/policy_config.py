@@ -1,6 +1,6 @@
 """All credit policy parameters (single source of truth, mirrored in docs/POLICY.md)."""
 
-POLICY_VERSION = "retail-2.0"
+POLICY_VERSION = "retail-2.1"
 
 # ---- Layer 0 ----
 REQUIRED_CONSENTS = ["GDPR", "AML", "KYC", "BIK", "BIG", "KRD", "CRIF", "TRUTHFULNESS"]
@@ -33,13 +33,27 @@ INCOME_SOURCES = {
     "FOREIGN": ("Foreign income", True, 6, True),
     "PENSION": ("Pension / disability pension", True, 0, False),
 }
-REDUCED_TENURE_MIN = 3
+REDUCED_TENURE_MIN = 3            # retired in 2.1: tenure below the minimum is always a rejection
+INCOME_HISTORY_MIN_MONTHS = 6     # HS_012: months of verified income on the account (AIS / statements)
+
+# Employer / own business must be active in a public register (CEIDG, KRS, REGON) - sandbox lookup
+EMPLOYER_REQUIRED_SOURCES = {"UOP", "MANDATE", "JDG", "COMPANY"}
+OWN_BUSINESS_SOURCES = {"JDG", "COMPANY"}
 
 COOLING_OFF_DAYS = {"CP_001": 1, "CP_002": 30, "CP_003": 45, "CP_004": 30}
 
 # ---- Layer 2 ----
 INCOME_MISMATCH_FRAUD = 0.20       # declared > verified by more than 20 %
 VELOCITY_MAX_APPS_30D = 3
+
+# ---- Layer 2: behavioural analysis of the account (AIS / statements, last 90 days) ----
+GAMBLING_SHARE_TRIGGER = 0.05       # share of outflows to gambling operators
+GAMBLING_TX_TRIGGER = 5             # or number of gambling transactions
+CRYPTO_SHARE_TRIGGER = 0.20         # transfers to crypto exchanges
+INVESTMENT_TX_TRIGGER = 10          # frequent brokerage / FX / trading transfers
+NEW_CREDIT_TRIGGER = 3              # new loans or credit lines opened (BIK + account)
+PAYDAY_TRIGGER = 1                  # payday-loan (chwilówka) disbursements -> analyst
+PAYDAY_REJECT = 3                   # excessive payday borrowing -> reject BH_001
 
 # ---- Layer 3: scores ----
 # BIK score scale used by the policy: 400 (worst acceptable) .. 560 (best). Below 400 = reject.
@@ -89,7 +103,7 @@ BANK_MAX_EXPOSURE = 300_000
 INCOME_HAIRCUT = {"UOP": 1.0, "PENSION": 1.0, "MANDATE": 0.9, "JDG": 0.8, "COMPANY": 0.8,
                   "RENTAL": 0.7, "ALIMONY": 0.8, "BENEFIT_800": 0.7, "FOREIGN": 0.8}
 DSTI_BANDS = [(3_000, 0.40), (6_000, 0.50), (float("inf"), 0.60)]  # (income upper bound, max DSTI)
-REVOLVING_INSTALMENT_RATE = 0.03
+REVOLVING_INSTALMENT_RATE = 0.05   # monthly burden of a card / overdraft limit
 LIVING_COST = {"applicant": 1_300, "adult": 500, "child": 700}   # other adults: share of fixed costs (self-supporting)
 DISPOSABLE_BUFFER = 300
 BUFFER_PER_CHILD = 100
@@ -97,11 +111,11 @@ BUFFER_PER_CHILD = 100
 # Legal interest cap (Civil Code art. 359 par. 2^1): max interest = 2 x (NBP reference rate + 3.5 pp)
 NBP_REFERENCE_RATE = 0.0375          # unchanged since 5 Mar 2026 (RPP decision 2 Dec 2026)
 MAX_NOMINAL_RATE = 2 * (NBP_REFERENCE_RATE + 0.035)    # 14.5 %
-REVOLVING_NOMINAL_RATE = 0.144       # cards / overdrafts (instalment for affordability = 3 % of limit)
+REVOLVING_NOMINAL_RATE = 0.144       # cards / overdrafts (instalment for affordability = 5 % of limit)
 NON_INTEREST_COSTS = 0.0             # no fees or commissions in the demo products (statutory cap not reached)
 
 PRODUCTS = {
-    # code: label, min, max, term_min, term_max, apr (None = revolving 3 %), allowed segment families
+    # code: label, min, max, term_min, term_max, apr (None = revolving 5 %), allowed segment families
     "CASH_LOAN": ("Cash loan", 1_000, 250_000, 6, 120, 0.144, ("SIGMA", "ALPHA", "BETA")),
     "CONSOLIDATION": ("Consolidation loan", 5_000, 250_000, 12, 120, 0.129, ("SIGMA", "ALPHA", "BETA")),
     "OVERDRAFT": ("Overdraft", 500, 30_000, 12, 12, None, ("SIGMA", "ALPHA", "BETA")),
@@ -109,21 +123,23 @@ PRODUCTS = {
     "INSTALMENT_0": ("0% instalment loan", 300, 30_000, 3, 36, 0.0, ("SIGMA", "ALPHA", "BETA")),
     "BNPL": ("Buy now, pay later", 50, 3_000, 1, 3, 0.0, ("SIGMA", "ALPHA")),
 }
+# Simplified assessment for revolving and purchase-financing products (KNF Rec. T allows simpler rules
+# for instalment loans): monthly burden instead of an annuity, LTI not applied. DSTI, DTI, residual income
+# and exposure always apply - no exceptions.
+PRODUCT_ASSESSMENT = {"CASH_LOAN": "LOAN", "CONSOLIDATION": "LOAN", "CREDIT_CARD": "REVOLVING",
+                      "OVERDRAFT": "REVOLVING", "BNPL": "REVOLVING", "INSTALMENT_0": "INSTALMENT"}
+LTI_APPLIES = {"LOAN"}
 SMALL_TICKET_MAX = 5_000           # BETA_LOW STP limit is the small-ticket limit
 
 # ---- Layer 4 ----
+# Exceptions are documentary / verification only. Affordability (payment capacity, DSTI, DTI, LTI,
+# residual income, exposure, segment maximum) is NEVER exceeded - there is no exception for it.
 EXCEPTIONS = {
-    "EX_01": ("Shorter tenure (3-5 months) with additional documents", 1),
-    "EX_02": ("Amount above segment maximum, up to the next segment's maximum", 3),
-    "EX_03": ("DSTI above limit by up to 5 pp", 2),
-    "EX_04": ("Total exposure above segment cap by up to 20 %", 3),
-    "EX_05": ("Residual-income buffer reduced (down to 0 PLN)", 2),
-    "EX_06": ("LTI or DTI above segment limit by up to 20 %", 2),
-    "EX_07": ("More than 2 exceptions on one case", 4),
+    "EX_01": ("Cash salary: ZUS certificate + employer certificate accepted instead of account history", 1),
+    "EX_02": ("Employer / business not confirmed in the register: registry extract or employer certificate accepted", 2),
+    "EX_03": ("Behavioural risk on the account accepted after statement review", 2),
+    "EX_04": ("More than 2 exceptions on one case", 4),
 }
-DSTI_EXCEPTION_PP = 0.05
-EXPOSURE_EXCEPTION_PCT = 0.20
-RATIO_EXCEPTION_PCT = 0.20
 
 AUTHORITY_LEVELS = {1: ("Analyst", 50_000), 2: ("Senior analyst", 100_000),
                     3: ("Credit manager", 250_000), 4: ("Credit committee / CRO", float("inf"))}
@@ -134,19 +150,17 @@ TRIGGERS = {
     "DQ_003": "Applicant geolocated outside Poland",
     "DQ_005b": "External database error on a larger amount",
     "VEL_001": "Application velocity",
-    "TR_001": "Tenure 3-5 months - additional documents required",
     "TR_002": "Amount above the segment's STP limit",
     "TR_003": "BIK and ML model scores disagree strongly",
     "TR_004": "Thin BIK file on a larger amount",
-    "TR_005": "DSTI within exception band",
     "TR_006": "Cash-paid employment income",
     "TR_007": "Final instalment at age 70-75",
     "TR_008": "Whitelisted client (BYPASS) - policy would reject",
-    "TR_009": "Exposure within exception band above grade cap",
-    "TR_010": "Residual-income buffer within exception band",
-    "TR_011": "Amount above segment maximum (one segment up)",
     "TR_013": "More than 2 exceptions - credit committee",
-    "TR_012": "LTI / DTI within exception band",
+    "TR_014": "Behavioural risk on the account (gambling / crypto / frequent investments)",
+    "TR_015": "Frequent new credit in the last 90 days",
+    "TR_016": "Payday loans in the last 90 days",
+    "TR_017": "Employer / own business not confirmed in the register",
     "FLT_001": "ML model score unavailable - BIK-only PD used",
     "FLT_002": "BIK score outside the valid scale - manual bureau check",
 }
@@ -164,7 +178,7 @@ REASON_MESSAGES = {
 REASON_BY_CODE = {
     "HS_003": "RJ_BIK", "HS_004": "RJ_BIK", "HS_005": "RJ_BIK", "HS_006": "RJ_BIK",
     "HS_007": "RJ_BIG", "RS_003": "RJ_AFF", "RS_001": "RJ_RISK", "RS_002": "RJ_BIK", "RS_004": "RJ_RISK",
-    "HS_001": "RJ_ELIG", "HS_002": "RJ_ELIG", "HS_009": "RJ_ELIG", "HS_010": "RJ_ELIG", "PR_001": "RJ_ELIG",
+    "HS_001": "RJ_ELIG", "HS_002": "RJ_ELIG", "HS_011": "RJ_ELIG", "HS_012": "RJ_ELIG", "BH_001": "RJ_RISK", "HS_009": "RJ_ELIG", "HS_010": "RJ_ELIG", "PR_001": "RJ_ELIG",
     "CP_001": "RJ_COOL", "CP_002": "RJ_COOL", "CP_003": "RJ_COOL", "CP_004": "RJ_COOL",
     "RS_005": "RJ_RISK", "RS_006": "RJ_AFF", "HS_008": "RJ_GEN", "FR_001": "RJ_GEN", "FR_002": "RJ_GEN", "FR_003": "RJ_GEN", "CP_005": "RJ_GEN",
     "DQ_005": "RJ_TECH",

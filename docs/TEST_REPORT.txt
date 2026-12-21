@@ -42,22 +42,29 @@ tests/test_edge_cases.py::test_product_eligibility PASSED
 tests/test_edge_cases.py::test_counter_offer_order_and_rounding PASSED
 tests/test_edge_cases.py::test_capacity_below_product_minimum PASSED
 tests/test_edge_cases.py::test_more_than_two_exceptions_goes_to_committee PASSED
-tests/test_edge_cases.py::test_exposure_exception_never_above_bank_ceiling PASSED
+tests/test_edge_cases.py::test_affordability_is_never_exceeded PASSED
+tests/test_edge_cases.py::test_revolving_burden_is_5_percent_of_limit PASSED
+tests/test_edge_cases.py::test_lti_not_applied_to_card_but_dti_is PASSED
+tests/test_edge_cases.py::test_payday_loans_boundaries PASSED
+tests/test_edge_cases.py::test_behaviour_triggers_boundaries PASSED
+tests/test_edge_cases.py::test_income_history_on_account PASSED
+tests/test_edge_cases.py::test_employer_nip_and_status PASSED
 tests/test_edge_cases.py::test_interest_rates_within_legal_maximum PASSED
 tests/test_edge_cases.py::test_refusal_message_has_explanation_rights PASSED
 tests/test_edge_cases.py::test_pep_requires_senior_management PASSED
+tests/test_edge_cases.py::test_no_counter_offer_without_bureau_data PASSED
 tests/test_policy.py::test_stp_approve PASSED
 tests/test_policy.py::test_hold_and_identity PASSED
 tests/test_policy.py::test_hard_stops PASSED
 tests/test_policy.py::test_fraud_and_velocity PASSED
 tests/test_policy.py::test_triggers_and_authority PASSED
 tests/test_policy.py::test_scores_and_segments PASSED
-tests/test_policy.py::test_segment_maximum_exception PASSED
+tests/test_policy.py::test_segment_maximum_is_never_exceeded PASSED
 tests/test_policy.py::test_ratios PASSED
 tests/test_policy.py::test_counter_offer_and_affordability PASSED
 tests/test_policy.py::test_bypass_and_blacklist_and_cooling PASSED
 tests/test_policy.py::test_bureau_error_paths PASSED
 tests/test_policy.py::test_prescreen_and_documents PASSED
-tests/test_policy.py::test_exposure_exception_with_authority_and_ceiling PASSED
+tests/test_policy.py::test_exposure_cap_is_never_exceeded PASSED
 tests/test_policy.py::test_bureau_fault_names_source PASSED
-============================= 62 passed in 54.10s =============================
+============================= 69 passed in 51.11s =============================

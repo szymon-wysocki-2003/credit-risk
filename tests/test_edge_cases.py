@@ -111,10 +111,10 @@ def test_income_source_and_tenure():
     assert "TR_006" in r["trigger_codes"] and "ZUS_CERTIFICATE" in required_documents_for(cash)
     assert ev(**{"income.source": "MANDATE", "income.paid_to_account": False})["decisive_code"] == "HS_009"
     assert ev(**{"income.tenure_months": 2})["decisive_code"] == "HS_010"
-    for t in (3, 5):
-        r = ev(**{"income.tenure_months": t})
-        assert "TR_001" in r["trigger_codes"] and "EX_01" in r["exceptions_required"]
-    assert "TR_001" not in ev(**{"income.tenure_months": 6})["trigger_codes"]
+    for t in (3, 5):                                          # shorter tenure: always reject (no exception)
+        assert ev(**{"income.tenure_months": t})["decisive_code"] == "HS_010"
+    assert evaluate(base(**{"income.tenure_months": 5}), "PRESCREEN", TODAY)["decisive_code"] == "HS_010"
+    assert ev(**{"income.tenure_months": 6})["decisive_code"] is None
     assert ev(**{"income.source": "JDG", "income.tenure_months": 11})["decisive_code"] == "HS_010"
     assert ev(**{"income.source": "JDG", "income.tenure_months": 12})["decisive_code"] != "HS_010"
 
@@ -175,7 +175,6 @@ def test_capacity_below_product_minimum():
     r = ev(**{"product.type": "CONSOLIDATION", "product.amount": 20_000, "product.term_months": 60,
               "income.declared_net": 3_000, "income.verified_net": 3_000, "applicant.household_cost": 2_650,
               "bureau.loans": [{"balance": 20_000, "instalment": 600, "consolidate": True}]})
-    assert r["affordability"]["exception_route"] == []
     a = r["affordability"]
     assert 0 < a["max_amount"] < C.PRODUCTS["CONSOLIDATION"][1]
     assert r["decisive_code"] == "RS_006" and r["reason_code"] == "RJ_AFF"
@@ -183,25 +182,94 @@ def test_capacity_below_product_minimum():
 
 # ---------------------------------------------------------------- Layer 4
 def test_more_than_two_exceptions_goes_to_committee():
-    r = ev(**{"income.tenure_months": 4})                    # EX_01
-    assert r["exceptions_required"] == ["EX_01"]
-    P.apply_review_route(r, ["EX_03", "EX_05"])
-    assert "EX_07" in r["exceptions_required"] and "TR_013" in r["trigger_codes"]
-    assert r["required_authority"] == 4 and r["outcome"] == "MANUAL_REVIEW"
-    r2 = ev(**{"income.tenure_months": 4})
-    P.apply_review_route(r2, ["EX_03"])                       # 2 exceptions: no committee
-    assert "EX_07" not in r2["exceptions_required"] and r2["required_authority"] == 2
+    cash = {"income.paid_to_account": False}                                   # EX_01
+    unknown = {"employer.registry": {"status": "NOT_FOUND"}}                   # EX_02
+    gamble = {"behaviour.gambling_tx": 6}                                      # EX_03
+    r = ev(**cash, **unknown)
+    assert r["exceptions_required"] == ["EX_01", "EX_02"] and r["required_authority"] == 2
+    r = ev(**cash, **unknown, **gamble)
+    assert r["exceptions_required"] == ["EX_01", "EX_02", "EX_03", "EX_04"]
+    assert "TR_013" in r["trigger_codes"] and r["required_authority"] == 4 and r["outcome"] == "MANUAL_REVIEW"
 
 
-def test_exposure_exception_never_above_bank_ceiling():
+def test_affordability_is_never_exceeded():
     for seg_bik, pd in ((560, 0.01), (540, 0.02), (505, 0.03)):
         r = ev(pd=pd, **{"bureau.bik_score": seg_bik, "income.declared_net": 25_000, "income.verified_net": 25_000,
                          "bureau.loans": [{"balance": 240_000, "instalment": 1_000}],
                          "product.amount": 70_000, "product.term_months": 120})
         a = r["affordability"]
-        if "EX_04" in a.get("exception_route", []):
-            assert a["requested"]["exposure_after"] <= C.BANK_MAX_EXPOSURE
-        assert a["exposure_cap"] <= C.BANK_MAX_EXPOSURE
+        assert a["exposure_cap"] <= C.BANK_MAX_EXPOSURE and not r["exceptions_required"]
+        if r["outcome"] in ("APPROVE", "MANUAL_REVIEW", "COUNTER_OFFER"):
+            assert a["offer"]["amount"] + 240_000 <= a["exposure_cap"]
+    assert set(C.EXCEPTIONS) == {"EX_01", "EX_02", "EX_03", "EX_04"}
+
+
+# ---------------------------------------------------------------- products (simplified assessment)
+def test_revolving_burden_is_5_percent_of_limit():
+    r = ev(**{"product.type": "CREDIT_CARD", "product.amount": 10_000, "product.term_months": 12})
+    a = r["affordability"]
+    assert a["requested"]["instalment"] == 500 and a["assessment"] == "REVOLVING" and not a["lti_applies"]
+    r = ev(**{"bureau.revolving_limits": [10_000]})                              # existing card limit
+    assert r["affordability"]["existing_instalments"] == 500
+    b = ev(**{"product.type": "BNPL", "product.amount": 2_000, "product.term_months": 1})
+    assert b["affordability"]["requested"]["instalment"] == 100                   # 5 %, not 2,000 in one month
+    i = ev(**{"product.type": "INSTALMENT_0", "product.amount": 6_000, "product.term_months": 20})
+    assert i["affordability"]["requested"]["instalment"] == 300 and not i["affordability"]["lti_applies"]
+
+
+def test_lti_not_applied_to_card_but_dti_is():
+    # 50k card on 2,000 PLN income: LTI would be 2.08 (> any limit) but is not applied; DTI 2.08 > 2.0 binds
+    r = ev(**{"product.type": "CREDIT_CARD", "product.amount": 50_000, "product.term_months": 12,
+              "income.declared_net": 2_000, "income.verified_net": 2_000})
+    rules = {x["code"]: x["result"] for x in r["rules"]}
+    assert rules["AF_003"] == "PASS" and rules["AF_002"] == "FAIL"
+
+
+# ---------------------------------------------------------------- behaviour (AIS, 90 days)
+def test_payday_loans_boundaries():
+    assert "BH_001" in codes(ev(**{"behaviour.payday_loans": 0}), "PASS")
+    for n in (1, 2):
+        r = ev(**{"behaviour.payday_loans": n})
+        assert "TR_016" in r["trigger_codes"] and r["outcome"] == "MANUAL_REVIEW" and not r["exceptions_required"]
+    r = ev(**{"behaviour.payday_loans": 3})
+    assert r["decisive_code"] == "BH_001" and r["reason_code"] == "RJ_RISK"
+
+
+def test_behaviour_triggers_boundaries():
+    assert "TR_014" not in ev(**{"behaviour.gambling_tx": 4, "behaviour.gambling_share": 0.049})["trigger_codes"]
+    assert "TR_014" in ev(**{"behaviour.gambling_tx": 5})["trigger_codes"]
+    assert "TR_014" in ev(**{"behaviour.gambling_share": 0.05})["trigger_codes"]
+    assert "TR_014" not in ev(**{"behaviour.crypto_share": 0.19})["trigger_codes"]
+    assert "TR_014" in ev(**{"behaviour.crypto_share": 0.20})["trigger_codes"]
+    assert "TR_014" not in ev(**{"behaviour.investment_tx": 9})["trigger_codes"]
+    r = ev(**{"behaviour.investment_tx": 10})
+    assert "TR_014" in r["trigger_codes"] and r["exceptions_required"] == ["EX_03"]
+    assert "TR_015" not in ev(**{"behaviour.new_credit": 2})["trigger_codes"]
+    assert "TR_015" in ev(**{"behaviour.new_credit": 3})["trigger_codes"]
+    # behaviour comes from AIS at the full assessment only
+    assert evaluate(base(**{"behaviour.payday_loans": 5}), "PRESCREEN", TODAY)["outcome"] == "PASS"
+
+
+def test_income_history_on_account():
+    assert ev(**{"income.history_months": 5})["decisive_code"] == "HS_012"
+    assert ev(**{"income.history_months": 6})["decisive_code"] is None
+    assert ev(**{"income.source": "PENSION", "income.history_months": 2, "employer": None})["decisive_code"] != "HS_012"
+
+
+# ---------------------------------------------------------------- employer register
+def test_employer_nip_and_status():
+    assert ev(**{"employer.nip": "5260250994"})["decisive_code"] == "DQ_008"      # bad checksum -> HOLD
+    assert ev(**{"employer.nip": "5260250994"})["outcome"] == "HOLD"
+    assert ev(**{"employer.name": ""})["decisive_code"] == "DQ_008"
+    for st in ("CLOSED", "SUSPENDED"):
+        r = ev(**{"employer.registry": {"status": st}})
+        assert r["decisive_code"] == "HS_011" and r["reason_code"] == "RJ_ELIG"
+    for st in ("NOT_FOUND", "UNAVAILABLE"):
+        r = ev(**{"employer.registry": {"status": st}})
+        assert "TR_017" in r["trigger_codes"] and r["exceptions_required"] == ["EX_02"]
+    r = ev(**{"income.source": "JDG", "employer.registry": {"status": "SUSPENDED"}})
+    assert r["decisive_code"] == "HS_011"
+    assert ev(**{"income.source": "PENSION", "employer": None})["decisive_code"] is None   # not required
 
 
 # ---------------------------------------------------------------- legal limits
@@ -220,3 +288,11 @@ def test_refusal_message_has_explanation_rights():
 
 def test_pep_requires_senior_management():
     assert ev(**{"applicant.pep": True})["required_authority"] >= C.PEP_MIN_AUTHORITY == 3
+
+
+def test_no_counter_offer_without_bureau_data():
+    r = ev(**{"bureau.available": False, "bureau.failed_sources": ["BIG"], "product.amount": 60_000,
+              "product.term_months": 24, "income.declared_net": 5_000, "income.verified_net": 5_000})
+    assert r["outcome"] == "MANUAL_REVIEW" and "DQ_005b" in r["trigger_codes"]
+    assert r["affordability"]["offer"]["amount"] <= r["affordability"]["max_amount"] or \
+        r["affordability"]["offer"]["type"] == "LONGER_TERM"

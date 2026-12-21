@@ -1,7 +1,7 @@
-# Retail Credit Policy & Decision Model — v2.0
+# Retail Credit Policy & Decision Model — v2.1
 
 **Scope:** unsecured retail lending — cash loan, consolidation loan, overdraft, credit card, 0% instalment loan, BNPL.
-**Version:** `retail-2.0` (replaces `retail-1.0`: risk grades A–F replaced by **Sigma / Alpha / Beta** segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits).
+**Version:** `retail-2.1` (2.0: **Sigma / Alpha / Beta** segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. **2.1:** affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
 **Sources:** Layers 0–2 adopted from the working specification (`docs/policy_L0_L2_source.pdf`); Layers 3–4 defined in this document.
 **Engine:** `backend/policy.py` (rules) + `backend/policy_config.py` (every parameter). Every number below has exactly one source in `policy_config.py`.
 
@@ -20,7 +20,7 @@
 | Outcome | Meaning | Case status |
 |---|---|---|
 | `APPROVE` | Straight-through processing (STP): approved for the requested amount, no human touch | `DECIDED` (decided by `ENGINE`) |
-| `COUNTER_OFFER` | Request does not fit a limit, but a longer term or lower amount does; the client accepts or declines in the portal | `OFFER_PENDING` |
+| `COUNTER_OFFER` | Request does not fit a limit, but a longer term or lower amount does; the client **authorizes or rejects** it on the offer screen (stage 4). There is no "send my original amount to an analyst" option | `OFFER_PENDING` |
 | `MANUAL_REVIEW` | At least one trigger code (Layer 4) — goes to the public analyst queue | `NEW` |
 | `REJECT` | Hard stop, fraud, score / PD below the lowest segment, no affordable amount, cooling-off | `AUTO_REJECTED` |
 | `HOLD` | Data quality issue the applicant can fix (missing consent, stale income window…) | `AWAITING_DOCUMENTS` + chat message |
@@ -31,6 +31,16 @@ Evaluation order: **Layer 0 → 1 → 2 → 3 → 4.** The first REJECT / HOLD /
 The engine runs twice:
 - **Pre-screen** at submission (Layers 0–2 and scoring / segment). Knock-outs are rejected immediately, so the client never uploads documents for a case that cannot succeed.
 - **Full evaluation** after documents (all layers on verified income, amount calculation, routing).
+
+**Client journey — 5 stages** (client portal):
+
+| Stage | Screen | Client action | Engine |
+|---|---|---|---|
+| 1 | Application data | identity, product, income, **employer name and NIP** (or own business) | — |
+| 2 | Consents | a separate screen listing every consent; **Authorize** or **Reject**. Reject = no application, nothing is queried | Pre-screen (Layers 0–2, scoring) after authorization |
+| 3 | Income verification | documents / AIS | Full assessment (all layers, behaviour, register) |
+| 4 | Offer | the amount, term and instalment; **Authorize** or **Reject** (counter-offer or approved offer) | Re-evaluation of an authorized counter-offer |
+| 5 | Decision | approved — agreement; analyst review — status and chat; refusal — reason and rights | — |
 
 ---
 
@@ -46,13 +56,15 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.
 | DQ_003 | Applicant geolocated outside Poland | MANUAL REVIEW (verification team), no auto-reject | Verification |
 | DQ_004 | Income window not current (see below) | HOLD — request current bank statements | Advisor / client |
 | DQ_005 | External database error (BIK, BIG, KRD or CRIF — the failed source is recorded), amount ≤ **10,000 PLN** (`SMALL_AMOUNT_MAX`) | AUTO_CLOSE, 1-day cooling-off, new application needed. Client message: "A technical error occurred and we are already working on it." | Engine |
-| DQ_005b | External database error (any source), amount > 10,000 PLN | MANUAL REVIEW — analyst queries the database manually | Analyst |
+| DQ_005b | External database error (any source), amount > 10,000 PLN | MANUAL REVIEW — analyst queries the database manually; no automatic counter-offer (the analyst can approve at most the affordable offer) | Analyst |
 | DQ_006 | PSD2 / AIS download failed | Statement upload path unlocked (informational) | Advisor / client |
 | DQ_007 | PESEL reservation active | Informational: must be lifted before signing | Client |
 | FLT_001 | ML model score unavailable (service error / no model input) | PD from BIK only; MANUAL REVIEW | Analyst |
 | FLT_002 | BIK score outside the valid scale 0–600 (corrupted report) | Score treated as missing (thin-file rules); MANUAL REVIEW, analyst re-pulls the report | Analyst |
 
 **Data validity (TTL):** BIK report pulled after a rejection is valid 30 days; after a consent, 7 days. Identity verification, PSD2/AIS and bank statements are required for every application.
+
+| DQ_008 | Employer (UoP, mandate) or own business (JDG, company): name missing or NIP invalid (10 digits, checksum weights 6-5-7-2-3-4-5-6-7) | HOLD — client corrects the NIP | Client |
 
 **Income window — 6 full months, cutoff on day 9:** application day ≤ 9 → months M-7 … M-2; day ≥ 10 → months M-6 … M-1 (e.g. 9 Dec → May–Oct; 10 Dec → Jun–Nov).
 
@@ -72,14 +84,19 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.
 | HS_008 | Sanctions / AML exclusion list hit | REJECT |
 | RF_001 | Politically exposed person (PEP) | MANUAL REVIEW |
 | HS_009 | Income source not eligible or not paid as required (table below) | REJECT |
-| HS_010 | Employment tenure below the minimum (table below) | REJECT |
+| HS_010 | Employment tenure below the minimum (table below) — **no shortened-tenure exception**; checked on the declaration at stage 1 (pre-screen) and again on verified data | REJECT |
+| HS_011 | Employer / own business **suspended or closed** in the register (CEIDG, KRS, REGON, VAT white list), looked up by the NIP the client entered | REJECT |
+| TR_017 | Employer / own business **not found** in any register, or register unavailable | MANUAL REVIEW + EX_02 |
+| HS_012 | Verified income history on the account (AIS / statements) **shorter than 6 months** (all sources except pension) | REJECT (full assessment) |
+
+**Employer verification.** At stage 1 the client enters the employer's name and NIP (UoP, mandate) or their own business's name and NIP (JDG, company). The engine checks the NIP checksum (DQ_008) and the register status; the analyst sees name, NIP, REGON, register, status and registration date in the case view. Pension, rental, alimony, 800+ and foreign income: no employer check.
 
 **Eligible income** (net monthly; only the amount verified over the 6-month window counts):
 
 | Source | Payment channel | Min. tenure |
 |---|---|---|
-| Employment contract (UoP) | bank account, or cash with ZUS + employer certificate | 6 months (3–5 months → TR_001) |
-| Mandate contract, company, rental, alimony, 800+, foreign income | bank account only | 6 months (3–5 months → TR_001) |
+| Employment contract (UoP) | bank account, or cash with ZUS + employer certificate (TR_006 + EX_01) | 6 months |
+| Mandate contract, company, rental, alimony, 800+, foreign income | bank account only | 6 months |
 | Sole trader / B2B (JDG) | bank account only | 12 months |
 | Pension / disability pension | bank account only | none |
 
@@ -102,6 +119,19 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.
 | FR_003 | Connection through VPN / proxy | REJECT (fraud) |
 | FR_004 | Same phone / e-mail used by other PESEL numbers | Accepted (informational) |
 | VEL_001 | 3 or more applications (any outcome) in the last 30 days | MANUAL REVIEW |
+
+**Behavioural analysis of the account** (full assessment; AIS or bank statements, last 90 days):
+
+| Code | Pattern | Threshold | Action |
+|---|---|---|---|
+| BH_001 | Payday loans (chwilówki) disbursed | **≥ 3** in 90 days — excessive short-term borrowing | REJECT (`RJ_RISK`) |
+| TR_016 | Payday loans disbursed | 1–2 in 90 days | MANUAL REVIEW |
+| TR_014 | Gambling | ≥ 5 transactions or ≥ 5 % of outflows to gambling operators | MANUAL REVIEW + EX_03 |
+| TR_014 | Crypto | ≥ 20 % of outflows to crypto exchanges | MANUAL REVIEW + EX_03 |
+| TR_014 | Frequent investments / trading | ≥ 10 transfers to brokers / FX / trading platforms | MANUAL REVIEW + EX_03 |
+| TR_015 | Frequent new credit | ≥ 3 new loans or credit lines in 90 days | MANUAL REVIEW |
+
+Behaviour is not known at the pre-screen (no AIS yet), so these rules run only at the full assessment.
 
 A new application within 30 days of an **approval** never reaches VEL_001: it is rejected earlier by cooling-off **CP_004** (Layer 1).
 
@@ -215,6 +245,16 @@ Amounts in PLN. "STP up to" = the largest amount approved without a human (above
 
 Amount or term outside the product range → PR_001 (REJECT, `RJ_ELIG`). Consolidation without any debt to repay → PR_001.
 
+**Assessment by product type** (simplified assessment for revolving and purchase-financing products, as KNF Recommendation T allows for instalment loans):
+
+| Type | Products | Monthly burden I used in DSTI / residual income | LTI | DTI, DSTI, residual income, exposure, segment max |
+|---|---|---|---|---|
+| LOAN | Cash loan, consolidation | annuity at the product APR | applied | applied |
+| REVOLVING | Credit card, overdraft, BNPL | **5 % of the limit / amount** | not applied | applied |
+| INSTALMENT | 0 % instalment loan | amount / term | not applied | applied |
+
+Existing card and overdraft limits always count in EDS at 5 % of the limit.
+
 ### 3.6 Affordability formulas
 
 | Symbol | Definition |
@@ -223,9 +263,9 @@ Amount or term outside the product range → PR_001 (REJECT, `RJ_ELIG`). Consoli
 | **h** | Income haircut: UoP, pension 1.0 · mandate 0.9 · JDG, company, alimony, foreign 0.8 · rental, 800+ 0.7 |
 | **NI_adj** | NI × h — the income the bank relies on |
 | **LC** | Living cost = max(declared household cost, 1,300 applicant + 500 per other adult + 700 per child). Other adults are assumed self-supporting; 500 is their share of fixed household costs |
-| **EDS** | Existing debt service = Σ instalments of loans kept + 3 % × Σ credit limits (cards, overdrafts) |
+| **EDS** | Existing debt service = Σ instalments of loans kept + 5 % × Σ credit limits (cards, overdrafts) |
 | **ED** | Existing unsecured debt = Σ balances of loans kept + Σ credit limits |
-| **I(A, n)** | Instalment of the new loan: annuity `A · r / (1 − (1 + r)^−n)`, r = APR / 12; 0 % products `A / n`; revolving `3 % × A` |
+| **I(A, n)** | Instalment of the new loan: annuity `A · r / (1 − (1 + r)^−n)`, r = APR / 12; 0 % instalment loan `A / n`; card, overdraft, BNPL `5 % × A` |
 | **B** | Residual-income buffer = 300 + 100 per child |
 
 For **consolidation**, debts being repaid are removed from EDS and ED.
@@ -235,7 +275,7 @@ For **consolidation**, debts being repaid are removed from EDS and ED.
 | **Payment capacity** | PC = NI_adj − LC − EDS | informational (shown to analyst) | — |
 | **DSTI** (debt service to income) | (EDS + I) / NI_adj | min(income band, segment cap); income band: < 3,000 → 40 %, < 6,000 → 50 %, ≥ 6,000 → 60 % | AF_001 |
 | **DTI** (debt to income) | (ED + A) / (12 · NI_adj) | segment DTI max | AF_002 |
-| **LTI** (loan to income) | A / (12 · NI_adj) | segment LTI max | AF_003 |
+| **LTI** (loan to income) | A / (12 · NI_adj) | segment LTI max (loans only) | AF_003 |
 | **Residual income** | NI_adj − LC − EDS − I | ≥ B | AF_004 |
 | **Exposure** | ED + A | segment exposure cap (≤ 300,000) | AF_005 |
 | **Segment maximum** | A | segment max amount | AF_006 |
@@ -244,12 +284,12 @@ For **consolidation**, debts being repaid are removed from EDS and ED.
 
 ```
 I_max = min( DSTI_limit · NI_adj − EDS ,  NI_adj − LC − EDS − B )
-PV(I, APR, n) = I · (1 − (1 + r)^−n) / r        (0 % products: I · n; revolving: I / 3 %)
+PV(I, APR, n) = I · (1 − (1 + r)^−n) / r        (0 % instalment: I · n; card, overdraft, BNPL: I / 5 %)
 
 C1 = product max
 C2 = segment max amount
 C3 = min(segment exposure cap, 300,000) − ED
-C4 = LTI_max · 12 · NI_adj
+C4 = LTI_max · 12 · NI_adj        (loans only; other products: no C4)
 C5 = DTI_max · 12 · NI_adj − ED
 C6 = PV(I_max, APR, n)
 
@@ -267,10 +307,9 @@ The engine computes **A_max at the requested term** and **at the product's maxim
    a. same amount, the shortest longer term that passes everything (`LONGER_TERM`);
    b. A_max at the requested term, if ≥ product minimum (`LOWER_AMOUNT`);
    c. A_max at the maximum term, if ≥ product minimum (`LOWER_AMOUNT`).
-3. No counter-offer possible, but the request fits an exception band (4.2) → MANUAL REVIEW with that exception.
-4. Otherwise REJECT: **RS_006** if 0 < A_max < product minimum, **RS_003** if A_max = 0 (`RJ_AFF`).
+3. Otherwise REJECT: **RS_006** if 0 < A_max < product minimum, **RS_003** if A_max = 0 (`RJ_AFF`).
 
-The client who received a counter-offer may **accept** it (it is re-evaluated; triggers still apply), **decline** it (case closed, no cooling-off) or — when the original request is inside the exception bands — **ask for individual review** (MANUAL REVIEW with those exceptions).
+**Payment capacity, DSTI, DTI, LTI, residual income, exposure and the segment maximum are never exceeded** — not by an analyst, not by an exception. The client who received a counter-offer may **authorize** it (it is re-evaluated; triggers still apply) or **reject** it (case closed, no cooling-off). There is no route that sends the original amount to an analyst.
 
 ### 3.8 Worked example
 
@@ -281,11 +320,11 @@ Cash loan 80,000 PLN / 60 m; UoP 7,000 PLN verified, 36 months tenure; 2 adults 
 | PD_BIK | 1 / (1 + e^−(6.4226 − 0.020921·540)) | 0.76 % |
 | PD_INT | logit⁻¹(0.7·logit(0.76 %) + 0.3·logit(2 %)) | 1.02 % |
 | Score | 600 − 57.7·(logit(1.02 %) − logit(2 %)) | **640 → Sigma low** |
-| NI_adj, LC, EDS, ED | 7,000 · 1.0; 1,300 + 500 + 700; 450 + 3 % · 5,000; 12,000 + 5,000 | 7,000; 2,500; 600; 17,000 |
+| NI_adj, LC, EDS, ED | 7,000 · 1.0; 1,300 + 500 + 700; 450 + 5 % · 5,000; 12,000 + 5,000 | 7,000; 2,500; 700; 17,000 |
 | I(80,000; 60) | annuity at 14.4 % | 1,878 |
-| DSTI / DTI / LTI | 2,478 / 7,000; 97,000 / 84,000; 80,000 / 84,000 | 35.4 % ✓ · 1.15 ✓ · 0.95 ✓ |
-| Residual income | 7,000 − 2,500 − 600 − 1,878 | 2,022 ≥ 400 ✓ |
-| A_max | min(250k, 200k, 250k − 17k, 1.4 · 84k, 1.8 · 84k − 17k, PV(3,500; 60)) | **117,500** (LTI binds) |
+| DSTI / DTI / LTI | 2,578 / 7,000; 97,000 / 84,000; 80,000 / 84,000 | 36.8 % ✓ · 1.15 ✓ · 0.95 ✓ |
+| Residual income | 7,000 − 2,500 − 700 − 1,878 | 1,922 ≥ 400 ✓ |
+| A_max | min(250k, 200k, 250k − 17k, 1.4 · 84k, 1.8 · 84k − 17k, PV(3,400; 60)) | **117,500** (LTI binds) |
 | Routing | 80,000 ≤ Sigma low STP 100,000, no trigger | **APPROVE (STP)** — the same request for 110,000 would get TR_002 → MANUAL, level 3 |
 
 ---
@@ -300,39 +339,34 @@ The engine approves automatically **only** when there is no trigger code. Any tr
 |---|---|---|
 | DQ_003 | Applicant geolocated outside Poland | identity, reason for being abroad |
 | DQ_005b | Bureau error (BIK, BIG, KRD or CRIF) on an amount > 10,000 PLN | manual bureau query |
-| TR_013 | More than 2 exceptions on one case (EX_07) | credit committee decision |
+| TR_013 | More than 2 exceptions on one case (EX_04) | credit committee decision |
 | FLT_001 | ML model score unavailable | decision on BIK-only PD |
 | FLT_002 | BIK score outside the valid scale | re-pull the report |
 | RF_001 | Politically exposed person | source of funds, enhanced due diligence; senior-management approval (min. level 3) |
 | VEL_001 | ≥ 3 applications in the last 30 days | over-borrowing, fraud |
-| TR_001 | Tenure 3–5 months (UoP, mandate, company, rental, alimony, 800+, foreign) | ZUS certificate, contract continuity (EX_01) |
 | TR_002 | Amount above the segment's STP limit | full underwriting of documents |
 | TR_003 | BIK and ML scores disagree strongly | which score is right; recent events |
 | TR_004 | No BIK history, amount or limit > 5,000 PLN (all products, incl. overdraft and card limits) | income stability, bank statements |
-| TR_005 | DSTI within the +5 pp exception band | EX_03 |
-| TR_006 | Cash-paid salary | ZUS + employer certificate |
+| TR_006 | Cash-paid salary | ZUS + employer certificate (EX_01) |
 | TR_007 | Final instalment at age 70–75 **and** amount > 10,000 PLN (up to 10,000 PLN: no trigger, normal rules) | income continuity |
 | TR_008 | Whitelisted client (BYPASS) — policy would reject | justification; min. level 3 |
-| TR_009 | Exposure up to 20 % above segment cap | EX_04 |
-| TR_010 | Residual income between 0 and the buffer | EX_05 |
-| TR_011 | Amount above segment max, up to the next segment's max | EX_02 |
-| TR_012 | LTI / DTI up to 20 % above segment limit | EX_06 |
+| TR_014 | Gambling, crypto or frequent trading on the account (thresholds in Layer 2) | statement review, source of funds (EX_03) |
+| TR_015 | ≥ 3 new loans / credit lines in 90 days | over-borrowing, purpose |
+| TR_016 | 1–2 payday loans in 90 days | reason, repayment, liquidity |
+| TR_017 | Employer / own business not found in the register, or register unavailable | KRS / CEIDG extract, employer certificate (EX_02) |
 
 ### 4.2 Exception catalogue
 
-Exceptions are the **only** way an analyst can approve outside the standard limits. Each has a fixed band and a minimum authority level. Approval with an exception requires a written justification (≥ 10 characters, stored in the audit log).
+Since 2.1 exceptions are **documentary / verification exceptions only**: they let an analyst accept an alternative proof where the standard proof is missing. **No exception exists for payment capacity, DSTI, DTI, LTI, residual income, exposure or the segment maximum** — these limits are never exceeded. Approval with an exception requires a written justification (≥ 10 characters, stored in the audit log).
 
-| Code | Exception | Band | Min. level |
+| Code | Exception | Raised by | Min. level |
 |---|---|---|---|
-| EX_01 | Shorter tenure | 3–5 months, with additional documents | 1 |
-| EX_02 | One segment up | amount above segment max, ≤ next segment's max (not for Sigma high) | 3 |
-| EX_03 | DSTI above limit | ≤ +5 pp | 2 |
-| EX_04 | Exposure above segment cap | ≤ +20 % (never above 300,000) | 3 |
-| EX_05 | Residual-income buffer reduced | residual income ≥ 0 | 2 |
-| EX_06 | LTI / DTI above segment limit | ≤ +20 % | 2 |
-| EX_07 | More than 2 exceptions on one case | 3 or more of EX_01–EX_06; raises trigger TR_013 | 4 |
+| EX_01 | Cash salary: ZUS certificate + employer certificate accepted instead of account history | TR_006 | 1 |
+| EX_02 | Employer / business not confirmed in the register: KRS / CEIDG extract or employer certificate accepted | TR_017 | 2 |
+| EX_03 | Behavioural risk on the account accepted after statement review (gambling, crypto, trading) | TR_014 | 2 |
+| EX_04 | More than 2 exceptions on one case | 3 of EX_01–EX_03; raises TR_013 | 4 |
 
-**Never exceptionable:** Layer 0–2 rules (data, hard stops, fraud), BIK < 400, PD_INT > 12.5 %, PD_ML > 25 %, product range (PR_001), BNPL in Beta (RS_004). Rules that cannot be excepted can be overridden only by BYPASS (whitelist), and only for RS_001–RS_006, HS_003, HS_004, HS_007, HS_010 — never for fraud, sanctions, bankruptcy or the blacklist.
+**Never exceptionable:** all affordability limits (AF_001–AF_006), excessive payday loans (BH_001), employer suspended / closed (HS_011), shorter tenure or income history (HS_010, HS_012), Layer 0–2 rules (data, hard stops, fraud), BIK < 400, PD_INT > 12.5 %, PD_ML > 25 %, product range (PR_001), BNPL in Beta (RS_004). Rules that cannot be excepted can be overridden only by BYPASS (whitelist), and only for RS_001–RS_006, HS_003, HS_004, HS_007, HS_010 — never for fraud, sanctions, bankruptcy or the blacklist.
 
 ### 4.3 Delegation of authority (DoA)
 
@@ -362,9 +396,12 @@ An analyst below the required level cannot approve (the system blocks it) and mu
 | HS_008 | 1 | Sanctions / AML | RJ_GEN |
 | HS_009 | 1 | Income source / payment channel | RJ_ELIG |
 | HS_010 | 1 | Tenure below minimum | RJ_ELIG |
+| HS_011 | 1 | Employer / own business suspended or closed | RJ_ELIG |
+| HS_012 | 1 | Verified income history < 6 months | RJ_ELIG |
 | CP_001–CP_004 | 1 | Cooling-off period | RJ_COOL |
 | CP_005 | 1 | Blacklisted client | RJ_GEN |
 | FR_001–FR_003 | 2 | Document tampering, data mismatch, VPN | RJ_GEN |
+| BH_001 | 2 | Excessive payday loans (≥ 3 in 90 days) | RJ_RISK |
 | RS_001 | 3 | Internal PD > 12.5 % (below Beta low) | RJ_RISK |
 | RS_002 | 3 | BIK score < 400 | RJ_BIK |
 | RS_003 | 3 | No payment capacity | RJ_AFF |
@@ -373,7 +410,7 @@ An analyst below the required level cannot approve (the system blocks it) and mu
 | RS_006 | 3 | Maximum amount below the product minimum | RJ_AFF |
 | PR_001 | 3 | Amount / term outside product range | RJ_ELIG |
 
-HOLD codes (fixable, no rejection): DQ_001, DQ_002, DQ_004.
+HOLD codes (fixable, no rejection): DQ_001, DQ_002, DQ_004, DQ_008.
 
 ### 4.5 Client messages
 
@@ -419,22 +456,31 @@ Every automated refusal also carries: *"This decision was made automatically. Yo
 | 19 | Everything passes, amount > STP limit | MANUAL TR_002 |
 | 20 | A limit fails but a longer term fits | COUNTER_OFFER (longer term) |
 | 21 | A limit fails, a lower amount fits | COUNTER_OFFER (A_max) |
-| 22 | No counter-offer, request inside exception bands | MANUAL with EX_02–EX_06 |
+| 22 | No counter-offer possible | never an exception — RS_003 / RS_006 |
 | 23 | No capacity at all | REJECT RS_003 |
 | 24 | Capacity below product minimum | REJECT RS_006 |
-| 25 | Client accepts counter-offer | re-evaluated → APPROVE or MANUAL |
-| 26 | Client declines counter-offer | WITHDRAWN, no cooling-off |
-| 27 | Client asks for individual review | MANUAL with exceptions (if bands allow) |
+| 25 | Client authorizes counter-offer | re-evaluated → APPROVE or MANUAL |
+| 26 | Client rejects counter-offer | WITHDRAWN, no cooling-off |
+| 27 | Client wants the original amount reviewed by a person | not available for amounts; GDPR art. 22 review of a refusal via the chat |
 | 28 | Whitelisted client would be rejected (bypassable code) | MANUAL TR_008, level ≥ 3 |
 | 29 | PEP | MANUAL RF_001, level ≥ 3 |
 | 30 | Final instalment at 70–75 | amount ≤ 10,000 PLN: no trigger, normal rules · amount > 10,000 PLN: MANUAL TR_007 |
-| 31 | Tenure 3–5 months | MANUAL TR_001 + EX_01 |
-| 32 | Cash salary (UoP) | MANUAL TR_006 |
+| 31 | Tenure below the minimum (any) | REJECT HS_010 (stage 1 and full) |
+| 32 | Cash salary (UoP) | MANUAL TR_006 + EX_01 |
 | 33 | Velocity | MANUAL VEL_001 |
 | 34 | Analyst below required authority | approval blocked → ESCALATE |
 | 35 | Documents not verified | approval blocked |
 | 36 | Analyst needs more documents | WAITING_FOR_ADDITIONAL_DOCUMENTS + chat |
-| 37 | More than 2 exceptions | MANUAL TR_013 + EX_07, committee (level 4) |
+| 37 | More than 2 exceptions | MANUAL TR_013 + EX_04, committee (level 4) |
+| 38 | Employer NIP invalid / missing | HOLD DQ_008 |
+| 39 | Employer / JDG suspended or closed | REJECT HS_011 |
+| 40 | Employer not found / register down | MANUAL TR_017 + EX_02 |
+| 41 | Income on the account < 6 months | REJECT HS_012 |
+| 42 | 1–2 payday loans / ≥ 3 payday loans in 90 days | MANUAL TR_016 / REJECT BH_001 |
+| 43 | Gambling, crypto or frequent trading | MANUAL TR_014 + EX_03 |
+| 44 | ≥ 3 new credits in 90 days | MANUAL TR_015 |
+| 45 | Credit card / overdraft / BNPL | burden 5 % of limit, no LTI, all other limits apply |
+| 46 | Client rejects the consents screen | application not created, nothing is queried |
 
 ## Appendix E — Legal and regulatory compliance review (2026-12-21)
 
@@ -452,12 +498,31 @@ Review of policy `retail-2.0` against Polish law and KNF Recommendation T. **Sta
 | 8 | Income verification on documents / reliable sources | Recommendation T; Consumer Credit Act art. 9 | 6-month verified window, AIS or documents, FR_002 mismatch check, haircuts for volatile income | Compliant |
 | 9 | Use of credit bureau data | Recommendation T; Banking Law art. 105 | BIK, BIG, KRD, CRIF checked before every decision; consents DQ_001 | Compliant |
 | 10 | Maximum maturity of consumer credit (some sources mention 8 years / 96 months) | Recommendation T — **official text not retrieved** | Cash and consolidation loans up to 120 months | **To verify** against the KNF text; if confirmed, set term_max to 96 |
-| 11 | Scoring model documentation, validation and monitoring | Recommendation T; Recommendation W (model risk) | Out-of-time validation of the ML model, routing test, version stored with every decision; formal periodic validation not yet defined | **Partly** — add a monitoring/validation schedule |
+| 11 | Scoring model documentation, validation and monitoring | Recommendation T; **Recommendation W** (model risk) | Appendix F: model inventory and tier, independent validation, monitoring KPIs with thresholds, annual revalidation, change control | Compliant (procedure defined) |
+| 17 | Behavioural data from the account used for assessment | GDPR art. 6, 22; Banking Law art. 105a | Only with AIS consent; patterns are routed to a human (TR_014–TR_016) except excessive payday loans (BH_001, clear over-indebtedness signal) | Compliant |
+| 18 | Affordability limits not exceeded by exceptions | Rec. T (prudent assessment), Consumer Credit Act art. 9 | No exception for DSTI / DTI / LTI / residual income / exposure since 2.1 | Compliant |
 | 12 | PEP: enhanced due diligence, senior-management approval | AML Act (art. 46) | RF_001 → manual review, min. authority raised from 2 to **3** (credit manager) | **Fixed** (conservative interpretation) |
 | 13 | Consumer credit limit of the Act | Consumer Credit Act art. 3 (255,550 PLN; 437,700 PLN under CCD2) | Bank maximum exposure 300,000 PLN; products up to 250,000 PLN — within the Act's scope | Compliant |
 | 14 | Age criteria must be risk-justified, not discriminatory | Equal-treatment rules | 18 at application, 75 at maturity, justified by repayment horizon; TR_007 is a review, not a refusal | Compliant |
 | 15 | CCD2 (Directive 2023/2225) — applies from 20 Nov 2026; Polish act (draft UC171) not yet adopted | CCD2 | Already met: assessment on real financial situation, right to human review, explanations, BNPL assessed like other credit | Monitor the Polish act |
 | 16 | Sandbox | — | No real bureau, AIS or identity is queried; all data synthetic | n/a |
+
+## Appendix F — Model risk management (KNF Recommendation W)
+
+Applies to every model used in a decision: **M1** ML default model (XGBoost, 153 features), **M2** PD_BIK curve, **M3** internal scorecard (PD_INT, score, segment cut-offs), **M4** affordability parameters (haircuts, living costs, DSTI bands).
+
+| Area | Rule |
+|---|---|
+| Inventory and tier | Each model has an owner, purpose, version, data and limits. M1 and M3 are **tier 1** (drive the decision); M2, M4 tier 2. |
+| Development standard | Out-of-time sample, documented features, no protected attributes (sex, nationality) as model inputs; explanation of every score (SHAP for M1, factor list for M3). |
+| Independent validation | Before first use and after every material change, by a person not involved in development: discrimination, calibration, stability, benchmark, conceptual soundness, implementation test (replay of decisions). |
+| Monitoring (monthly) | Gini / AUC per segment (amber < 0.05 drop, red < 0.10 drop); PSI of score and top-20 features (amber ≥ 0.10, red ≥ 0.25); calibration: observed vs expected default rate per segment (binomial test, red p < 0.01); override rate and analyst share (amber > 25 %); STP default rate. |
+| Annual revalidation | Full revalidation every 12 months for tier 1, every 24 months for tier 2. |
+| Red status | Model owner reports to the risk committee within 10 business days; remediation plan; tighter cut-offs or manual review until fixed. |
+| Change control | Material change (new features, re-fit, cut-offs) = new `POLICY_VERSION` / model version, validation and committee approval; the version is stored with every decision. |
+| Human oversight | Every automatic refusal can be reviewed by a person on request (GDPR art. 22) and explained (Banking Law art. 70a). |
+
+In this project: model version and policy version are stored on every decision; the routing test (Appendix B) and the consistency tests (`tests/test_consistency.py`) act as the implementation test.
 
 ## Appendix B — Calibration and routing test
 
@@ -479,7 +544,8 @@ Policy parameters change only via `policy_config.py` with a new `POLICY_VERSION`
 
 The demo has no real bureau or AIS connection. `backend/simulation.py` provides:
 - a deterministic, mostly clean bureau report per PESEL (BIK score 470–560, loans, limits);
-- **25 named scenarios** (e.g. `CLEAN_PRIME`, `BETA_SEGMENT`, `SEGMENT_STEP_UP`, `BIK_BELOW_MIN`, `HIGH_PD`, `SCORE_CONFLICT`, `PEP`, `VPN`) that force a specific policy path;
+- **about 40 named scenarios** (e.g. `CLEAN_PRIME`, `BETA_SEGMENT`, `SEGMENT_STEP_UP`, `BIK_BELOW_MIN`, `HIGH_PD`, `SCORE_CONFLICT`, `PEP`, `VPN`) that force a specific policy path;
+- a simulated AIS transaction analysis (behaviour patterns, months of income) and a simulated business register (status by NIP, forced by scenarios such as `EMPLOYER_CLOSED`, `JDG_SUSPENDED`, `EMPLOYER_UNKNOWN`);
 - model inputs drawn from a pool of **real out-of-time feature vectors** (`ml/artifacts/sample_feature_pool.json`), so the ML PD is genuine model output.
 
 `POST /admin/sample-data` (button *Generate sample data* in the analyst panel) creates synthetic applications through the real engine; all are flagged **SAMPLE**.

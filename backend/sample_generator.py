@@ -15,6 +15,7 @@ from backend import policy_config as C
 from backend.applications import ApplicationRequest, ClientIdentity, OfferAction, create_application, respond_to_offer, submit_documents
 from backend.db import audit, get_conn, now_utc
 from backend.documents import store_document
+from backend.registry import generate_nip
 from backend.identity import generate_id_number, generate_pesel, pesel_for_birth_date, FIRST_NAMES, LAST_NAMES
 from backend.simulation import sample_features
 from datetime import timedelta
@@ -107,6 +108,9 @@ def _request(rng: random.Random, scenario: str) -> ApplicationRequest:
         children=0 if src == "PENSION" or income < 6_000 else rng.choice([0, 0, 1, 2]),
         product_type=ptype, amount=amount, term_months=term, income_source=src, declared_net=income,
         paid_to_account=True, tenure_months=sc.get("income", {}).get("tenure_months") or rng.randint(14, 180),
+        employer_name=(f"{rng.choice(LAST_NAMES)} {rng.choice(['Sp. z o.o.', 'S.A.', 'Logistics Sp. z o.o.', 'Services'])}"
+                       if src not in ("JDG", "COMPANY") else f"{ident['first_name']} {ident['last_name']} - own business"),
+        employer_nip=generate_nip(rng),
         consents={c: True for c in C.REQUIRED_CONSENTS}, channel=rng.choice(["CLIENT", "CLIENT", "ADVISOR"]),
         scenario=scenario, is_sample=True, features=feats,
     )
