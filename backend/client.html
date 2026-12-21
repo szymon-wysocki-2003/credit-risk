@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Client Portal · Loan Application</title>
+<style>
+  :root { --bg:#fff; --fg:#111827; --mut:#4b5563; --line:#e5e7eb; --acc:#1e3a8a; --inp:#f9fafb;
+          --ok:#166534; --okbg:#dcfce7; --w:#92400e; --wbg:#fef3c7; --b:#991b1b; --bbg:#fee2e2; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:13px/1.45 Inter, system-ui, 'Segoe UI', sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 16px 24px 48px; }
+  header { border-bottom:1px solid var(--line); }
+  h1 { font-size:18px; margin:0; } h2 { font-size:14px; margin:0 0 8px; }
+  .mut { color: var(--mut); }
+  section { border:1px solid var(--line); border-radius:6px; padding:16px; margin-top:16px; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:10px 16px; }
+  label { display:flex; flex-direction:column; gap:4px; font-weight:500; }
+  input, select { height:32px; padding:0 8px; border:1px solid var(--line); border-radius:4px; background:var(--inp); font:inherit; color:inherit; }
+  input[type=file] { height:auto; padding:4px; }
+  .btn { height:32px; padding:0 14px; border:1px solid var(--line); border-radius:4px; background:transparent; font:inherit; cursor:pointer; }
+  .btn.pri { background:var(--acc); color:#fff; border-color:var(--acc); font-weight:600; }
+  .btn:disabled { opacity:.45; cursor:not-allowed; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:12px; }
+  table { border-collapse: collapse; width:100%; }
+  td, th { text-align:left; padding:8px 8px 8px 0; border-bottom:1px solid var(--line); vertical-align:middle; }
+  th { color:var(--mut); font-weight:500; }
+  .badge { display:inline-block; padding:1px 8px; border-radius:4px; font-size:12px; font-weight:500; }
+  .VERIFIED { color:var(--ok); background:var(--okbg); } .PENDING { color:var(--w); background:var(--wbg); }
+  .REJECTED, .MISSING { color:var(--b); background:var(--bbg); }
+  .err { color: var(--b); margin-top:8px; min-height:18px; }
+  .note { font-size:12px; }
+</style>
+</head>
+<body>
+<header><div class="wrap" style="padding-bottom:12px"><h1>Loan application · Client portal</h1>
+  <div class="mut">Sandbox environment — use generated test identities only.</div></div></header>
+<div class="wrap">
+
+  <section id="sec-new">
+    <h2>1. Your details</h2>
+    <div class="grid">
+      <label>First name<input id="f-first" autocomplete="off"></label>
+      <label>Last name<input id="f-last" autocomplete="off"></label>
+      <label>PESEL<input id="f-pesel" maxlength="11" inputmode="numeric" autocomplete="off"></label>
+      <label>ID card (series + number)<input id="f-idn" maxlength="9" placeholder="ABC123456" autocomplete="off"></label>
+      <label>Income type<select id="f-emp"></select></label>
+      <label>Age<input id="f-age" type="number" min="18" max="99" value="35"></label>
+      <label>Late payments 30d (count)<input id="f-d30" type="number" min="0" value="0"></label>
+      <label>Late payments 90d (count)<input id="f-d90" type="number" min="0" value="0"></label>
+    </div>
+    <div class="row">
+      <button class="btn" id="b-gen" type="button">Generate test identity</button>
+      <button class="btn pri" id="b-create" type="button">Submit application</button>
+    </div>
+    <div class="err" id="e-new"></div>
+    <details style="margin-top:8px"><summary class="mut">Resume an existing application</summary>
+      <div class="grid" style="margin-top:8px">
+        <label>Application ID<input id="r-id" type="number"></label>
+        <label>PESEL<input id="r-pesel" maxlength="11"></label>
+        <label>ID card<input id="r-idn" maxlength="9"></label>
+      </div>
+      <div class="row"><button class="btn" id="b-resume" type="button">Open</button></div>
+    </details>
+  </section>
+
+  <section id="sec-docs" hidden>
+    <h2 id="docs-title">2. Documents</h2>
+    <p class="mut" id="docs-status"></p>
+    <table>
+      <thead><tr><th>Required document</th><th>Status</th><th>Upload</th></tr></thead>
+      <tbody id="req-body"></tbody>
+    </table>
+    <h2 style="margin-top:16px">Additional document (optional)</h2>
+    <div class="row">
+      <select id="add-type"></select>
+      <input type="file" id="add-file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
+      <button class="btn" id="b-add" type="button">Upload</button>
+    </div>
+    <p class="mut note">PDF, PNG or JPG, max 10 MB. Uploaded files cannot be changed or deleted — upload a new version if needed.</p>
+    <h2 style="margin-top:16px">Uploaded files</h2>
+    <table><thead><tr><th>File</th><th>Type</th><th>Uploaded (UTC)</th><th>Status</th></tr></thead><tbody id="up-body"></tbody></table>
+    <div class="row"><button class="btn pri" id="b-submit" type="button">Send documents for assessment</button></div>
+    <div class="err" id="e-docs"></div>
+  </section>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let META = null;
+let cur = null; // { id, pesel, id_number }
+
+const STATUS_TEXT = {
+  AWAITING_DOCUMENTS: 'Waiting for your documents.',
+  NEW: 'Submitted — waiting for an analyst.',
+  IN_REVIEW: 'An analyst is reviewing your application.',
+  DECIDED: 'A decision has been made.',
+  ESCALATED: 'Your application is under additional review.',
+  AUTO_REJECTED: 'Your application could not be accepted.'
+};
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail || body));
+  return body;
+}
+
+async function loadMeta() {
+  META = await api('/document-types');
+  $('f-emp').innerHTML = Object.entries(META.employment_types).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+  $('add-type').innerHTML = Object.entries(META.types).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+}
+
+$('b-gen').onclick = async () => {
+  const g = await api('/identity/generate');
+  $('f-first').value = g.first_name; $('f-last').value = g.last_name;
+  $('f-pesel').value = g.pesel; $('f-idn').value = g.id_number;
+};
+
+$('b-create').onclick = async () => {
+  $('e-new').textContent = '';
+  const age = parseFloat($('f-age').value);
+  const features = {};
+  if (!Number.isNaN(age)) features.dateofbirth_337D = -Math.round(age * 365.25);
+  const d30 = parseInt($('f-d30').value, 10); if (!Number.isNaN(d30)) features.days30_165L = d30;
+  const d90 = parseInt($('f-d90').value, 10); if (!Number.isNaN(d90)) features.days90_310L = d90;
+  const body = {
+    first_name: $('f-first').value.trim(), last_name: $('f-last').value.trim(),
+    pesel: $('f-pesel').value.trim(), id_number: $('f-idn').value.trim().toUpperCase(),
+    employment_type: $('f-emp').value, features
+  };
+  try {
+    const res = await api('/client/applications', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    cur = { id: res.decision_id, pesel: body.pesel, id_number: body.id_number };
+    await refresh();
+  } catch (e) { $('e-new').textContent = e.message; }
+};
+
+$('b-resume').onclick = async () => {
+  $('e-new').textContent = '';
+  cur = { id: parseInt($('r-id').value, 10), pesel: $('r-pesel').value.trim(), id_number: $('r-idn').value.trim().toUpperCase() };
+  try { await refresh(); } catch (e) { $('e-new').textContent = e.message; cur = null; }
+};
+
+async function upload(docType, file) {
+  $('e-docs').textContent = '';
+  if (!file) { $('e-docs').textContent = 'Choose a file first.'; return; }
+  const fd = new FormData();
+  fd.append('pesel', cur.pesel); fd.append('id_number', cur.id_number);
+  fd.append('doc_type', docType); fd.append('file', file);
+  try { await api(`/client/applications/${cur.id}/documents`, { method: 'POST', body: fd }); await refresh(); }
+  catch (e) { $('e-docs').textContent = e.message; }
+}
+
+$('b-add').onclick = () => upload($('add-type').value, $('add-file').files[0]);
+
+$('b-submit').onclick = async () => {
+  $('e-docs').textContent = '';
+  try {
+    await api(`/client/applications/${cur.id}/submit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pesel: cur.pesel, id_number: cur.id_number }) });
+    await refresh();
+  } catch (e) { $('e-docs').textContent = e.message; }
+};
+
+async function refresh() {
+  const q = new URLSearchParams({ pesel: cur.pesel, id_number: cur.id_number });
+  const s = await api(`/client/applications/${cur.id}?${q}`);
+  $('sec-docs').hidden = false;
+  $('docs-title').textContent = `2. Documents · Application #${s.decision_id}`;
+  $('docs-status').textContent = STATUS_TEXT[s.status] || s.status;
+  const open = ['AWAITING_DOCUMENTS', 'NEW', 'IN_REVIEW'].includes(s.status);
+  $('req-body').innerHTML = s.required.map((c) => `
+    <tr><td>${esc(c.label)}</td>
+      <td><span class="badge ${c.review_status}">${esc(c.review_status)}</span></td>
+      <td>${open ? `<input type="file" data-type="${c.doc_type}" accept=".pdf,.png,.jpg,.jpeg"> ` : ''}</td></tr>`).join('');
+  $('req-body').querySelectorAll('input[type=file]').forEach((inp) => { inp.onchange = () => upload(inp.dataset.type, inp.files[0]); });
+  $('up-body').innerHTML = s.documents.length ? s.documents.map((d) => `
+    <tr><td>${esc(d.original_filename)}</td><td>${esc(d.doc_type_label)}</td><td>${esc(d.uploaded_at)}</td>
+      <td><span class="badge ${d.review_status}">${esc(d.review_status)}</span>${d.review_reason ? `<div class="mut note">${esc(d.review_reason)}</div>` : ''}</td></tr>`).join('')
+    : '<tr><td colspan="4" class="mut">No files yet.</td></tr>';
+  $('b-add').disabled = !open;
+  $('b-submit').hidden = s.status !== 'AWAITING_DOCUMENTS';
+  $('b-submit').disabled = !s.all_required_provided;
+}
+
+loadMeta();
+</script>
+</body>
+</html>
