@@ -293,10 +293,13 @@ def _layer0(d, ctx: Ctx, mode: str, on: date):
 
     b = d.get("bureau", {})
     if not b.get("available", True):
+        src = ", ".join(b.get("failed_sources") or ["BIK"])
         if float(p["amount"]) <= C.SMALL_AMOUNT_MAX:
-            ctx.fail(L, "DQ_005", "External databases", "Bureau error on a small amount - auto-close", "AUTO_CLOSE")
+            ctx.fail(L, "DQ_005", "External databases",
+                     f"{src} error, amount <= {C.SMALL_AMOUNT_MAX:,} PLN - auto-close", "AUTO_CLOSE")
             return
-        ctx.add(L, "DQ_005b", "External databases", "TRIGGER", "Bureau error on a larger amount - manual query")
+        ctx.add(L, "DQ_005b", "External databases", "TRIGGER",
+                f"{src} error, amount > {C.SMALL_AMOUNT_MAX:,} PLN - manual query")
     else:
         ttl = C.BIK_TTL_DAYS.get(b.get("report_type", "CONSENT"), 7)
         age = b.get("report_age_days", 0) or 0
@@ -421,9 +424,9 @@ def _layer2(d, ctx: Ctx, mode: str):
         ctx.fail(L, "FR_003", "VPN / proxy", "Connection through VPN or proxy")
         return
     ctx.add(L, "FR_003", "VPN / proxy", "PASS", "Direct connection")
-    if (h.get("applications_30d", 0) or 0) >= C.VELOCITY_MAX_APPS_30D or (h.get("approvals_30d", 0) or 0) >= C.VELOCITY_MAX_APPROVALS:
-        ctx.add(L, "VEL_001", "Velocity", "TRIGGER",
-                f"{h.get('applications_30d', 0)} applications / {h.get('approvals_30d', 0)} approvals in 30 days")
+    # an approval in the last 30 days is already blocked by cooling-off CP_004 (Layer 1)
+    if (h.get("applications_30d", 0) or 0) >= C.VELOCITY_MAX_APPS_30D:
+        ctx.add(L, "VEL_001", "Velocity", "TRIGGER", f"{h.get('applications_30d', 0)} applications in 30 days")
     else:
         ctx.add(L, "VEL_001", "Velocity", "PASS", f"{h.get('applications_30d', 0)} applications in 30 days")
 
@@ -699,6 +702,7 @@ def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] 
         level = max(level, C.EXCEPTIONS[e][1])
     if len(exc) > 2:
         exc.append("EX_07")
+        ctx.add("L4_ROUTING", "TR_013", C.TRIGGERS["TR_013"], "TRIGGER", f"{len(exc) - 1} exceptions: {', '.join(exc[:-1])}")
         level = 4
     if "RF_001" in ctx.triggers:
         level = max(level, 2)

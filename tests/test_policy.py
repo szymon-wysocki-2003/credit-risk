@@ -62,6 +62,9 @@ def test_fraud_and_velocity():
     assert ev(**{"income.verified_net": 5000})["decisive_code"] == "FR_002"
     r = ev(**{"history.applications_30d": 3})
     assert r["outcome"] == "MANUAL_REVIEW" and "VEL_001" in r["trigger_codes"]
+    # an approval in the last 30 days is handled by cooling-off CP_004, not by VEL_001
+    assert "VEL_001" not in ev(**{"history.approvals_30d": 1})["trigger_codes"]
+    assert ev(**{"history.past": [{"type": "APPROVED", "date": "2026-12-01"}]})["decisive_code"] == "CP_004"
 
 
 def test_triggers_and_authority():
@@ -136,3 +139,25 @@ def test_prescreen_and_documents():
                 "bureau.loans": [{"balance": 10000, "instalment": 400, "consolidate": True}]})
     assert "DEBT_STATEMENT" in required_documents_for(d) and "BANK_STATEMENT" in required_documents_for(d)
     assert "BANK_STATEMENT" not in required_documents_for(base())
+
+
+def test_exposure_exception_with_authority_and_ceiling():
+    from backend import policy as P
+    from backend import policy_config as C
+    big = {"income.declared_net": 20000, "income.verified_net": 20000,
+           "bureau.loans": [{"balance": 200000, "instalment": 1000}]}
+    # Sigma low: cap 250k; 280k after the loan is within +20 % -> EX_04 available
+    r = ev(**big, **{"product.amount": 80000, "product.term_months": 120})
+    assert r["segment"] == "SIGMA_LOW"
+    assert r["outcome"] == "COUNTER_OFFER" and r["affordability"]["exception_route"] == ["EX_04"]
+    # individual review of 280k exposure: EX_04 needs level 3, exposure above 250k needs level 4
+    assert max(P.authority_for_amount(280000), C.EXCEPTIONS["EX_04"][1]) == 4
+    # Sigma high: cap equals the bank ceiling 300k -> nothing above 300k, no EX_04
+    r = ev(pd=0.01, **{**big, "bureau.bik_score": 560, "product.amount": 120000, "product.term_months": 120})
+    assert r["segment"] == "SIGMA_HIGH" and "EX_04" not in r["affordability"].get("exception_route", [])
+    assert r["affordability"]["offer"]["amount"] + 200000 <= C.BANK_MAX_EXPOSURE
+
+
+def test_bureau_fault_names_source():
+    r = ev(**{"bureau.available": False, "bureau.failed_sources": ["KRD"], "product.amount": 15000})
+    assert "DQ_005b" in r["trigger_codes"] and any("KRD" in x["detail"] for x in r["rules"] if x["code"] == "DQ_005b")

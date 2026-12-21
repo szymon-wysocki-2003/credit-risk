@@ -31,7 +31,7 @@ EVENTS = {
     "arrears": 0.06, "chronic": 0.03, "collection": 0.02, "bankruptcy": 0.005, "big_krd": 0.04,
     "sanctions": 0.001, "pep": 0.005, "vpn": 0.01, "geo": 0.015, "mismatch": 0.01, "no_residency": 0.005,
     "tenure_short": 0.04, "tenure_too_short": 0.02, "cash_salary": 0.03, "velocity": 0.04,
-    "thin_file": 0.07, "bureau_down": 0.005, "missing_consent": 0.01,
+    "thin_file": 0.07, "bureau_down": 0.02, "missing_consent": 0.01,
 }
 SOURCES = [("UOP", 62), ("MANDATE", 8), ("JDG", 10), ("COMPANY", 3), ("PENSION", 10), ("RENTAL", 2),
            ("ALIMONY", 1), ("BENEFIT_800", 1), ("FOREIGN", 3)]
@@ -124,6 +124,7 @@ def make_case(rng, pds):
                    "paid_to_account": not (ev["cash_salary"] and src == "UOP"), "tenure_months": tenure,
                    "window_end": expected_income_window_end(TODAY), "ais_ok": True},
         "bureau": {"available": not ev["bureau_down"], "report_type": "CONSENT", "report_age_days": 0,
+                   "failed_sources": [rng.choice(C.BUREAU_SOURCES)] if ev["bureau_down"] else [],
                    "bik_score": None if ev["thin_file"] else bik,
                    "arrears_7d": 0, "arrears_30d": 300 if ev["arrears"] else 0,
                    "chronic_arrears_36m": ev["chronic"], "collection_12m": ev["collection"],
@@ -143,10 +144,14 @@ def run(n=2000, seed=42):
     pds = pd_pool()
     first, final, triggers, segments, rejects = Counter(), Counter(), Counter(), Counter(), Counter()
     stp_by_seg, analyst_by_seg = Counter(), Counter()
+    faults = Counter()   # (code, source)
     for _ in range(n):
         d = make_case(rng, pds)
         r = evaluate(d, "FULL", TODAY)
         first[r["outcome"]] += 1
+        for x in r["rules"]:
+            if x["code"] in ("DQ_005", "DQ_005b"):
+                faults[(x["code"], ", ".join(d["bureau"]["failed_sources"]))] += 1
         seg = r.get("segment")
         if seg:
             segments[seg] += 1
@@ -169,14 +174,14 @@ def run(n=2000, seed=42):
             stp_by_seg[seg] += 1
         if out == "REJECT":
             rejects[r["decisive_code"]] += 1
-    return n, first, final, triggers, segments, rejects, stp_by_seg, analyst_by_seg
+    return n, first, final, triggers, segments, rejects, stp_by_seg, analyst_by_seg, faults
 
 
 def pct(x, n):
     return f"{100 * x / n:.1f} %"
 
 
-def report(n, first, final, triggers, segments, rejects, stp_by_seg, analyst_by_seg, seed):
+def report(n, first, final, triggers, segments, rejects, stp_by_seg, analyst_by_seg, faults, seed):
     analyst = final["MANUAL_REVIEW"]
     auto = n - analyst
     lines = [
@@ -202,6 +207,15 @@ def report(n, first, final, triggers, segments, rejects, stp_by_seg, analyst_by_
     lines += [f"| {C.SEGMENT_LABELS[s]} | {segments[s]:,} | {stp_by_seg[s]:,} | {analyst_by_seg[s]:,} |" for s in SEGMENT_ORDER]
     lines += ["", "## Automatic rejections by code", "", "| Code | Count | Share of all applications |", "|---|---|---|"]
     lines += [f"| {k} | {v:,} | {pct(v, n)} |" for k, v in rejects.most_common()]
+    lines += ["", f"## Technical faults by bureau (boundary {C.SMALL_AMOUNT_MAX:,} PLN)", "",
+              f"DQ_005 = amount <= {C.SMALL_AMOUNT_MAX:,} PLN, AUTO_CLOSE (client retries tomorrow); "
+              f"DQ_005b = amount above, MANUAL REVIEW (analyst queries the bureau). Test environment: outages are simulated events (2 % of applications), no bureau is queried for real.", "",
+              "| Bureau | DQ_005 auto-close | DQ_005b manual | Total |", "|---|---|---|---|"]
+    for src in C.BUREAU_SOURCES:
+        a, b = faults[("DQ_005", src)], faults[("DQ_005b", src)]
+        lines.append(f"| {src} | {a:,} | {b:,} | {a + b:,} |")
+    lines.append(f"| **All** | **{sum(v for (c, _), v in faults.items() if c == 'DQ_005'):,}** | "
+                 f"**{sum(v for (c, _), v in faults.items() if c == 'DQ_005b'):,}** | **{sum(faults.values()):,}** |")
     return "\n".join(lines) + "\n"
 
 

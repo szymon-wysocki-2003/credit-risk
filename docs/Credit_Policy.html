@@ -406,13 +406,13 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.<
 </tr>
 <tr>
 <td>DQ_005</td>
-<td>External database error, amount ≤ <strong>10,000 PLN</strong></td>
+<td>External database error (BIK, BIG, KRD or CRIF — the failed source is recorded), amount ≤ <strong>10,000 PLN</strong> (<code>SMALL_AMOUNT_MAX</code>)</td>
 <td>AUTO_CLOSE, 1-day cooling-off, new application needed. Client message: "A technical error occurred and we are already working on it."</td>
 <td>Engine</td>
 </tr>
 <tr>
 <td>DQ_005b</td>
-<td>External database error, amount &gt; 10,000 PLN</td>
+<td>External database error (any source), amount &gt; 10,000 PLN</td>
 <td>MANUAL REVIEW — analyst queries the database manually</td>
 <td>Analyst</td>
 </tr>
@@ -459,58 +459,19 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.<
 <td>Age &lt; 18 at application, or &gt; 75 at final instalment</td>
 <td>REJECT</td>
 </tr>
-<tr>
-<td>HS_002</td>
-<td>No PESEL / no PL residency / no valid residence document</td>
-<td>REJECT</td>
-</tr>
-<tr>
-<td>HS_003</td>
-<td>Current arrears: &gt; 50 PLN older than 2 days in the last 7 days, or &gt; 100 PLN in the last 30 days</td>
-<td>REJECT</td>
-</tr>
-<tr>
-<td>HS_004</td>
-<td>Repeated arrears &gt; 100 PLN/month in the last 3 years (chronic / irregular repayment)</td>
-<td>REJECT</td>
-</tr>
-<tr>
-<td>HS_005</td>
-<td>Debt collection in the last 12 months; debt sale or litigation with a creditor in the last 36 months</td>
-<td>REJECT</td>
-</tr>
-<tr>
-<td>HS_006</td>
-<td>Consumer bankruptcy in the last 5 years</td>
-<td>REJECT</td>
-</tr>
-<tr>
-<td>HS_007</td>
-<td>BIG / KRD negative entry &gt; 200 PLN, or any amount registered in the last 30 days</td>
-<td>REJECT</td>
-</tr>
-<tr>
-<td>HS_008</td>
-<td>Sanctions / AML exclusion list hit</td>
-<td>REJECT</td>
-</tr>
-<tr>
-<td>RF_001</td>
-<td>Politically exposed person (PEP)</td>
-<td>MANUAL REVIEW</td>
-</tr>
-<tr>
-<td>HS_009</td>
-<td>Income source not eligible or not paid as required (table below)</td>
-<td>REJECT</td>
-</tr>
-<tr>
-<td>HS_010</td>
-<td>Employment tenure below the minimum (table below)</td>
-<td>REJECT</td>
-</tr>
 </tbody>
 </table>
+<p><strong>Age at final instalment:</strong> instalment loans — application date + term. Revolving products (overdraft, credit card, 12-month renewable) — end of the current 12-month period; every renewal re-applies HS_001 and TR_007, so a limit is not renewed past age 75.
+| HS_002 | No PESEL / no PL residency / no valid residence document | REJECT |
+| HS_003 | Current arrears: &gt; 50 PLN older than 2 days in the last 7 days, or &gt; 100 PLN in the last 30 days | REJECT |
+| HS_004 | Repeated arrears &gt; 100 PLN/month in the last 3 years (chronic / irregular repayment) | REJECT |
+| HS_005 | Debt collection in the last 12 months; debt sale or litigation with a creditor in the last 36 months | REJECT |
+| HS_006 | Consumer bankruptcy in the last 5 years | REJECT |
+| HS_007 | BIG / KRD negative entry &gt; 200 PLN, or any amount registered in the last 30 days | REJECT |
+| HS_008 | Sanctions / AML exclusion list hit | REJECT |
+| RF_001 | Politically exposed person (PEP) | MANUAL REVIEW |
+| HS_009 | Income source not eligible or not paid as required (table below) | REJECT |
+| HS_010 | Employment tenure below the minimum (table below) | REJECT |</p>
 <p><strong>Eligible income</strong> (net monthly; only the amount verified over the 6-month window counts):</p>
 <table>
 <thead>
@@ -612,11 +573,12 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.<
 </tr>
 <tr>
 <td>VEL_001</td>
-<td>3 or more applications in the last 30 days, or a new application after 1 approved one</td>
+<td>3 or more applications (any outcome) in the last 30 days</td>
 <td>MANUAL REVIEW</td>
 </tr>
 </tbody>
 </table>
+<p>A new application within 30 days of an <strong>approval</strong> never reaches VEL_001: it is rejected earlier by cooling-off <strong>CP_004</strong> (Layer 1).</p>
 <p>Fraud rejections disclose no details to the client (see reason code <code>RJ_GEN</code>).</p>
 <hr />
 <hr />
@@ -633,19 +595,19 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.<
 </thead>
 <tbody>
 <tr>
+<td>BIK score outside 0–600 (data error) — checked <strong>first</strong></td>
+<td>FLT_002</td>
+<td>treated as no score + MANUAL REVIEW</td>
+</tr>
+<tr>
 <td>BIK score &lt; <strong>400</strong></td>
 <td>SC_001 → <strong>RS_002</strong></td>
 <td>REJECT (<code>RJ_BIK</code>) — PD above the 12.5 % ceiling</td>
 </tr>
 <tr>
-<td>BIK score outside 0–600 (data error)</td>
-<td>FLT_002</td>
-<td>treated as no score + MANUAL REVIEW</td>
-</tr>
-<tr>
 <td>No BIK score (no credit history)</td>
 <td>thin file</td>
-<td>PD from ML only (3.3), segment capped at Alpha low, TR_004 above 5,000 PLN</td>
+<td>PD from ML only (3.3), segment capped at Alpha low, TR_004 above 5,000 PLN (amount or limit, all products)</td>
 </tr>
 </tbody>
 </table>
@@ -887,7 +849,7 @@ logit(p) = ln(p / (1 − p))
 </table>
 <p>¹ All unsecured debt after the new loan (existing loans + credit limits + new amount). Bank-wide maximum: <strong>300,000 PLN</strong>.
 Amounts in PLN. "STP up to" = the largest amount approved without a human (above it → TR_002).</p>
-<p><strong>Thin file</strong> (no BIK history): best possible segment is <strong>Alpha low</strong>; TR_004 for amounts above 5,000 PLN.</p>
+<p><strong>Thin file</strong> (no BIK history): best possible segment is <strong>Alpha low</strong>; TR_004 for an amount or credit limit above 5,000 PLN, any product.</p>
 <p><strong>Product availability by segment</strong></p>
 <table>
 <thead>
@@ -1059,14 +1021,18 @@ Amounts in PLN. "STP up to" = the largest amount approved without a human (above
 </table>
 <h3>3.7 Maximum amount (what the client can get)</h3>
 <pre><code>I_max = min( DSTI_limit · NI_adj − EDS ,  NI_adj − LC − EDS − B )
-A_max(n) = floor_100( min( product max,
-                           segment max amount,
-                           segment exposure cap − ED,
-                           LTI_max · 12 · NI_adj,
-                           DTI_max · 12 · NI_adj − ED,
-                           PV(I_max, APR, n) ) )
-PV(I, APR, n) = I · (1 − (1 + r)^−n) / r
+PV(I, APR, n) = I · (1 − (1 + r)^−n) / r        (0 % products: I · n; revolving: I / 3 %)
+
+C1 = product max
+C2 = segment max amount
+C3 = min(segment exposure cap, 300,000) − ED
+C4 = LTI_max · 12 · NI_adj
+C5 = DTI_max · 12 · NI_adj − ED
+C6 = PV(I_max, APR, n)
+
+A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 </code></pre>
+<p><code>floor_100</code> rounds down to full 100 PLN. The engine (<code>policy.py</code>, <code>max_amount</code>) implements exactly C1–C6; the binding constraint is shown to the analyst.</p>
 <p>The engine computes <strong>A_max at the requested term</strong> and <strong>at the product's maximum term</strong>, and stores both, so the analyst sees which limit binds.</p>
 <p><strong>Decision on the amount (binary):</strong></p>
 <ol>
@@ -1157,8 +1123,13 @@ PV(I, APR, n) = I · (1 − (1 + r)^−n) / r
 </tr>
 <tr>
 <td>DQ_005b</td>
-<td>Bureau error on an amount &gt; 10,000 PLN</td>
+<td>Bureau error (BIK, BIG, KRD or CRIF) on an amount &gt; 10,000 PLN</td>
 <td>manual bureau query</td>
+</tr>
+<tr>
+<td>TR_013</td>
+<td>More than 2 exceptions on one case (EX_07)</td>
+<td>credit committee decision</td>
 </tr>
 <tr>
 <td>FLT_001</td>
@@ -1177,7 +1148,7 @@ PV(I, APR, n) = I · (1 − (1 + r)^−n) / r
 </tr>
 <tr>
 <td>VEL_001</td>
-<td>≥ 3 applications in 30 days or an approval in the last 30 days</td>
+<td>≥ 3 applications in the last 30 days</td>
 <td>over-borrowing, fraud</td>
 </tr>
 <tr>
@@ -1197,7 +1168,7 @@ PV(I, APR, n) = I · (1 − (1 + r)^−n) / r
 </tr>
 <tr>
 <td>TR_004</td>
-<td>No BIK history, amount &gt; 5,000 PLN</td>
+<td>No BIK history, amount or limit &gt; 5,000 PLN (all products, incl. overdraft and card limits)</td>
 <td>income stability, bank statements</td>
 </tr>
 <tr>
@@ -1212,7 +1183,7 @@ PV(I, APR, n) = I · (1 − (1 + r)^−n) / r
 </tr>
 <tr>
 <td>TR_007</td>
-<td>Final instalment at age 70–75, amount &gt; 10,000 PLN</td>
+<td>Final instalment at age 70–75 <strong>and</strong> amount &gt; 10,000 PLN (up to 10,000 PLN: no trigger, normal rules)</td>
 <td>income continuity</td>
 </tr>
 <tr>
@@ -1293,7 +1264,7 @@ PV(I, APR, n) = I · (1 − (1 + r)^−n) / r
 <tr>
 <td>EX_07</td>
 <td>More than 2 exceptions on one case</td>
-<td>—</td>
+<td>3 or more of EX_01–EX_06; raises trigger TR_013</td>
 <td>4</td>
 </tr>
 </tbody>
@@ -1677,7 +1648,7 @@ PV(I, APR, n) = I · (1 − (1 + r)^−n) / r
 <tr>
 <td>30</td>
 <td>Final instalment at 70–75</td>
-<td>≤ 10,000 PLN: normal rules · above: MANUAL TR_007</td>
+<td>amount ≤ 10,000 PLN: no trigger, normal rules · amount &gt; 10,000 PLN: MANUAL TR_007</td>
 </tr>
 <tr>
 <td>31</td>
@@ -1712,7 +1683,7 @@ PV(I, APR, n) = I · (1 − (1 + r)^−n) / r
 <tr>
 <td>37</td>
 <td>More than 2 exceptions</td>
-<td>EX_07, committee</td>
+<td>MANUAL TR_013 + EX_07, committee (level 4)</td>
 </tr>
 </tbody>
 </table>
@@ -1726,6 +1697,7 @@ PV(I, APR, n) = I · (1 − (1 + r)^−n) / r
 <h2>Appendix C — Change control</h2>
 <p>Policy parameters change only via <code>policy_config.py</code> with a new <code>POLICY_VERSION</code>. The version is stored with every decision, so each decision can be replayed against the rules in force at the time.</p>
 <h2>Appendix D — Sandbox (demo environment only)</h2>
+<p><strong>Test environment: nothing is queried for real.</strong> BIK, BIG, KRD, CRIF and PSD2/AIS are simulated. Bureau outages (DQ_005 / DQ_005b) are random events in the synthetic population, and a "manual bureau query" means the analyst decides on the simulated data. Identities are generated (valid checksums, not real people); only sample documents from the internal generator can be uploaded.</p>
 <p>The demo has no real bureau or AIS connection. <code>backend/simulation.py</code> provides:
 - a deterministic, mostly clean bureau report per PESEL (BIK score 470–560, loans, limits);
 - <strong>25 named scenarios</strong> (e.g. <code>CLEAN_PRIME</code>, <code>BETA_SEGMENT</code>, <code>SEGMENT_STEP_UP</code>, <code>BIK_BELOW_MIN</code>, <code>HIGH_PD</code>, <code>SCORE_CONFLICT</code>, <code>PEP</code>, <code>VPN</code>) that force a specific policy path;
@@ -1745,19 +1717,19 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td><strong>Decided without an analyst</strong></td>
-<td><strong>4,140 (82.8 %)</strong></td>
+<td><strong>4,127 (82.5 %)</strong></td>
 </tr>
 <tr>
 <td><strong>Sent to an analyst</strong></td>
-<td><strong>860 (17.2 %)</strong></td>
+<td><strong>873 (17.5 %)</strong></td>
 </tr>
 <tr>
 <td>Approved straight-through (incl. accepted counter-offers)</td>
-<td>2,284 (45.7 %)</td>
+<td>2,241 (44.8 %)</td>
 </tr>
 <tr>
 <td>Rejected automatically</td>
-<td>1,526 (30.5 %)</td>
+<td>1,536 (30.7 %)</td>
 </tr>
 </tbody>
 </table>
@@ -1773,33 +1745,33 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>APPROVE</td>
-<td>2,102</td>
-<td>42.0 %</td>
+<td>2,053</td>
+<td>41.1 %</td>
 </tr>
 <tr>
 <td>REJECT</td>
-<td>1,523</td>
-<td>30.5 %</td>
-</tr>
-<tr>
-<td>MANUAL_REVIEW</td>
-<td>660</td>
-<td>13.2 %</td>
+<td>1,533</td>
+<td>30.7 %</td>
 </tr>
 <tr>
 <td>COUNTER_OFFER</td>
-<td>651</td>
-<td>13.0 %</td>
+<td>668</td>
+<td>13.4 %</td>
+</tr>
+<tr>
+<td>MANUAL_REVIEW</td>
+<td>665</td>
+<td>13.3 %</td>
 </tr>
 <tr>
 <td>HOLD</td>
-<td>57</td>
+<td>56</td>
 <td>1.1 %</td>
 </tr>
 <tr>
 <td>AUTO_CLOSE</td>
-<td>7</td>
-<td>0.1 %</td>
+<td>25</td>
+<td>0.5 %</td>
 </tr>
 </tbody>
 </table>
@@ -1815,38 +1787,38 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>APPROVE</td>
-<td>2,102</td>
-<td>42.0 %</td>
+<td>2,053</td>
+<td>41.1 %</td>
 </tr>
 <tr>
 <td>REJECT</td>
-<td>1,526</td>
-<td>30.5 %</td>
+<td>1,536</td>
+<td>30.7 %</td>
 </tr>
 <tr>
 <td>MANUAL_REVIEW</td>
-<td>860</td>
-<td>17.2 %</td>
+<td>873</td>
+<td>17.5 %</td>
 </tr>
 <tr>
 <td>OFFER_DECLINED</td>
-<td>266</td>
+<td>265</td>
 <td>5.3 %</td>
 </tr>
 <tr>
 <td>APPROVE_AFTER_OFFER</td>
-<td>182</td>
-<td>3.6 %</td>
+<td>188</td>
+<td>3.8 %</td>
 </tr>
 <tr>
 <td>HOLD</td>
-<td>57</td>
+<td>56</td>
 <td>1.1 %</td>
 </tr>
 <tr>
 <td>AUTO_CLOSE</td>
-<td>7</td>
-<td>0.1 %</td>
+<td>29</td>
+<td>0.6 %</td>
 </tr>
 </tbody>
 </table>
@@ -1864,50 +1836,56 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tr>
 <td>TR_002</td>
 <td>Amount above the segment's STP limit</td>
-<td>312</td>
-<td>36.3 %</td>
+<td>333</td>
+<td>38.1 %</td>
 </tr>
 <tr>
 <td>TR_007</td>
 <td>Final instalment at age 70-75</td>
-<td>159</td>
-<td>18.5 %</td>
+<td>156</td>
+<td>17.9 %</td>
 </tr>
 <tr>
 <td>TR_004</td>
 <td>Thin BIK file on a larger amount</td>
-<td>141</td>
-<td>16.4 %</td>
+<td>144</td>
+<td>16.5 %</td>
 </tr>
 <tr>
 <td>VEL_001</td>
 <td>Application velocity</td>
-<td>128</td>
-<td>14.9 %</td>
+<td>118</td>
+<td>13.5 %</td>
 </tr>
 <tr>
 <td>TR_001</td>
 <td>Tenure 3-5 months - additional documents required</td>
-<td>88</td>
-<td>10.2 %</td>
+<td>90</td>
+<td>10.3 %</td>
 </tr>
 <tr>
 <td>TR_006</td>
 <td>Cash-paid employment income</td>
-<td>51</td>
-<td>5.9 %</td>
-</tr>
-<tr>
-<td>DQ_003</td>
-<td>Applicant geolocated outside Poland</td>
-<td>46</td>
-<td>5.3 %</td>
+<td>54</td>
+<td>6.2 %</td>
 </tr>
 <tr>
 <td>TR_010</td>
 <td>Residual-income buffer within exception band</td>
+<td>41</td>
+<td>4.7 %</td>
+</tr>
+<tr>
+<td>DQ_003</td>
+<td>Applicant geolocated outside Poland</td>
 <td>39</td>
 <td>4.5 %</td>
+</tr>
+<tr>
+<td>DQ_005b</td>
+<td>External database error on a larger amount</td>
+<td>38</td>
+<td>4.4 %</td>
 </tr>
 <tr>
 <td>RF_001</td>
@@ -1919,25 +1897,13 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <td>TR_003</td>
 <td>BIK and ML model scores disagree strongly</td>
 <td>17</td>
-<td>2.0 %</td>
-</tr>
-<tr>
-<td>DQ_005b</td>
-<td>External database error on a larger amount</td>
-<td>12</td>
-<td>1.4 %</td>
+<td>1.9 %</td>
 </tr>
 <tr>
 <td>TR_009</td>
 <td>Exposure within exception band above grade cap</td>
 <td>3</td>
 <td>0.3 %</td>
-</tr>
-<tr>
-<td>TR_005</td>
-<td>DSTI within exception band</td>
-<td>1</td>
-<td>0.1 %</td>
 </tr>
 </tbody>
 </table>
@@ -1954,39 +1920,39 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>Sigma high</td>
-<td>333</td>
-<td>245</td>
-<td>41</td>
+<td>305</td>
+<td>227</td>
+<td>39</td>
 </tr>
 <tr>
 <td>Sigma low</td>
-<td>656</td>
-<td>447</td>
-<td>108</td>
+<td>643</td>
+<td>449</td>
+<td>97</td>
 </tr>
 <tr>
 <td>Alpha high</td>
-<td>778</td>
-<td>545</td>
-<td>114</td>
+<td>765</td>
+<td>538</td>
+<td>115</td>
 </tr>
 <tr>
 <td>Alpha low</td>
-<td>981</td>
-<td>616</td>
-<td>210</td>
+<td>961</td>
+<td>591</td>
+<td>218</td>
 </tr>
 <tr>
 <td>Beta high</td>
-<td>878</td>
-<td>364</td>
-<td>269</td>
+<td>918</td>
+<td>371</td>
+<td>277</td>
 </tr>
 <tr>
 <td>Beta low</td>
-<td>302</td>
-<td>67</td>
-<td>118</td>
+<td>320</td>
+<td>65</td>
+<td>127</td>
 </tr>
 </tbody>
 </table>
@@ -2002,88 +1968,132 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>RS_003</td>
-<td>416</td>
-<td>8.3 %</td>
+<td>419</td>
+<td>8.4 %</td>
 </tr>
 <tr>
 <td>HS_003</td>
-<td>291</td>
+<td>288</td>
 <td>5.8 %</td>
 </tr>
 <tr>
 <td>HS_007</td>
-<td>167</td>
+<td>165</td>
 <td>3.3 %</td>
 </tr>
 <tr>
 <td>HS_004</td>
-<td>139</td>
-<td>2.8 %</td>
+<td>146</td>
+<td>2.9 %</td>
 </tr>
 <tr>
 <td>HS_005</td>
-<td>87</td>
+<td>84</td>
 <td>1.7 %</td>
 </tr>
 <tr>
 <td>RS_004</td>
-<td>65</td>
-<td>1.3 %</td>
+<td>75</td>
+<td>1.5 %</td>
 </tr>
 <tr>
 <td>HS_010</td>
-<td>64</td>
+<td>67</td>
 <td>1.3 %</td>
 </tr>
 <tr>
 <td>HS_001</td>
-<td>63</td>
+<td>64</td>
 <td>1.3 %</td>
 </tr>
 <tr>
 <td>FR_003</td>
-<td>48</td>
-<td>1.0 %</td>
+<td>46</td>
+<td>0.9 %</td>
 </tr>
 <tr>
 <td>RS_001</td>
-<td>35</td>
-<td>0.7 %</td>
+<td>40</td>
+<td>0.8 %</td>
 </tr>
 <tr>
 <td>FR_002</td>
-<td>33</td>
-<td>0.7 %</td>
+<td>32</td>
+<td>0.6 %</td>
 </tr>
 <tr>
 <td>RS_002</td>
-<td>29</td>
+<td>31</td>
 <td>0.6 %</td>
 </tr>
 <tr>
 <td>HS_002</td>
-<td>27</td>
+<td>23</td>
 <td>0.5 %</td>
 </tr>
 <tr>
 <td>HS_006</td>
-<td>25</td>
-<td>0.5 %</td>
+<td>21</td>
+<td>0.4 %</td>
 </tr>
 <tr>
 <td>PR_001</td>
-<td>24</td>
-<td>0.5 %</td>
+<td>21</td>
+<td>0.4 %</td>
 </tr>
 <tr>
 <td>RS_006</td>
-<td>10</td>
+<td>11</td>
 <td>0.2 %</td>
 </tr>
 <tr>
 <td>HS_008</td>
 <td>3</td>
 <td>0.1 %</td>
+</tr>
+</tbody>
+</table>
+<h2>Technical faults by bureau (boundary 10,000 PLN)</h2>
+<p>DQ_005 = amount &lt;= 10,000 PLN, AUTO_CLOSE (client retries tomorrow); DQ_005b = amount above, MANUAL REVIEW (analyst queries the bureau). Test environment: outages are simulated events (2 % of applications), no bureau is queried for real.</p>
+<table>
+<thead>
+<tr>
+<th>Bureau</th>
+<th>DQ_005 auto-close</th>
+<th>DQ_005b manual</th>
+<th>Total</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>BIK</td>
+<td>12</td>
+<td>19</td>
+<td>31</td>
+</tr>
+<tr>
+<td>BIG</td>
+<td>7</td>
+<td>12</td>
+<td>19</td>
+</tr>
+<tr>
+<td>KRD</td>
+<td>4</td>
+<td>18</td>
+<td>22</td>
+</tr>
+<tr>
+<td>CRIF</td>
+<td>2</td>
+<td>17</td>
+<td>19</td>
+</tr>
+<tr>
+<td><strong>All</strong></td>
+<td><strong>25</strong></td>
+<td><strong>66</strong></td>
+<td><strong>91</strong></td>
 </tr>
 </tbody>
 </table></body></html>

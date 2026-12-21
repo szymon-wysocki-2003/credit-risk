@@ -4,7 +4,8 @@ POLICY_VERSION = "retail-2.0"
 
 # ---- Layer 0 ----
 REQUIRED_CONSENTS = ["GDPR", "AML", "KYC", "BIK", "BIG", "KRD", "CRIF", "TRUTHFULNESS"]
-SMALL_AMOUNT_MAX = 10_000          # DQ_005 vs DQ_005b boundary
+SMALL_AMOUNT_MAX = 10_000          # DQ_005 (<=, auto-close) vs DQ_005b (>, manual) boundary
+BUREAU_SOURCES = ["BIK", "BIG", "KRD", "CRIF"]   # any failure = bureau unavailable
 INCOME_WINDOW_MONTHS = 6
 INCOME_WINDOW_CUTOFF_DAY = 9
 BIK_TTL_DAYS = {"CONSENT": 7, "AFTER_REJECTION": 30}
@@ -39,7 +40,6 @@ COOLING_OFF_DAYS = {"CP_001": 1, "CP_002": 30, "CP_003": 45, "CP_004": 30}
 # ---- Layer 2 ----
 INCOME_MISMATCH_FRAUD = 0.20       # declared > verified by more than 20 %
 VELOCITY_MAX_APPS_30D = 3
-VELOCITY_MAX_APPROVALS = 1
 
 # ---- Layer 3: scores ----
 # BIK score scale used by the policy: 400 (worst acceptable) .. 560 (best). Below 400 = reject.
@@ -139,6 +139,7 @@ TRIGGERS = {
     "TR_009": "Exposure within exception band above grade cap",
     "TR_010": "Residual-income buffer within exception band",
     "TR_011": "Amount above segment maximum (one segment up)",
+    "TR_013": "More than 2 exceptions - credit committee",
     "TR_012": "LTI / DTI within exception band",
     "FLT_001": "ML model score unavailable - BIK-only PD used",
     "FLT_002": "BIK score outside the valid scale - manual bureau check",

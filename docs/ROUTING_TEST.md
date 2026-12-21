@@ -8,81 +8,92 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 
 | Metric | Value |
 |---|---|
-| **Decided without an analyst** | **4,140 (82.8 %)** |
-| **Sent to an analyst** | **860 (17.2 %)** |
-| Approved straight-through (incl. accepted counter-offers) | 2,284 (45.7 %) |
-| Rejected automatically | 1,526 (30.5 %) |
+| **Decided without an analyst** | **4,127 (82.5 %)** |
+| **Sent to an analyst** | **873 (17.5 %)** |
+| Approved straight-through (incl. accepted counter-offers) | 2,241 (44.8 %) |
+| Rejected automatically | 1,536 (30.7 %) |
 
 ## First engine outcome
 
 | Outcome | Count | Share |
 |---|---|---|
-| APPROVE | 2,102 | 42.0 % |
-| REJECT | 1,523 | 30.5 % |
-| MANUAL_REVIEW | 660 | 13.2 % |
-| COUNTER_OFFER | 651 | 13.0 % |
-| HOLD | 57 | 1.1 % |
-| AUTO_CLOSE | 7 | 0.1 % |
+| APPROVE | 2,053 | 41.1 % |
+| REJECT | 1,533 | 30.7 % |
+| COUNTER_OFFER | 668 | 13.4 % |
+| MANUAL_REVIEW | 665 | 13.3 % |
+| HOLD | 56 | 1.1 % |
+| AUTO_CLOSE | 25 | 0.5 % |
 
 ## Final outcome (after client response to counter-offers)
 
 | Outcome | Count | Share |
 |---|---|---|
-| APPROVE | 2,102 | 42.0 % |
-| REJECT | 1,526 | 30.5 % |
-| MANUAL_REVIEW | 860 | 17.2 % |
-| OFFER_DECLINED | 266 | 5.3 % |
-| APPROVE_AFTER_OFFER | 182 | 3.6 % |
-| HOLD | 57 | 1.1 % |
-| AUTO_CLOSE | 7 | 0.1 % |
+| APPROVE | 2,053 | 41.1 % |
+| REJECT | 1,536 | 30.7 % |
+| MANUAL_REVIEW | 873 | 17.5 % |
+| OFFER_DECLINED | 265 | 5.3 % |
+| APPROVE_AFTER_OFFER | 188 | 3.8 % |
+| HOLD | 56 | 1.1 % |
+| AUTO_CLOSE | 29 | 0.6 % |
 
 ## Why cases go to an analyst (a case may carry several triggers)
 
 | Trigger | Meaning | Cases | Share of analyst cases |
 |---|---|---|---|
-| TR_002 | Amount above the segment's STP limit | 312 | 36.3 % |
-| TR_007 | Final instalment at age 70-75 | 159 | 18.5 % |
-| TR_004 | Thin BIK file on a larger amount | 141 | 16.4 % |
-| VEL_001 | Application velocity | 128 | 14.9 % |
-| TR_001 | Tenure 3-5 months - additional documents required | 88 | 10.2 % |
-| TR_006 | Cash-paid employment income | 51 | 5.9 % |
-| DQ_003 | Applicant geolocated outside Poland | 46 | 5.3 % |
-| TR_010 | Residual-income buffer within exception band | 39 | 4.5 % |
+| TR_002 | Amount above the segment's STP limit | 333 | 38.1 % |
+| TR_007 | Final instalment at age 70-75 | 156 | 17.9 % |
+| TR_004 | Thin BIK file on a larger amount | 144 | 16.5 % |
+| VEL_001 | Application velocity | 118 | 13.5 % |
+| TR_001 | Tenure 3-5 months - additional documents required | 90 | 10.3 % |
+| TR_006 | Cash-paid employment income | 54 | 6.2 % |
+| TR_010 | Residual-income buffer within exception band | 41 | 4.7 % |
+| DQ_003 | Applicant geolocated outside Poland | 39 | 4.5 % |
+| DQ_005b | External database error on a larger amount | 38 | 4.4 % |
 | RF_001 | Politically exposed person (PEP) | 20 | 2.3 % |
-| TR_003 | BIK and ML model scores disagree strongly | 17 | 2.0 % |
-| DQ_005b | External database error on a larger amount | 12 | 1.4 % |
+| TR_003 | BIK and ML model scores disagree strongly | 17 | 1.9 % |
 | TR_009 | Exposure within exception band above grade cap | 3 | 0.3 % |
-| TR_005 | DSTI within exception band | 1 | 0.1 % |
 
 ## Segments (cases that reached scoring)
 
 | Segment | Cases | Auto-approved | To analyst |
 |---|---|---|---|
-| Sigma high | 333 | 245 | 41 |
-| Sigma low | 656 | 447 | 108 |
-| Alpha high | 778 | 545 | 114 |
-| Alpha low | 981 | 616 | 210 |
-| Beta high | 878 | 364 | 269 |
-| Beta low | 302 | 67 | 118 |
+| Sigma high | 305 | 227 | 39 |
+| Sigma low | 643 | 449 | 97 |
+| Alpha high | 765 | 538 | 115 |
+| Alpha low | 961 | 591 | 218 |
+| Beta high | 918 | 371 | 277 |
+| Beta low | 320 | 65 | 127 |
 
 ## Automatic rejections by code
 
 | Code | Count | Share of all applications |
 |---|---|---|
-| RS_003 | 416 | 8.3 % |
-| HS_003 | 291 | 5.8 % |
-| HS_007 | 167 | 3.3 % |
-| HS_004 | 139 | 2.8 % |
-| HS_005 | 87 | 1.7 % |
-| RS_004 | 65 | 1.3 % |
-| HS_010 | 64 | 1.3 % |
-| HS_001 | 63 | 1.3 % |
-| FR_003 | 48 | 1.0 % |
-| RS_001 | 35 | 0.7 % |
-| FR_002 | 33 | 0.7 % |
-| RS_002 | 29 | 0.6 % |
-| HS_002 | 27 | 0.5 % |
-| HS_006 | 25 | 0.5 % |
-| PR_001 | 24 | 0.5 % |
-| RS_006 | 10 | 0.2 % |
+| RS_003 | 419 | 8.4 % |
+| HS_003 | 288 | 5.8 % |
+| HS_007 | 165 | 3.3 % |
+| HS_004 | 146 | 2.9 % |
+| HS_005 | 84 | 1.7 % |
+| RS_004 | 75 | 1.5 % |
+| HS_010 | 67 | 1.3 % |
+| HS_001 | 64 | 1.3 % |
+| FR_003 | 46 | 0.9 % |
+| RS_001 | 40 | 0.8 % |
+| FR_002 | 32 | 0.6 % |
+| RS_002 | 31 | 0.6 % |
+| HS_002 | 23 | 0.5 % |
+| HS_006 | 21 | 0.4 % |
+| PR_001 | 21 | 0.4 % |
+| RS_006 | 11 | 0.2 % |
 | HS_008 | 3 | 0.1 % |
+
+## Technical faults by bureau (boundary 10,000 PLN)
+
+DQ_005 = amount <= 10,000 PLN, AUTO_CLOSE (client retries tomorrow); DQ_005b = amount above, MANUAL REVIEW (analyst queries the bureau). Test environment: outages are simulated events (2 % of applications), no bureau is queried for real.
+
+| Bureau | DQ_005 auto-close | DQ_005b manual | Total |
+|---|---|---|---|
+| BIK | 12 | 19 | 31 |
+| BIG | 7 | 12 | 19 |
+| KRD | 4 | 18 | 22 |
+| CRIF | 2 | 17 | 19 |
+| **All** | **25** | **66** | **91** |

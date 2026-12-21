@@ -45,8 +45,8 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.
 | DQ_002 | Name / birth date inconsistent with PESEL | HOLD — correct and re-validate | Advisor / client |
 | DQ_003 | Applicant geolocated outside Poland | MANUAL REVIEW (verification team), no auto-reject | Verification |
 | DQ_004 | Income window not current (see below) | HOLD — request current bank statements | Advisor / client |
-| DQ_005 | External database error, amount ≤ **10,000 PLN** | AUTO_CLOSE, 1-day cooling-off, new application needed. Client message: "A technical error occurred and we are already working on it." | Engine |
-| DQ_005b | External database error, amount > 10,000 PLN | MANUAL REVIEW — analyst queries the database manually | Analyst |
+| DQ_005 | External database error (BIK, BIG, KRD or CRIF — the failed source is recorded), amount ≤ **10,000 PLN** (`SMALL_AMOUNT_MAX`) | AUTO_CLOSE, 1-day cooling-off, new application needed. Client message: "A technical error occurred and we are already working on it." | Engine |
+| DQ_005b | External database error (any source), amount > 10,000 PLN | MANUAL REVIEW — analyst queries the database manually | Analyst |
 | DQ_006 | PSD2 / AIS download failed | Statement upload path unlocked (informational) | Advisor / client |
 | DQ_007 | PESEL reservation active | Informational: must be lifted before signing | Client |
 | FLT_001 | ML model score unavailable (service error / no model input) | PD from BIK only; MANUAL REVIEW | Analyst |
@@ -61,6 +61,8 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.
 | Code | Rule | Action |
 |---|---|---|
 | HS_001 | Age < 18 at application, or > 75 at final instalment | REJECT |
+
+**Age at final instalment:** instalment loans — application date + term. Revolving products (overdraft, credit card, 12-month renewable) — end of the current 12-month period; every renewal re-applies HS_001 and TR_007, so a limit is not renewed past age 75.
 | HS_002 | No PESEL / no PL residency / no valid residence document | REJECT |
 | HS_003 | Current arrears: > 50 PLN older than 2 days in the last 7 days, or > 100 PLN in the last 30 days | REJECT |
 | HS_004 | Repeated arrears > 100 PLN/month in the last 3 years (chronic / irregular repayment) | REJECT |
@@ -99,7 +101,9 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.
 | FR_002 | Material mismatch between documents, AIS transfers and the declaration (declared income > verified income by more than **20 %**) | REJECT (fraud) |
 | FR_003 | Connection through VPN / proxy | REJECT (fraud) |
 | FR_004 | Same phone / e-mail used by other PESEL numbers | Accepted (informational) |
-| VEL_001 | 3 or more applications in the last 30 days, or a new application after 1 approved one | MANUAL REVIEW |
+| VEL_001 | 3 or more applications (any outcome) in the last 30 days | MANUAL REVIEW |
+
+A new application within 30 days of an **approval** never reaches VEL_001: it is rejected earlier by cooling-off **CP_004** (Layer 1).
 
 Fraud rejections disclose no details to the client (see reason code `RJ_GEN`).
 
@@ -115,9 +119,9 @@ The policy uses the BIK score on a **400–560** scale (560 = best; values above
 
 | Rule | Code | Result |
 |---|---|---|
+| BIK score outside 0–600 (data error) — checked **first** | FLT_002 | treated as no score + MANUAL REVIEW |
 | BIK score < **400** | SC_001 → **RS_002** | REJECT (`RJ_BIK`) — PD above the 12.5 % ceiling |
-| BIK score outside 0–600 (data error) | FLT_002 | treated as no score + MANUAL REVIEW |
-| No BIK score (no credit history) | thin file | PD from ML only (3.3), segment capped at Alpha low, TR_004 above 5,000 PLN |
+| No BIK score (no credit history) | thin file | PD from ML only (3.3), segment capped at Alpha low, TR_004 above 5,000 PLN (amount or limit, all products) |
 
 **PD from BIK** — a logistic curve fixed by two anchors: PD(400) = **12.5 %**, PD(560) = **0.5 %**:
 
@@ -196,7 +200,7 @@ Three segment families, each with **two tiers** — a higher and a lower maximum
 ¹ All unsecured debt after the new loan (existing loans + credit limits + new amount). Bank-wide maximum: **300,000 PLN**.
 Amounts in PLN. "STP up to" = the largest amount approved without a human (above it → TR_002).
 
-**Thin file** (no BIK history): best possible segment is **Alpha low**; TR_004 for amounts above 5,000 PLN.
+**Thin file** (no BIK history): best possible segment is **Alpha low**; TR_004 for an amount or credit limit above 5,000 PLN, any product.
 
 **Product availability by segment**
 
@@ -240,14 +244,19 @@ For **consolidation**, debts being repaid are removed from EDS and ED.
 
 ```
 I_max = min( DSTI_limit · NI_adj − EDS ,  NI_adj − LC − EDS − B )
-A_max(n) = floor_100( min( product max,
-                           segment max amount,
-                           segment exposure cap − ED,
-                           LTI_max · 12 · NI_adj,
-                           DTI_max · 12 · NI_adj − ED,
-                           PV(I_max, APR, n) ) )
-PV(I, APR, n) = I · (1 − (1 + r)^−n) / r
+PV(I, APR, n) = I · (1 − (1 + r)^−n) / r        (0 % products: I · n; revolving: I / 3 %)
+
+C1 = product max
+C2 = segment max amount
+C3 = min(segment exposure cap, 300,000) − ED
+C4 = LTI_max · 12 · NI_adj
+C5 = DTI_max · 12 · NI_adj − ED
+C6 = PV(I_max, APR, n)
+
+A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 ```
+
+`floor_100` rounds down to full 100 PLN. The engine (`policy.py`, `max_amount`) implements exactly C1–C6; the binding constraint is shown to the analyst.
 
 The engine computes **A_max at the requested term** and **at the product's maximum term**, and stores both, so the analyst sees which limit binds.
 
@@ -290,18 +299,19 @@ The engine approves automatically **only** when there is no trigger code. Any tr
 | Code | Trigger | Analyst checks |
 |---|---|---|
 | DQ_003 | Applicant geolocated outside Poland | identity, reason for being abroad |
-| DQ_005b | Bureau error on an amount > 10,000 PLN | manual bureau query |
+| DQ_005b | Bureau error (BIK, BIG, KRD or CRIF) on an amount > 10,000 PLN | manual bureau query |
+| TR_013 | More than 2 exceptions on one case (EX_07) | credit committee decision |
 | FLT_001 | ML model score unavailable | decision on BIK-only PD |
 | FLT_002 | BIK score outside the valid scale | re-pull the report |
 | RF_001 | Politically exposed person | source of funds, enhanced due diligence (min. level 2) |
-| VEL_001 | ≥ 3 applications in 30 days or an approval in the last 30 days | over-borrowing, fraud |
+| VEL_001 | ≥ 3 applications in the last 30 days | over-borrowing, fraud |
 | TR_001 | Tenure 3–5 months (UoP, mandate, company, rental, alimony, 800+, foreign) | ZUS certificate, contract continuity (EX_01) |
 | TR_002 | Amount above the segment's STP limit | full underwriting of documents |
 | TR_003 | BIK and ML scores disagree strongly | which score is right; recent events |
-| TR_004 | No BIK history, amount > 5,000 PLN | income stability, bank statements |
+| TR_004 | No BIK history, amount or limit > 5,000 PLN (all products, incl. overdraft and card limits) | income stability, bank statements |
 | TR_005 | DSTI within the +5 pp exception band | EX_03 |
 | TR_006 | Cash-paid salary | ZUS + employer certificate |
-| TR_007 | Final instalment at age 70–75, amount > 10,000 PLN | income continuity |
+| TR_007 | Final instalment at age 70–75 **and** amount > 10,000 PLN (up to 10,000 PLN: no trigger, normal rules) | income continuity |
 | TR_008 | Whitelisted client (BYPASS) — policy would reject | justification; min. level 3 |
 | TR_009 | Exposure up to 20 % above segment cap | EX_04 |
 | TR_010 | Residual income between 0 and the buffer | EX_05 |
@@ -320,7 +330,7 @@ Exceptions are the **only** way an analyst can approve outside the standard limi
 | EX_04 | Exposure above segment cap | ≤ +20 % (never above 300,000) | 3 |
 | EX_05 | Residual-income buffer reduced | residual income ≥ 0 | 2 |
 | EX_06 | LTI / DTI above segment limit | ≤ +20 % | 2 |
-| EX_07 | More than 2 exceptions on one case | — | 4 |
+| EX_07 | More than 2 exceptions on one case | 3 or more of EX_01–EX_06; raises trigger TR_013 | 4 |
 
 **Never exceptionable:** Layer 0–2 rules (data, hard stops, fraud), BIK < 400, PD_INT > 12.5 %, PD_ML > 25 %, product range (PR_001), BNPL in Beta (RS_004). Rules that cannot be excepted can be overridden only by BYPASS (whitelist), and only for RS_001–RS_006, HS_003, HS_004, HS_007, HS_010 — never for fraud, sanctions, bankruptcy or the blacklist.
 
@@ -417,14 +427,14 @@ Every automated refusal also carries: *"This decision was made automatically. Yo
 | 27 | Client asks for individual review | MANUAL with exceptions (if bands allow) |
 | 28 | Whitelisted client would be rejected (bypassable code) | MANUAL TR_008, level ≥ 3 |
 | 29 | PEP | MANUAL RF_001, level ≥ 2 |
-| 30 | Final instalment at 70–75 | ≤ 10,000 PLN: normal rules · above: MANUAL TR_007 |
+| 30 | Final instalment at 70–75 | amount ≤ 10,000 PLN: no trigger, normal rules · amount > 10,000 PLN: MANUAL TR_007 |
 | 31 | Tenure 3–5 months | MANUAL TR_001 + EX_01 |
 | 32 | Cash salary (UoP) | MANUAL TR_006 |
 | 33 | Velocity | MANUAL VEL_001 |
 | 34 | Analyst below required authority | approval blocked → ESCALATE |
 | 35 | Documents not verified | approval blocked |
 | 36 | Analyst needs more documents | WAITING_FOR_ADDITIONAL_DOCUMENTS + chat |
-| 37 | More than 2 exceptions | EX_07, committee |
+| 37 | More than 2 exceptions | MANUAL TR_013 + EX_07, committee (level 4) |
 
 ## Appendix B — Calibration and routing test
 
@@ -441,6 +451,8 @@ Calibration decisions taken from the test (v2.0 final):
 Policy parameters change only via `policy_config.py` with a new `POLICY_VERSION`. The version is stored with every decision, so each decision can be replayed against the rules in force at the time.
 
 ## Appendix D — Sandbox (demo environment only)
+
+**Test environment: nothing is queried for real.** BIK, BIG, KRD, CRIF and PSD2/AIS are simulated. Bureau outages (DQ_005 / DQ_005b) are random events in the synthetic population, and a "manual bureau query" means the analyst decides on the simulated data. Identities are generated (valid checksums, not real people); only sample documents from the internal generator can be uploaded.
 
 The demo has no real bureau or AIS connection. `backend/simulation.py` provides:
 - a deterministic, mostly clean bureau report per PESEL (BIK score 470–560, loans, limits);
