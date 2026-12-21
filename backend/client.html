@@ -83,6 +83,16 @@
     <div class="row"><button class="btn pri" id="b-submit" type="button">Send documents for assessment</button></div>
     <div class="err" id="e-docs"></div>
   </section>
+
+  <section id="sec-chat" hidden>
+    <h2>3. Messages with the analyst</h2>
+    <div id="chat-list" style="max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:4px;padding:8px"></div>
+    <div class="row">
+      <select id="chat-role"><option value="CLIENT">Client</option><option value="ADVISOR">Advisor</option></select>
+      <input id="chat-in" style="flex:1;min-width:200px" placeholder="Write a reply" maxlength="1000">
+      <button class="btn pri" id="chat-send" type="button">Send</button>
+    </div>
+  </section>
 </div>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -96,8 +106,10 @@ const STATUS_TEXT = {
   IN_REVIEW: 'An analyst is reviewing your application.',
   DECIDED: 'A decision has been made.',
   ESCALATED: 'Your application is under additional review.',
-  AUTO_REJECTED: 'Your application could not be accepted.'
+  AUTO_REJECTED: 'Your application could not be accepted.',
+  WAITING_FOR_ADDITIONAL_DOCUMENTS: 'The analyst asked for additional documents — see the chat below.'
 };
+const OPEN_ST = ['AWAITING_DOCUMENTS', 'NEW', 'IN_REVIEW', 'WAITING_FOR_ADDITIONAL_DOCUMENTS'];
 
 async function api(url, opts) {
   const r = await fetch(url, opts);
@@ -169,7 +181,12 @@ async function refresh() {
   $('sec-docs').hidden = false;
   $('docs-title').textContent = `2. Documents · Application #${s.decision_id}`;
   $('docs-status').textContent = STATUS_TEXT[s.status] || s.status;
-  const open = ['AWAITING_DOCUMENTS', 'NEW', 'IN_REVIEW'].includes(s.status);
+  const open = OPEN_ST.includes(s.status);
+  const waiting = s.status === 'WAITING_FOR_ADDITIONAL_DOCUMENTS';
+  if (waiting && s.docs_requested_at) {
+    const lbl = s.docs_requested_types.map((t) => META.types[t] || t).join(', ');
+    $('docs-status').textContent += ` Requested at ${s.docs_requested_at} UTC` + (lbl ? `: ${lbl}.` : '.');
+  }
   $('req-body').innerHTML = s.required.map((c) => `
     <tr><td>${esc(c.label)}</td>
       <td><span class="badge ${c.review_status}">${esc(c.review_status)}</span></td>
@@ -180,9 +197,32 @@ async function refresh() {
       <td><span class="badge ${d.review_status}">${esc(d.review_status)}</span>${d.review_reason ? `<div class="mut note">${esc(d.review_reason)}</div>` : ''}</td></tr>`).join('')
     : '<tr><td colspan="4" class="mut">No files yet.</td></tr>';
   $('b-add').disabled = !open;
-  $('b-submit').hidden = s.status !== 'AWAITING_DOCUMENTS';
-  $('b-submit').disabled = !s.all_required_provided;
+  $('b-submit').hidden = !(s.status === 'AWAITING_DOCUMENTS' || waiting);
+  $('b-submit').disabled = s.status === 'AWAITING_DOCUMENTS' && !s.all_required_provided;
+  if (waiting) $('add-type').value = s.docs_requested_types[0] || $('add-type').value;
+  $('sec-chat').hidden = false;
+  await loadChat();
 }
+
+async function loadChat() {
+  const q = new URLSearchParams({ pesel: cur.pesel, id_number: cur.id_number });
+  const m = await api(`/client/applications/${cur.id}/messages?${q}`);
+  $('chat-list').innerHTML = m.items.length ? m.items.map((x) => `
+    <div style="margin-bottom:8px"><div class="mut note"><b>${esc(x.sender)}</b> · ${esc(x.sender_role)} · ${esc(x.created_at)} UTC</div><div>${esc(x.body)}</div></div>`).join('')
+    : '<div class="mut">No messages yet.</div>';
+  $('chat-list').scrollTop = $('chat-list').scrollHeight;
+}
+
+$('chat-send').onclick = async () => {
+  const body = $('chat-in').value.trim();
+  if (!body || !cur) return;
+  try {
+    await api(`/client/applications/${cur.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pesel: cur.pesel, id_number: cur.id_number, sender_role: $('chat-role').value, body }) });
+    $('chat-in').value = '';
+    await loadChat();
+  } catch (e) { $('e-docs').textContent = e.message; }
+};
 
 loadMeta();
 </script>

@@ -89,6 +89,17 @@
   .kv dd { margin: 0; text-align: right; font-weight: 500; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .err { color: var(--bfg); font-size: 12px; }
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: none; align-items: center; justify-content: center; z-index: 50; }
+  .modal-bg.open { display: flex; }
+  .modal-box { background: var(--bg, #fff); color: var(--fg, #111); border-radius: 6px; padding: 16px; width: min(520px, 92vw); font: 13px/1.45 Inter, system-ui, sans-serif; }
+  .req-types { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+  .req-types label { display: flex; gap: 6px; align-items: flex-start; }
+  .flag { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 4px; }
+  .flag-bl { color: #fff; background: #991b1b; }
+  .flag-bp { color: #fff; background: #166534; }
+  .docs-cell { font-size: 12px; }
+  .act-row { display: inline-flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+  .btn-xs { height: 24px; padding: 0 8px; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -122,10 +133,10 @@
 
     <div class="layout">
       <div class="main-col">
-        <section aria-label="General queue" class="sec">
+        <section aria-label="Public queue" class="sec">
           <div class="sec-hdr">
             <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px">
-              <h2>General queue</h2>
+              <h2>Public queue</h2>
               <span class="mut" id="inbox-hint">Claim a case to start underwriting.</span>
             </div>
             <button class="btn btn-pri" type="button" id="btn-take-next">Claim next</button>
@@ -136,11 +147,12 @@
             <table class="t">
               <thead>
                 <tr>
-                  <th style="width:22%">Case</th>
-                  <th style="width:30%">Top red flag</th>
-                  <th style="width:10%;text-align:right">PD</th>
-                  <th style="width:20%">Model decision</th>
-                  <th style="width:10%">Arrived</th>
+                  <th style="width:20%">Case</th>
+                  <th style="width:24%">Top red flag</th>
+                  <th style="width:9%;text-align:right">PD</th>
+                  <th style="width:15%">Model decision</th>
+                  <th style="width:16%">Documents</th>
+                  <th style="width:8%">Arrived</th>
                   <th style="width:8%;text-align:right"><span class="sr-only">Action</span></th>
                 </tr>
               </thead>
@@ -150,21 +162,22 @@
           <span class="mut" style="font-size:12px" id="pool-note"></span>
         </section>
 
-        <section aria-label="My cases" class="sec sec-bt">
+        <section aria-label="My inbox" class="sec sec-bt">
           <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px">
-            <h2>My cases</h2>
+            <h2>My inbox</h2>
             <span class="mut" id="mine-note"></span>
           </div>
           <div style="overflow-x:auto" id="mine-wrap">
             <table class="t">
               <thead>
                 <tr>
-                  <th style="width:22%">Case</th>
-                  <th style="width:28%">Top red flag</th>
-                  <th style="width:10%;text-align:right">PD</th>
-                  <th style="width:18%">Model decision</th>
-                  <th style="width:10%">Claimed</th>
-                  <th style="width:12%;text-align:right"><span class="sr-only">Actions</span></th>
+                  <th style="width:18%">Case</th>
+                  <th style="width:18%">Top red flag</th>
+                  <th style="width:8%;text-align:right">PD</th>
+                  <th style="width:12%">Model decision</th>
+                  <th style="width:14%">Documents</th>
+                  <th style="width:14%">Status</th>
+                  <th style="width:16%;text-align:right"><span class="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody id="mine-body"></tbody>
@@ -204,6 +217,21 @@
           <span class="mut" style="font-size:12px">Metrics computed live from SQLite.</span>
         </section>
       </aside>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="req-modal" role="dialog" aria-modal="true" aria-labelledby="req-title">
+  <div class="modal-box">
+    <h2 id="req-title">Request additional documents</h2>
+    <p class="mut" style="margin:4px 0 10px">The applicant (client or advisor) gets a chat message and the case status changes to <b>Waiting for additional documents</b>.</p>
+    <div id="req-types" class="req-types"></div>
+    <label for="req-msg" class="mut" style="display:block;margin-top:10px">Message to the applicant</label>
+    <textarea id="req-msg" rows="3" style="width:100%"></textarea>
+    <div class="err" id="req-err"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
+      <button class="btn btn-sec" type="button" id="req-cancel">Cancel</button>
+      <button class="btn btn-pri" type="button" id="req-send">Send request</button>
     </div>
   </div>
 </div>
@@ -255,6 +283,77 @@ const fmtDur = (ms) => {
   const pad = (n) => (n < 10 ? '0' : '') + n;
   return (h > 0 ? h + 'h ' : '') + m + 'm ' + pad(sec % 60) + 's';
 };
+
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const WAITING = 'WAITING_FOR_ADDITIONAL_DOCUMENTS';
+let DOC_TYPES = {};
+
+function flagBadges(d) {
+  const f = d.client_flags || {};
+  return (f.blacklisted ? '<span class="flag flag-bl" title="Client permanently blacklisted">BLACKLIST</span>' : '')
+    + (f.bypass ? '<span class="flag flag-bp" title="Whitelisted: automatic rules do not reject">BYPASS</span>' : '');
+}
+
+function docsCell(d) {
+  const x = d.docs;
+  if (!x || (!x.required && !x.uploaded)) return '<span class="mut docs-cell">no documents</span>';
+  const all = x.required && x.verified === x.required;
+  const cls = x.rejected ? 'b-REJECT' : (all ? 'b-APPROVE' : 'b-MANUAL_REVIEW');
+  const extra = [];
+  if (x.pending) extra.push(`${x.pending} to review`);
+  if (x.rejected) extra.push(`${x.rejected} rejected`);
+  if (x.provided < x.required) extra.push(`${x.required - x.provided} missing`);
+  return `<span class="badge ${cls}">${x.verified}/${x.required} verified</span>`
+    + `<div class="mut docs-cell">${x.uploaded} uploaded${extra.length ? ' · ' + extra.join(' · ') : ''}</div>`;
+}
+
+function inboxStatus(d) {
+  if (d.status === WAITING) {
+    return `<span class="badge b-MANUAL_REVIEW">Waiting for additional documents</span><div class="mut docs-cell">requested ${fmtHM(d.docs_requested_at)} UTC</div>`;
+  }
+  const back = d.docs_resubmitted_at ? `<div class="mut docs-cell">docs received ${fmtHM(d.docs_resubmitted_at)} UTC</div>` : '';
+  return `<span>In review</span><div class="mut docs-cell">claimed ${fmtHM(d.claimed_at)} UTC</div>${back}`;
+}
+
+let reqCaseId = null;
+function openRequestDocs(id) {
+  reqCaseId = id;
+  document.getElementById('req-title').textContent = `Request additional documents · #${id}`;
+  document.getElementById('req-types').innerHTML = Object.entries(DOC_TYPES)
+    .map(([k, v]) => `<label><input type="checkbox" value="${k}"> ${esc(v)}</label>`).join('');
+  document.getElementById('req-msg').value = '';
+  document.getElementById('req-err').textContent = '';
+  document.getElementById('req-modal').classList.add('open');
+}
+document.getElementById('req-cancel').onclick = () => document.getElementById('req-modal').classList.remove('open');
+document.getElementById('req-send').onclick = async () => {
+  const types = [...document.querySelectorAll('#req-types input:checked')].map((i) => i.value);
+  const res = await fetch(`/decisions/${reqCaseId}/request-documents`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ analyst: ANALYST, doc_types: types, message: document.getElementById('req-msg').value })
+  });
+  if (!res.ok) { document.getElementById('req-err').textContent = (await res.json()).detail || 'Request failed'; return; }
+  document.getElementById('req-modal').classList.remove('open');
+  state.threadId = reqCaseId;
+  await loadAll();
+};
+
+async function flagClient(id, action) {
+  setErr('');
+  const labels = {
+    BLACKLIST: 'BLACKLIST this client PERMANENTLY? All future applications will be auto-rejected and this cannot be undone.\n\nReason (min 10 chars):',
+    BYPASS: 'Add client to the whitelist (BYPASS)? Automatic rules will no longer reject their applications; an analyst still decides.\n\nReason (min 10 chars):',
+    REVOKE_BYPASS: 'Revoke BYPASS for this client?\n\nReason (min 10 chars):'
+  };
+  const reason = prompt(labels[action]);
+  if (reason === null) return;
+  const res = await fetch(`/decisions/${id}/client-flag`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ analyst: ANALYST, action, reason })
+  });
+  if (!res.ok) { setErr((await res.json()).detail || 'Flag update failed'); return; }
+  await loadAll();
+}
 
 function clientMap(items) {
   const keys = [];
@@ -367,16 +466,17 @@ function renderTables() {
 
   const poolBody = document.getElementById('pool-body');
   if (!poolAll.length) {
-    poolBody.innerHTML = '<tr><td colspan="6" class="mut">No applications available in this queue.</td></tr>';
+    poolBody.innerHTML = '<tr><td colspan="7" class="mut">No applications available in this queue.</td></tr>';
   } else {
     poolBody.innerHTML = poolAll.slice(0, 12).map((d) => {
       const m = DM[d.decision] || { label: d.decision, cls: '' };
       const flag = FLAGS[d.top_risk_reason] || d.top_risk_reason || '—';
       return `<tr>
-        <td><span style="font-weight:500">#${d.id}</span> <span class="mut">${getClient(d)}</span></td>
+        <td><span style="font-weight:500">#${d.id}</span> <span class="mut">${getClient(d)}</span>${flagBadges(d)}</td>
         <td><div>${flag}</div><div class="mut" style="font-size:12px">${d.top_risk_reason || ''}</div></td>
         <td style="text-align:right">${fmtPct(d.pd_percent)}</td>
         <td><span class="badge ${m.cls}">${m.label}</span></td>
+        <td>${docsCell(d)}</td>
         <td class="mut">${fmtTime(d.created_at)}</td>
         <td style="text-align:right"><button class="btn btn-sec" type="button" ${!canTake ? 'disabled' : ''} onclick="claimOne(${d.id})">Claim</button></td>
       </tr>`;
@@ -386,24 +486,32 @@ function renderTables() {
     ? `Showing 12 of ${poolAll.length} cases, oldest first.`
     : 'Oldest cases first.';
 
-  const mine = state.items.filter((d) => d.status === 'IN_REVIEW' && d.assigned_to === ANALYST)
-    .sort((a, b) => (b.claimed_at || '').localeCompare(a.claimed_at || ''));
+  const mine = state.items.filter((d) => (d.status === 'IN_REVIEW' || d.status === WAITING) && d.assigned_to === ANALYST)
+    .sort((a, b) => (a.status === WAITING) - (b.status === WAITING) || (b.claimed_at || '').localeCompare(a.claimed_at || ''));
   document.getElementById('mine-note').textContent = mine.length === 0
-    ? 'None. Claim a case from the queue.'
-    : `${mine.length} in progress. "Open" launches case review.`;
+    ? 'Empty. Claim a case from the public queue.'
+    : `${mine.length} assigned to you (${mine.filter((d) => d.status === WAITING).length} waiting for documents).`;
   document.getElementById('mine-wrap').style.display = mine.length ? 'block' : 'none';
   document.getElementById('mine-body').innerHTML = mine.map((d) => {
     const m = DM[d.decision] || { label: d.decision, cls: '' };
     const flag = FLAGS[d.top_risk_reason] || d.top_risk_reason || '—';
     return `<tr>
-      <td><span style="font-weight:500">#${d.id}</span> <span class="mut">${getClient(d)}</span></td>
+      <td><span style="font-weight:500">#${d.id}</span> <span class="mut">${getClient(d)}</span>${flagBadges(d)}</td>
       <td><div>${flag}</div><div class="mut" style="font-size:12px">${d.top_risk_reason || ''}</div></td>
       <td style="text-align:right">${fmtPct(d.pd_percent)}</td>
       <td><span class="badge ${m.cls}">${m.label}</span></td>
-      <td class="mut">${fmtHM(d.claimed_at)}</td>
-      <td style="text-align:right;white-space:nowrap">
-        <a class="lnk btn-open" href="/?id=${d.id}">Open</a>
-        <button class="btn btn-sec" type="button" onclick="releaseOne(${d.id})">Return</button>
+      <td><a class="lnk" href="/?id=${d.id}&mode=docs">${docsCell(d)}</a></td>
+      <td>${inboxStatus(d)}</td>
+      <td style="text-align:right">
+        <div class="act-row">
+          <a class="lnk btn-open" href="/?id=${d.id}">Open</a>
+          ${d.status === 'IN_REVIEW' ? `<button class="btn btn-sec btn-xs" type="button" onclick="openRequestDocs(${d.id})">Request docs</button>` : ''}
+          ${d.client_id && !d.client_flags?.blacklisted ? (d.client_flags?.bypass
+            ? `<button class="btn btn-sec btn-xs" type="button" onclick="flagClient(${d.id}, 'REVOKE_BYPASS')">Revoke bypass</button>`
+            : `<button class="btn btn-sec btn-xs" type="button" onclick="flagClient(${d.id}, 'BYPASS')">Bypass</button>`)
+            + `<button class="btn btn-sec btn-xs" type="button" style="color:#991b1b" onclick="flagClient(${d.id}, 'BLACKLIST')">Blacklist</button>` : ''}
+          ${d.status === 'IN_REVIEW' ? `<button class="btn btn-sec btn-xs" type="button" onclick="releaseOne(${d.id})">Return</button>` : ''}
+        </div>
       </td>
     </tr>`;
   }).join('');
@@ -414,7 +522,9 @@ function renderTables() {
   const overridden = decided.filter((d) => d.final_decision && d.final_decision !== d.decision).length;
   document.getElementById('stats-dl').innerHTML = `
     <dt>Available in queue</dt><dd>${free.length}</dd>
-    <dt>My in-progress cases</dt><dd>${mine.length}</dd>
+    <dt>My inbox</dt><dd>${mine.length}</dd>
+    <dt>Waiting for documents</dt><dd>${state.items.filter((d) => d.status === WAITING).length}</dd>
+    <dt>Blacklisted clients</dt><dd>${new Set(state.items.filter((d) => d.client_flags?.blacklisted).map((d) => d.client_id)).size}</dd>
     <dt>Decided</dt><dd>${decided.length}</dd>
     <dt>Escalated</dt><dd>${escalated.length}</dd>
     <dt>Aligned with model</dt><dd>${sameAsModel}</dd>
@@ -439,7 +549,7 @@ function renderSideTabs() {
 }
 
 function renderChatThreads() {
-  const mineIds = state.items.filter((d) => d.status === 'IN_REVIEW' && d.assigned_to === ANALYST).map((d) => d.id);
+  const mineIds = state.items.filter((d) => (d.status === 'IN_REVIEW' || d.status === WAITING) && d.assigned_to === ANALYST).map((d) => d.id);
   const topIds = state.items.slice(0, 3).map((d) => d.id);
   const ids = [...new Set([...mineIds, ...topIds])].sort((a, b) => b - a);
   if (!state.threadId || !ids.includes(state.threadId)) state.threadId = ids[0] || null;
@@ -466,8 +576,8 @@ function renderMessages() {
   }
   list.innerHTML = state.messages.map((m) => `
     <li class="chat-item">
-      <div class="mut" style="font-size:12px"><span style="font-weight:500;color:var(--fg)">${m.sender}</span> ${fmtTime(m.created_at)}</div>
-      <div>${m.body}</div>
+      <div class="mut" style="font-size:12px"><span style="font-weight:500;color:var(--fg)">${esc(m.sender)}</span> <span class="flag" style="border:1px solid var(--line)">${esc(m.sender_role || 'ANALYST')}</span> ${fmtTime(m.created_at)}</div>
+      <div>${esc(m.body)}</div>
     </li>
   `).join('');
   list.scrollTop = list.scrollHeight;
@@ -549,7 +659,7 @@ document.getElementById('chat-form').addEventListener('submit', async (e) => {
   const res = await fetch(`/decisions/${state.threadId}/messages`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sender: 'You', body: txt })
+    body: JSON.stringify({ sender: ANALYST, body: txt })
   });
   if (res.ok) {
     inp.value = '';
@@ -560,6 +670,7 @@ document.getElementById('chat-form').addEventListener('submit', async (e) => {
 
 renderThemes();
 renderSideTabs();
+fetch('/document-types').then((r) => r.json()).then((x) => { DOC_TYPES = x.types || {}; }).catch(() => {});
 loadAll();
 setInterval(loadAll, 5000);
 </script>

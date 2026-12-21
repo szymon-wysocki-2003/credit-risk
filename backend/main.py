@@ -21,6 +21,8 @@ from backend.documents import (
     upsert_client,
 )
 from backend.policy import EMPLOYMENT_TYPES, evaluate_application
+from backend.workflow import WAITING_STATUS, add_message as add_case_message, client_flag_state, init_workflow_schema
+from backend.workflow import router as workflow_router
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 ARTIFACTS_DIR = ROOT_DIR / "ml" / "artifacts"
@@ -79,6 +81,9 @@ def init_db() -> None:
             ("client_id", "INTEGER"),
             ("employment_type", "TEXT"),
             ("documents_submitted_at", "TEXT"),
+            ("docs_requested_at", "TEXT"),
+            ("docs_requested_json", "TEXT"),
+            ("docs_resubmitted_at", "TEXT"),
         ]
         for col, col_def in migrations:
             if col not in existing_cols:
@@ -107,6 +112,7 @@ def init_db() -> None:
             """
         )
         init_documents_schema(conn)
+        init_workflow_schema(conn)
         conn.commit()
 
 
@@ -130,6 +136,9 @@ def serialize_decision(r: sqlite3.Row) -> Dict[str, Any]:
         "client_id": r["client_id"],
         "employment_type": r["employment_type"],
         "documents_submitted_at": r["documents_submitted_at"],
+        "docs_requested_at": r["docs_requested_at"],
+        "docs_requested": json.loads(r["docs_requested_json"]) if r["docs_requested_json"] else None,
+        "docs_resubmitted_at": r["docs_resubmitted_at"],
     }
 
 
@@ -181,6 +190,7 @@ def save_decision(
 
 init_db()
 app.include_router(documents_router)
+app.include_router(workflow_router)
 
 with open(META_PATH, "r", encoding="utf-8") as f:
     META: Dict[str, Any] = json.load(f)
@@ -327,7 +337,23 @@ def list_decisions(
             params,
         ).fetchall()
 
-    results = [serialize_decision(r) for r in rows]
+    results = []
+    with get_conn() as conn:
+        for r in rows:
+            item = serialize_decision(r)
+            summ = documents_summary(conn, r["id"], r["employment_type"])
+            req = summ["required"]
+            docs = summ["documents"]
+            item["docs"] = {
+                "required": len(req),
+                "provided": sum(1 for c in req if c["provided"]),
+                "verified": sum(1 for c in req if c["review_status"] == "VERIFIED"),
+                "rejected": sum(1 for d in docs if d["review_status"] == "REJECTED"),
+                "pending": sum(1 for d in docs if d["review_status"] == "PENDING"),
+                "uploaded": len(docs),
+            }
+            item["client_flags"] = client_flag_state(conn, r["client_id"])
+            results.append(item)
     return {"count": len(results), "items": results}
 
 
@@ -341,6 +367,7 @@ def get_decision(decision_id: int):
     with get_conn() as conn:
         out["client"] = get_client(conn, row["client_id"])
         out["documents"] = documents_summary(conn, decision_id, row["employment_type"])
+        out["client_flags"] = client_flag_state(conn, row["client_id"])
     return out
 
 
@@ -484,7 +511,7 @@ def list_messages(decision_id: int):
     with get_conn() as conn:
         rows = conn.execute(
             """
-            SELECT id, decision_id, sender, body, created_at
+            SELECT id, decision_id, sender, sender_role, body, created_at
             FROM case_messages
             WHERE decision_id = ?
             ORDER BY id ASC
@@ -639,6 +666,18 @@ class ClientApplicationRequest(BaseModel):
     features: Dict[str, Any] = Field(default_factory=dict)
 
 
+BLACKLIST_POLICY = {
+    "outcome": "AUTO_REJECT",
+    "panel_eligible": False,
+    "rejected_at_stage": "CLIENT_BLACKLIST",
+    "policy_version": "client-flags-v1",
+    "suspicious_flags": ["CLIENT_BLACKLISTED"],
+    "warnings": [],
+    "stages": [{"stage": "CLIENT_BLACKLIST", "passed": False, "code": "BLACKLISTED",
+                "detail": "Client is permanently blacklisted by an analyst."}],
+}
+
+
 class ClientIdentity(BaseModel):
     pesel: str
     id_number: str
@@ -655,20 +694,23 @@ def client_create_application(payload: ClientApplicationRequest):
         conn.execute("BEGIN IMMEDIATE")
         client_id = upsert_client(conn, payload.pesel, payload.id_number, payload.first_name, payload.last_name)
         ensure_no_open_application(conn, client_id)
+        blacklisted = client_flag_state(conn, client_id)["blacklisted"]
+        status = "AUTO_REJECTED" if blacklisted else "AWAITING_DOCUMENTS"
         decision_id = save_decision(
             pd_probability=sc["pd_probability"],
             pd_percent=sc["pd_percent"],
-            decision="PENDING",
+            decision="AUTO_REJECT" if blacklisted else "PENDING",
             input_features=payload.features,
             top_risk=sc["top_risk"],
-            status="AWAITING_DOCUMENTS",
+            status=status,
+            policy_payload=BLACKLIST_POLICY if blacklisted else None,
             client_id=client_id,
             employment_type=emp,
             conn=conn,
         )
         conn.commit()
         summary = documents_summary(conn, decision_id, emp)
-    return {"decision_id": decision_id, "status": "AWAITING_DOCUMENTS", **summary}
+    return {"decision_id": decision_id, "status": status, **summary}
 
 
 @app.post("/client/applications/{decision_id}/submit", tags=["client"])
@@ -678,6 +720,15 @@ def client_submit_documents(decision_id: int, payload: ClientIdentity):
 
     with get_conn() as conn:
         row = load_owned_application(conn, decision_id, payload.pesel, payload.id_number)
+        if row["status"] == WAITING_STATUS:
+            ts = now_utc()
+            conn.execute(
+                "UPDATE decisions SET status = 'IN_REVIEW', docs_resubmitted_at = ? WHERE id = ?",
+                (ts, decision_id),
+            )
+            add_case_message(conn, decision_id, "System", "SYSTEM", "Applicant submitted additional documents; case returned to the analyst.")
+            conn.commit()
+            return {"decision_id": decision_id, "status": "IN_REVIEW", "docs_resubmitted_at": ts}
         if row["status"] != "AWAITING_DOCUMENTS":
             raise HTTPException(status_code=409, detail=f"Application is already {row['status']}.")
         summary = documents_summary(conn, decision_id, row["employment_type"])
@@ -687,13 +738,24 @@ def client_submit_documents(decision_id: int, payload: ClientIdentity):
 
         features = json.loads(row["input_features"])
         policy, policy_payload = run_policy(row["pd_probability"], features, {"documents_complete": True})
-        status = "NEW" if policy.panel_eligible else "AUTO_REJECTED"
+        flags = client_flag_state(conn, row["client_id"])
+        outcome = policy.outcome
+        if flags["blacklisted"]:
+            policy_payload = BLACKLIST_POLICY
+            outcome, status = "AUTO_REJECT", "AUTO_REJECTED"
+        elif not policy.panel_eligible and flags["bypass"]:
+            # Whitelisted client: automatic rejection is overridden, case goes to an analyst.
+            policy_payload["bypass_applied"] = True
+            policy_payload["suspicious_flags"].append("BYPASS_APPLIED")
+            outcome, status = "MANUAL_REVIEW", "NEW"
+        else:
+            status = "NEW" if policy.panel_eligible else "AUTO_REJECTED"
         conn.execute(
             """
             UPDATE decisions SET status = ?, decision = ?, policy_json = ?, documents_submitted_at = ?
             WHERE id = ? AND status = 'AWAITING_DOCUMENTS'
             """,
-            (status, policy.outcome, json.dumps(policy_payload), now_utc(), decision_id),
+            (status, outcome, json.dumps(policy_payload), now_utc(), decision_id),
         )
         conn.commit()
     return {"decision_id": decision_id, "status": status}

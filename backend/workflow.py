@@ -1,0 +1,179 @@
+"""Analyst workflow extensions:
+- client flags: BLACKLIST (permanent block) and BYPASS (whitelist: automatic rules do not reject)
+- request for additional documents (status WAITING_FOR_ADDITIONAL_DOCUMENTS + chat notification)
+- applicant-side chat (client / advisor)
+All flag events are append-only.
+"""
+import json
+import sqlite3
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from backend.db import get_conn, now_utc
+from backend.documents import load_owned_application
+from backend.policy import DOCUMENT_TYPES
+
+router = APIRouter()
+
+WAITING_STATUS = "WAITING_FOR_ADDITIONAL_DOCUMENTS"
+FLAG_ACTIONS = {"BLACKLIST", "BYPASS", "REVOKE_BYPASS"}
+
+
+def init_workflow_schema(conn: sqlite3.Connection) -> None:
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS client_flags (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            client_id INTEGER NOT NULL REFERENCES clients(id),
+            action TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            analyst TEXT NOT NULL,
+            decision_id INTEGER,
+            created_at TEXT NOT NULL
+        );
+        CREATE TRIGGER IF NOT EXISTS client_flags_no_update BEFORE UPDATE ON client_flags
+        BEGIN SELECT RAISE(ABORT, 'client flag history is append-only'); END;
+        CREATE TRIGGER IF NOT EXISTS client_flags_no_delete BEFORE DELETE ON client_flags
+        BEGIN SELECT RAISE(ABORT, 'client flag history is append-only'); END;
+        """
+    )
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(case_messages)").fetchall()}
+    if "sender_role" not in cols:
+        conn.execute("ALTER TABLE case_messages ADD COLUMN sender_role TEXT NOT NULL DEFAULT 'ANALYST'")
+
+
+def client_flag_state(conn: sqlite3.Connection, client_id: Optional[int]) -> Dict[str, Any]:
+    if client_id is None:
+        return {"blacklisted": False, "bypass": False}
+    rows = conn.execute(
+        "SELECT action FROM client_flags WHERE client_id = ? ORDER BY id ASC", (client_id,)
+    ).fetchall()
+    blacklisted = any(r["action"] == "BLACKLIST" for r in rows)
+    bypass = False
+    for r in rows:
+        if r["action"] == "BYPASS":
+            bypass = True
+        elif r["action"] == "REVOKE_BYPASS":
+            bypass = False
+    return {"blacklisted": blacklisted, "bypass": bypass and not blacklisted}
+
+
+def add_message(conn: sqlite3.Connection, decision_id: int, sender: str, role: str, body: str) -> None:
+    conn.execute(
+        "INSERT INTO case_messages (decision_id, sender, body, created_at, sender_role) VALUES (?, ?, ?, ?, ?)",
+        (decision_id, sender, body, now_utc(), role),
+    )
+
+
+# ---------- client flags ----------
+
+class ClientFlagRequest(BaseModel):
+    analyst: str = Field(default="analyst_1", min_length=1, max_length=64)
+    action: str = Field(..., description="BLACKLIST (permanent), BYPASS (whitelist) or REVOKE_BYPASS")
+    reason: str = Field(..., max_length=500)
+
+
+@router.post("/decisions/{decision_id}/client-flag", tags=["analyst"])
+def set_client_flag(decision_id: int, payload: ClientFlagRequest):
+    action = payload.action.upper()
+    reason = payload.reason.strip()
+    if action not in FLAG_ACTIONS:
+        raise HTTPException(status_code=422, detail="Action must be BLACKLIST, BYPASS or REVOKE_BYPASS.")
+    if len(reason) < 10:
+        raise HTTPException(status_code=422, detail="Reason must be at least 10 characters.")
+    with get_conn() as conn:
+        row = conn.execute("SELECT client_id FROM decisions WHERE id = ?", (decision_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Application #{decision_id} not found")
+        if row["client_id"] is None:
+            raise HTTPException(status_code=422, detail="Application has no client identity.")
+        st = client_flag_state(conn, row["client_id"])
+        if st["blacklisted"]:
+            raise HTTPException(status_code=409, detail="Client is permanently blacklisted; no further flag changes.")
+        if action == "BYPASS" and st["bypass"]:
+            raise HTTPException(status_code=409, detail="Bypass is already active.")
+        if action == "REVOKE_BYPASS" and not st["bypass"]:
+            raise HTTPException(status_code=409, detail="No active bypass to revoke.")
+        conn.execute(
+            "INSERT INTO client_flags (client_id, action, reason, analyst, decision_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (row["client_id"], action, reason, payload.analyst, decision_id, now_utc()),
+        )
+        conn.commit()
+        return {"client_id": row["client_id"], **client_flag_state(conn, row["client_id"])}
+
+
+@router.get("/clients/{client_id}/flags", tags=["analyst"])
+def client_flag_history(client_id: int):
+    with get_conn() as conn:
+        rows = conn.execute("SELECT * FROM client_flags WHERE client_id = ? ORDER BY id ASC", (client_id,)).fetchall()
+        return {"client_id": client_id, **client_flag_state(conn, client_id), "events": [dict(r) for r in rows]}
+
+
+# ---------- additional documents request ----------
+
+class DocumentRequest(BaseModel):
+    analyst: str = Field(default="analyst_1", min_length=1, max_length=64)
+    doc_types: List[str] = Field(default_factory=list)
+    message: str = Field(default="", max_length=1000)
+
+
+@router.post("/decisions/{decision_id}/request-documents", tags=["analyst"])
+def request_additional_documents(decision_id: int, payload: DocumentRequest):
+    types = [t.upper() for t in payload.doc_types]
+    bad = [t for t in types if t not in DOCUMENT_TYPES]
+    if bad:
+        raise HTTPException(status_code=422, detail=f"Unknown document types: {', '.join(bad)}")
+    msg = payload.message.strip()
+    if not types and len(msg) < 10:
+        raise HTTPException(status_code=422, detail="Select document types or describe what is needed (min 10 chars).")
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Application #{decision_id} not found")
+        if row["status"] != "IN_REVIEW" or row["assigned_to"] != payload.analyst:
+            raise HTTPException(status_code=409, detail="Only the assigned analyst can request documents for an IN_REVIEW case.")
+        ts = now_utc()
+        conn.execute(
+            "UPDATE decisions SET status = ?, docs_requested_at = ?, docs_requested_json = ? WHERE id = ?",
+            (WAITING_STATUS, ts, json.dumps({"doc_types": types, "message": msg, "analyst": payload.analyst}), decision_id),
+        )
+        labels = ", ".join(DOCUMENT_TYPES[t] for t in types)
+        body = "Additional documents requested" + (f": {labels}." if labels else ".") + (f" {msg}" if msg else "")
+        body += " Please upload them in the client portal and press 'Send documents for assessment'."
+        add_message(conn, decision_id, payload.analyst, "ANALYST", body)
+        conn.commit()
+    return {"decision_id": decision_id, "status": WAITING_STATUS, "docs_requested_at": ts}
+
+
+# ---------- applicant chat ----------
+
+class ClientMessageRequest(BaseModel):
+    pesel: str
+    id_number: str
+    sender_role: str = Field(default="CLIENT", description="CLIENT or ADVISOR")
+    body: str = Field(..., min_length=1, max_length=1000)
+
+
+@router.get("/client/applications/{decision_id}/messages", tags=["client"])
+def client_list_messages(decision_id: int, pesel: str = Query(...), id_number: str = Query(...)):
+    with get_conn() as conn:
+        load_owned_application(conn, decision_id, pesel, id_number)
+        rows = conn.execute(
+            "SELECT id, sender, sender_role, body, created_at FROM case_messages WHERE decision_id = ? ORDER BY id ASC",
+            (decision_id,),
+        ).fetchall()
+    return {"count": len(rows), "items": [dict(r) for r in rows]}
+
+
+@router.post("/client/applications/{decision_id}/messages", tags=["client"])
+def client_post_message(decision_id: int, payload: ClientMessageRequest):
+    role = payload.sender_role.upper()
+    if role not in {"CLIENT", "ADVISOR"}:
+        raise HTTPException(status_code=422, detail="sender_role must be CLIENT or ADVISOR.")
+    with get_conn() as conn:
+        load_owned_application(conn, decision_id, payload.pesel, payload.id_number)
+        add_message(conn, decision_id, role.title(), role, payload.body.strip())
+        conn.commit()
+    return {"ok": True}

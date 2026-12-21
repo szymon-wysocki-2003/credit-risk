@@ -163,7 +163,9 @@ const FEATS = [
 const DM = {
   APPROVE: { label: 'Approve', cls: 'b-APPROVE', dot: 'var(--okdot)', headline: 'Approve application' },
   MANUAL_REVIEW: { label: 'Manual review', cls: 'b-MANUAL_REVIEW', dot: 'var(--wdot)', headline: 'Route to manual review' },
-  REJECT: { label: 'Reject', cls: 'b-REJECT', dot: 'var(--bdot)', headline: 'Reject application' }
+  REJECT: { label: 'Reject', cls: 'b-REJECT', dot: 'var(--bdot)', headline: 'Reject application' },
+  PENDING: { label: 'Awaiting documents', cls: 'b-MANUAL_REVIEW', dot: 'var(--wdot)', headline: 'Awaiting client documents' },
+  AUTO_REJECT: { label: 'Auto-reject', cls: 'b-REJECT', dot: 'var(--bdot)', headline: 'Automatically rejected by policy' }
 };
 
 let state = {
@@ -189,6 +191,7 @@ try {
 const urlParams = new URLSearchParams(window.location.search);
 const initialId = parseInt(urlParams.get('id'), 10);
 if (!Number.isNaN(initialId)) state.selId = initialId;
+if (['simple', 'adv', 'steps', 'docs'].includes(urlParams.get('mode'))) state.mode = urlParams.get('mode');
 
 const fmtPct = (v) => v.toFixed(2) + ' %';
 const fmtVal = (k, v) => {

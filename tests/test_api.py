@@ -128,3 +128,77 @@ def test_upload_rules_and_immutability():
 def test_no_analyst_upload_route():
     paths = {r.path for r in app.routes if "POST" in getattr(r, "methods", set())}
     assert not any(p.startswith("/decisions") and p.endswith("/documents") for p in paths)
+
+
+def _submitted_case(emp="UOP"):
+    r, ident = new_app(emp)
+    dec_id = r.json()["decision_id"]
+    from backend.policy import required_documents
+    for t in required_documents(emp):
+        upload(dec_id, ident, t)
+    assert client.post(f"/client/applications/{dec_id}/submit", json=ident).json()["status"] == "NEW"
+    return dec_id, ident
+
+
+def test_request_additional_documents_flow():
+    dec_id, ident = _submitted_case()
+    # must be claimed by the analyst first
+    req = {"analyst": "analyst_1", "doc_types": ["TAX_RETURN"], "message": "Please add last year PIT."}
+    assert client.post(f"/decisions/{dec_id}/request-documents", json=req).status_code == 409
+    client.post(f"/decisions/{dec_id}/claim", json={"analyst": "analyst_1"})
+    r = client.post(f"/decisions/{dec_id}/request-documents", json=req)
+    assert r.status_code == 200 and r.json()["status"] == "WAITING_FOR_ADDITIONAL_DOCUMENTS"
+    d = client.get(f"/decisions/{dec_id}").json()
+    assert d["docs_requested_at"] and d["docs_requested"]["doc_types"] == ["TAX_RETURN"]
+
+    q = {"pesel": ident["pesel"], "id_number": ident["id_number"]}
+    msgs = client.get(f"/client/applications/{dec_id}/messages", params=q).json()["items"]
+    assert any("Additional documents requested" in m["body"] for m in msgs)
+    assert client.post(f"/client/applications/{dec_id}/messages", json={**q, "body": "Sending today."}).status_code == 200
+    assert client.post(f"/client/applications/{dec_id}/messages", json={**q, "sender_role": "ADVISOR", "body": "Advisor note"}).status_code == 200
+
+    assert upload(dec_id, ident, "TAX_RETURN").status_code == 200
+    s = client.post(f"/client/applications/{dec_id}/submit", json=ident).json()
+    assert s["status"] == "IN_REVIEW"
+    d = client.get(f"/decisions/{dec_id}").json()
+    assert d["assigned_to"] == "analyst_1" and d["docs_resubmitted_at"]
+    roles = {m["sender_role"] for m in client.get(f"/decisions/{dec_id}/messages").json()["items"]}
+    assert {"ANALYST", "CLIENT", "ADVISOR", "SYSTEM"} <= roles
+
+
+def test_blacklist_is_permanent_and_blocks_new_applications():
+    dec_id, ident = _submitted_case()
+    assert client.post(f"/decisions/{dec_id}/client-flag", json={"action": "BLACKLIST", "reason": "short"}).status_code == 422
+    r = client.post(f"/decisions/{dec_id}/client-flag", json={"action": "BLACKLIST", "reason": "Confirmed document fraud"})
+    assert r.json()["blacklisted"] is True
+    # cannot be undone or changed
+    assert client.post(f"/decisions/{dec_id}/client-flag", json={"action": "BYPASS", "reason": "Trying to whitelist"}).status_code == 409
+    # close the open case, then a new application is auto-rejected
+    client.post(f"/decisions/{dec_id}/resolve", json={"action": "ACCEPT"})
+    r2, _ = new_app("UOP", ident)
+    assert r2.json()["status"] == "AUTO_REJECTED"
+    items = client.get("/decisions").json()["items"]
+    assert next(i for i in items if i["id"] == dec_id)["client_flags"]["blacklisted"] is True
+
+
+def test_bypass_overrides_auto_reject(monkeypatch):
+    import backend.main as m
+    dec_id, ident = _submitted_case()
+    assert client.post(f"/decisions/{dec_id}/client-flag", json={"action": "BYPASS", "reason": "Long-standing private banking client"}).json()["bypass"]
+    client.post(f"/decisions/{dec_id}/resolve", json={"action": "ACCEPT"})
+
+    real = m.run_policy
+    def rejecting(pd_score, features, ctx):
+        pol, payload = real(pd_score, features, {"documents_complete": False})
+        return pol, payload
+    monkeypatch.setattr(m, "run_policy", rejecting)
+    r, _ = new_app("UOP", ident)
+    nid = r.json()["decision_id"]
+    from backend.policy import required_documents
+    for t in required_documents("UOP"):
+        upload(nid, ident, t)
+    s = client.post(f"/client/applications/{nid}/submit", json=ident).json()
+    assert s["status"] == "NEW"
+    assert client.get(f"/decisions/{nid}").json()["policy"]["bypass_applied"] is True
+    # revoke
+    assert client.post(f"/decisions/{nid}/client-flag", json={"action": "REVOKE_BYPASS", "reason": "Relationship ended"}).json()["bypass"] is False

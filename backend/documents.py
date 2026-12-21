@@ -26,8 +26,8 @@ ALLOWED_MAGIC = {
     b"\x89PNG": ("image/png", ".png"),
     b"\xff\xd8\xff": ("image/jpeg", ".jpg"),
 }
-UPLOAD_OPEN_STATUSES = {"AWAITING_DOCUMENTS", "NEW", "IN_REVIEW"}
-OPEN_APPLICATION_STATUSES = {"AWAITING_DOCUMENTS", "NEW", "IN_REVIEW", "ESCALATED"}
+UPLOAD_OPEN_STATUSES = {"AWAITING_DOCUMENTS", "NEW", "IN_REVIEW", "WAITING_FOR_ADDITIONAL_DOCUMENTS"}
+OPEN_APPLICATION_STATUSES = {"AWAITING_DOCUMENTS", "NEW", "IN_REVIEW", "ESCALATED", "WAITING_FOR_ADDITIONAL_DOCUMENTS"}
 REVIEW_STATUSES = {"VERIFIED", "REJECTED"}
 
 
@@ -260,7 +260,11 @@ def client_application_status(decision_id: int, pesel: str = Query(...), id_numb
         row = load_owned_application(conn, decision_id, pesel, id_number)
         summary = documents_summary(conn, decision_id, row["employment_type"])
     # Client sees workflow status and documents only, not model internals.
-    return {"decision_id": decision_id, "status": row["status"], "created_at": row["created_at"], **summary}
+    import json as _json
+    req = _json.loads(row["docs_requested_json"]) if row["docs_requested_json"] else None
+    return {"decision_id": decision_id, "status": row["status"], "created_at": row["created_at"],
+            "docs_requested_at": row["docs_requested_at"],
+            "docs_requested_types": (req or {}).get("doc_types", []), **summary}
 
 
 @router.get("/decisions/{decision_id}/documents", tags=["analyst"])
