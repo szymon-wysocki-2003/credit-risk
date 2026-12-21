@@ -49,8 +49,8 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.
 | DQ_005b | External database error, amount > 10,000 PLN | MANUAL REVIEW — analyst queries the database manually | Analyst |
 | DQ_006 | PSD2 / AIS download failed | Statement upload path unlocked (informational) | Advisor / client |
 | DQ_007 | PESEL reservation active | Informational: must be lifted before signing | Client |
-| ER_001 | ML model score unavailable (service error / no model input) | PD from BIK only; MANUAL REVIEW | Analyst |
-| ER_002 | BIK score outside the valid scale 0–600 (corrupted report) | Score treated as missing (thin-file rules); MANUAL REVIEW, analyst re-pulls the report | Analyst |
+| FLT_001 | ML model score unavailable (service error / no model input) | PD from BIK only; MANUAL REVIEW | Analyst |
+| FLT_002 | BIK score outside the valid scale 0–600 (corrupted report) | Score treated as missing (thin-file rules); MANUAL REVIEW, analyst re-pulls the report | Analyst |
 
 **Data validity (TTL):** BIK report pulled after a rejection is valid 30 days; after a consent, 7 days. Identity verification, PSD2/AIS and bank statements are required for every application.
 
@@ -116,7 +116,7 @@ The policy uses the BIK score on a **400–560** scale (560 = best; values above
 | Rule | Code | Result |
 |---|---|---|
 | BIK score < **400** | SC_001 → **RS_002** | REJECT (`RJ_BIK`) — PD above the 12.5 % ceiling |
-| BIK score outside 0–600 (data error) | ER_002 | treated as no score + MANUAL REVIEW |
+| BIK score outside 0–600 (data error) | FLT_002 | treated as no score + MANUAL REVIEW |
 | No BIK score (no credit history) | thin file | PD from ML only (3.3), segment capped at Alpha low, TR_004 above 5,000 PLN |
 
 **PD from BIK** — a logistic curve fixed by two anchors: PD(400) = **12.5 %**, PD(560) = **0.5 %**:
@@ -139,7 +139,7 @@ The XGBoost model (153 features, out-of-time validated) gives **PD_ML**. It is t
 | Rule | Code | Result |
 |---|---|---|
 | PD_ML > **25 %** | SC_002 → **RS_005** | REJECT (`RJ_RISK`) — model knock-out regardless of BIK |
-| PD_ML unavailable | ER_001 | PD from BIK only + MANUAL REVIEW |
+| PD_ML unavailable | FLT_001 | PD from BIK only + MANUAL REVIEW |
 | \|logit(PD_BIK) − logit(PD_ML)\| > **2.0** (e.g. PD_BIK 0.5 % vs PD_ML 3.6 %) | TR_003 | MANUAL REVIEW — the two scores disagree strongly |
 
 ### 3.3 Internal PD (scorecard)
@@ -291,8 +291,8 @@ The engine approves automatically **only** when there is no trigger code. Any tr
 |---|---|---|
 | DQ_003 | Applicant geolocated outside Poland | identity, reason for being abroad |
 | DQ_005b | Bureau error on an amount > 10,000 PLN | manual bureau query |
-| ER_001 | ML model score unavailable | decision on BIK-only PD |
-| ER_002 | BIK score outside the valid scale | re-pull the report |
+| FLT_001 | ML model score unavailable | decision on BIK-only PD |
+| FLT_002 | BIK score outside the valid scale | re-pull the report |
 | RF_001 | Politically exposed person | source of funds, enhanced due diligence (min. level 2) |
 | VEL_001 | ≥ 3 applications in 30 days or an approval in the last 30 days | over-borrowing, fraud |
 | TR_001 | Tenure 3–5 months (UoP, mandate, company, rental, alimony, 800+, foreign) | ZUS certificate, contract continuity (EX_01) |
@@ -397,9 +397,9 @@ Every automated refusal also carries: *"This decision was made automatically. Yo
 | 7 | Inside cooling-off / blacklisted | REJECT CP_xxx |
 | 8 | Fraud signal | REJECT FR_xxx, no detail disclosed |
 | 9 | BIK < 400 | REJECT RS_002 |
-| 10 | BIK score corrupted | MANUAL ER_002 (thin-file rules) |
+| 10 | BIK score corrupted | MANUAL FLT_002 (thin-file rules) |
 | 11 | No BIK history | ML-only PD + 0.30, max Alpha low, MANUAL TR_004 above 5,000 |
-| 12 | ML unavailable | BIK-only PD, MANUAL ER_001 |
+| 12 | ML unavailable | BIK-only PD, MANUAL FLT_001 |
 | 13 | ML PD > 25 % | REJECT RS_005 |
 | 14 | BIK and ML disagree | MANUAL TR_003 |
 | 15 | PD_INT > 12.5 % | REJECT RS_001 |

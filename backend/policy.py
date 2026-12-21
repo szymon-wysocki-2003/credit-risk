@@ -437,7 +437,7 @@ def _segment(d, ctx: Ctx, on: date) -> Tuple[Optional[str], Dict[str, Any]]:
     b = d.get("bureau", {})
     bik = b.get("bik_score") if b.get("available", True) else None
     if bik is not None and not (C.BIK_VALID_RANGE[0] <= bik <= C.BIK_VALID_RANGE[1]):
-        ctx.add(L, "ER_002", C.TRIGGERS["ER_002"], "TRIGGER", f"BIK score {bik}")
+        ctx.add(L, "FLT_002", C.TRIGGERS["FLT_002"], "TRIGGER", f"BIK score {bik}")
         d = {**d, "bureau": {**b, "bik_score": None}}
         bik = None
     sc = internal_pd(d, on)
@@ -450,7 +450,7 @@ def _segment(d, ctx: Ctx, on: date) -> Tuple[Optional[str], Dict[str, Any]]:
     else:
         ctx.add(L, "SC_001", "BIK score", "INFO", "No BIK score (thin file or bureau error)")
     if sc["pd_ml"] is None:
-        ctx.add(L, "ER_001", C.TRIGGERS["ER_001"], "TRIGGER", "Model PD missing")
+        ctx.add(L, "FLT_001", C.TRIGGERS["FLT_001"], "TRIGGER", "Model PD missing")
     elif sc["pd_ml"] > C.ML_PD_KNOCKOUT:
         ctx.fail(L, "RS_005", "ML model knock-out", f"Model PD {_pct(sc['pd_ml'])} > {_pct(C.ML_PD_KNOCKOUT)}")
         return None, sc

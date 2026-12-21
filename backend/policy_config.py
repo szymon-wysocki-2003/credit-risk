@@ -45,7 +45,7 @@ VELOCITY_MAX_APPROVALS = 1
 # BIK score scale used by the policy: 400 (worst acceptable) .. 560 (best). Below 400 = reject.
 BIK_MIN_ACCEPTED = 400
 BIK_MAX = 560
-BIK_VALID_RANGE = (0, 600)          # outside -> ER_002 (data error)
+BIK_VALID_RANGE = (0, 600)          # outside -> FLT_002 (data error)
 # PD from BIK: logistic curve through PD(400) = 12.5 % and PD(560) = 0.5 %
 BIK_PD_AT_MIN = 0.125
 BIK_PD_AT_MAX = 0.005
@@ -140,8 +140,8 @@ TRIGGERS = {
     "TR_010": "Residual-income buffer within exception band",
     "TR_011": "Amount above segment maximum (one segment up)",
     "TR_012": "LTI / DTI within exception band",
-    "ER_001": "ML model score unavailable - BIK-only PD used",
-    "ER_002": "BIK score outside the valid scale - manual bureau check",
+    "FLT_001": "ML model score unavailable - BIK-only PD used",
+    "FLT_002": "BIK score outside the valid scale - manual bureau check",
 }
 
 REASON_MESSAGES = {

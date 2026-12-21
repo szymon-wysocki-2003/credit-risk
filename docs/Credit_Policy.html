@@ -429,13 +429,13 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.<
 <td>Client</td>
 </tr>
 <tr>
-<td>ER_001</td>
+<td>FLT_001</td>
 <td>ML model score unavailable (service error / no model input)</td>
 <td>PD from BIK only; MANUAL REVIEW</td>
 <td>Analyst</td>
 </tr>
 <tr>
-<td>ER_002</td>
+<td>FLT_002</td>
 <td>BIK score outside the valid scale 0–600 (corrupted report)</td>
 <td>Score treated as missing (thin-file rules); MANUAL REVIEW, analyst re-pulls the report</td>
 <td>Analyst</td>
@@ -639,7 +639,7 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.<
 </tr>
 <tr>
 <td>BIK score outside 0–600 (data error)</td>
-<td>ER_002</td>
+<td>FLT_002</td>
 <td>treated as no score + MANUAL REVIEW</td>
 </tr>
 <tr>
@@ -699,7 +699,7 @@ logit(p) = ln(p / (1 − p))
 </tr>
 <tr>
 <td>PD_ML unavailable</td>
-<td>ER_001</td>
+<td>FLT_001</td>
 <td>PD from BIK only + MANUAL REVIEW</td>
 </tr>
 <tr>
@@ -1161,12 +1161,12 @@ PV(I, APR, n) = I · (1 − (1 + r)^−n) / r
 <td>manual bureau query</td>
 </tr>
 <tr>
-<td>ER_001</td>
+<td>FLT_001</td>
 <td>ML model score unavailable</td>
 <td>decision on BIK-only PD</td>
 </tr>
 <tr>
-<td>ER_002</td>
+<td>FLT_002</td>
 <td>BIK score outside the valid scale</td>
 <td>re-pull the report</td>
 </tr>
@@ -1577,7 +1577,7 @@ PV(I, APR, n) = I · (1 − (1 + r)^−n) / r
 <tr>
 <td>10</td>
 <td>BIK score corrupted</td>
-<td>MANUAL ER_002 (thin-file rules)</td>
+<td>MANUAL FLT_002 (thin-file rules)</td>
 </tr>
 <tr>
 <td>11</td>
@@ -1587,7 +1587,7 @@ PV(I, APR, n) = I · (1 − (1 + r)^−n) / r
 <tr>
 <td>12</td>
 <td>ML unavailable</td>
-<td>BIK-only PD, MANUAL ER_001</td>
+<td>BIK-only PD, MANUAL FLT_001</td>
 </tr>
 <tr>
 <td>13</td>
