@@ -388,8 +388,9 @@ async function renderDocuments(cur) {
   main.innerHTML = '<div style="padding:24px 0" class="mut">Loading documents…</div>';
   let det;
   try {
-    const r = await fetch(`/decisions/${cur.id}`);
+    const [r, ar] = await Promise.all([fetch(`/decisions/${cur.id}`), fetch(`/decisions/${cur.id}/audit`)]);
     det = await r.json();
+    det.audit = ar.ok ? (await ar.json()).items : [];
   } catch (e) { main.innerHTML = '<div style="padding:24px 0" class="mut">Failed to load documents.</div>'; return; }
   if (state.mode !== 'docs' || state.selId !== null && state.selId !== cur.id) return;
   const ds = det.documents || { required: [], documents: [] };
@@ -434,6 +435,15 @@ async function renderDocuments(cur) {
         <thead><tr><th>ID</th><th>Type</th><th>File</th><th>Uploaded</th><th>Review</th><th></th></tr></thead>
         <tbody>${docRows}</tbody></table></div>
       <div id="doc-err" class="mut" style="margin-top:8px"></div>
+      <h2 style="margin:20px 0 6px">Audit trail (${det.audit.length})</h2>
+      <div style="overflow-x:auto"><table class="doc-tbl" style="width:100%">
+        <thead><tr><th>Time (UTC)</th><th>Actor</th><th>Event</th><th>Details</th></tr></thead>
+        <tbody>${det.audit.length ? det.audit.map((e) => `<tr>
+          <td style="white-space:nowrap">${esc(e.created_at)}</td>
+          <td>${esc(e.actor)} <span class="mut">${esc(e.actor_role)}</span></td>
+          <td>${esc(e.action)}</td>
+          <td class="mut" style="font-size:12px">${e.details ? esc(Object.entries(e.details).filter(([, v]) => v !== null && v !== '').map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join(' · ')) : ''}</td>
+        </tr>`).join('') : '<tr><td colspan="4" class="mut">No audit events recorded (case created before audit logging).</td></tr>'}</tbody></table></div>
     </div>`;
 
   main.querySelectorAll('[data-rev]').forEach((b) => {
@@ -487,9 +497,12 @@ function renderMain() {
   }
 
   let explain = '';
-  if (cur.decision === 'REJECT') explain = `PD ${pdTxt} exceeds the manual review threshold (${tr} %).`;
-  else if (cur.decision === 'MANUAL_REVIEW') explain = `PD ${pdTxt} falls between the approval threshold (${ta} %) and rejection threshold (${tr} %).`;
-  else explain = `PD ${pdTxt} is within the approval threshold (${ta} %).`;
+  // Explanation is based on the model PD band, independent of the policy outcome.
+  const pdFrac = cur.pd_percent / 100;
+  const ap = M.thresholds.approve_max_pd || 0.03, rv = M.thresholds.manual_review_max_pd || 0.07;
+  if (pdFrac >= rv) explain = `PD ${pdTxt} exceeds the manual review threshold (${tr} %) — model risk band: reject.`;
+  else if (pdFrac >= ap) explain = `PD ${pdTxt} falls between the approval threshold (${ta} %) and the rejection threshold (${tr} %) — model risk band: manual review.`;
+  else explain = `PD ${pdTxt} is below the approval threshold (${ta} %) — model risk band: approve.`;
 
   const topHtml = `
     <section class="sec-top" aria-label="Application summary">

@@ -14,7 +14,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from backend.db import UPLOAD_DIR, get_conn, now_utc
+from backend.db import UPLOAD_DIR, audit, get_conn, now_utc
 from backend.identity import generate_identity, normalize_id_number, validate_id_number, validate_pesel
 from backend.policy import DOCUMENT_TYPES, EMPLOYMENT_TYPES, REQUIRED_DOCUMENTS, required_documents
 
@@ -248,6 +248,8 @@ async def client_upload_document(
             (decision_id, app_row["client_id"], doc_type, (file.filename or "document")[:200],
              stored_name, content_type, len(data), sha, now_utc()),
         )
+        audit(conn, "client", "CLIENT", "DOCUMENT_UPLOADED", decision_id, app_row["client_id"],
+              document_id=cur.lastrowid, doc_type=doc_type, sha256=sha, size_bytes=len(data))
         conn.commit()
         doc_id = cur.lastrowid
         docs = list_documents(conn, decision_id)
@@ -311,6 +313,8 @@ def review_document(document_id: int, payload: DocumentReviewRequest):
             "INSERT INTO document_reviews (document_id, status, reason, analyst, created_at) VALUES (?, ?, ?, ?, ?)",
             (document_id, status, reason or None, payload.analyst, now_utc()),
         )
+        audit(conn, payload.analyst, "ANALYST", "DOCUMENT_REVIEWED", doc["decision_id"],
+              document_id=document_id, status=status, reason=reason or None)
         conn.commit()
         docs = list_documents(conn, doc["decision_id"])
     return next(d for d in docs if d["id"] == document_id)

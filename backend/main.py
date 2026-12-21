@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from backend.db import DB_PATH, get_conn, now_utc
+from backend.db import DB_PATH, audit, get_conn, init_audit_schema, now_utc
 from backend.documents import (
     documents_summary,
     ensure_no_open_application,
@@ -113,6 +113,7 @@ def init_db() -> None:
         )
         init_documents_schema(conn)
         init_workflow_schema(conn)
+        init_audit_schema(conn)
         conn.commit()
 
 
@@ -408,6 +409,7 @@ def claim_next(payload: ClaimNextRequest):
             """,
             (payload.analyst, now_utc(), dec_id),
         )
+        audit(conn, payload.analyst, 'ANALYST', 'CASE_CLAIMED', dec_id, via='claim-next')
         updated = conn.execute("SELECT * FROM decisions WHERE id = ?", (dec_id,)).fetchone()
         conn.commit()
     return serialize_decision(updated)
@@ -436,6 +438,7 @@ def claim_decision(decision_id: int, payload: ClaimRequest):
             """,
             (payload.analyst, now_utc(), decision_id),
         )
+        audit(conn, payload.analyst, 'ANALYST', 'CASE_CLAIMED', decision_id)
         updated = conn.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone()
         conn.commit()
     return serialize_decision(updated)
@@ -458,6 +461,7 @@ def release_decision(decision_id: int):
             """,
             (decision_id,),
         )
+        audit(conn, row["assigned_to"] or "unknown", 'ANALYST', 'CASE_RELEASED', decision_id)
         updated = conn.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone()
         conn.commit()
     return serialize_decision(updated)
@@ -501,6 +505,8 @@ def resolve_decision(decision_id: int, payload: ResolveRequest):
             """,
             (new_status, payload.analyst, final_dec, note or None, now_utc(), decision_id),
         )
+        audit(conn, payload.analyst, 'ANALYST', 'CASE_RESOLVED', decision_id, action=action,
+              model_decision=model_dec, final_decision=final_dec, status=new_status, note=note or None)
         updated = conn.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone()
         conn.commit()
     return serialize_decision(updated)
@@ -527,6 +533,7 @@ def add_message(decision_id: int, payload: MessageRequest):
         exists = conn.execute("SELECT id FROM decisions WHERE id = ?", (decision_id,)).fetchone()
         if not exists:
             raise HTTPException(status_code=404, detail=f"Application #{decision_id} not found")
+        audit(conn, payload.sender.strip(), 'ANALYST', 'MESSAGE_SENT', decision_id)
         cur = conn.execute(
             """
             INSERT INTO case_messages (decision_id, sender, body, created_at)
@@ -639,6 +646,9 @@ def predict(payload: LoanApplicationRequest):
         status=initial_status,
         policy_payload=policy_payload,
     )
+    with get_conn() as conn:
+        audit(conn, "api", "SYSTEM", "APPLICATION_SCORED", decision_id, status=initial_status, outcome=policy.outcome)
+        conn.commit()
     return {
         "decision_id": decision_id,
         "pd_probability": sc["pd_probability"],
@@ -708,6 +718,8 @@ def client_create_application(payload: ClientApplicationRequest):
             employment_type=emp,
             conn=conn,
         )
+        audit(conn, 'client', 'CLIENT', 'APPLICATION_CREATED', decision_id, client_id,
+              employment_type=emp, status=status, pd_percent=sc['pd_percent'])
         conn.commit()
         summary = documents_summary(conn, decision_id, emp)
     return {"decision_id": decision_id, "status": status, **summary}
@@ -727,6 +739,7 @@ def client_submit_documents(decision_id: int, payload: ClientIdentity):
                 (ts, decision_id),
             )
             add_case_message(conn, decision_id, "System", "SYSTEM", "Applicant submitted additional documents; case returned to the analyst.")
+            audit(conn, "client", "CLIENT", "ADDITIONAL_DOCUMENTS_SUBMITTED", decision_id, row["client_id"])
             conn.commit()
             return {"decision_id": decision_id, "status": "IN_REVIEW", "docs_resubmitted_at": ts}
         if row["status"] != "AWAITING_DOCUMENTS":
@@ -757,5 +770,17 @@ def client_submit_documents(decision_id: int, payload: ClientIdentity):
             """,
             (status, outcome, json.dumps(policy_payload), now_utc(), decision_id),
         )
+        audit(conn, 'client', 'CLIENT', 'DOCUMENTS_SUBMITTED', decision_id, row['client_id'],
+              status=status, outcome=outcome, bypass_applied=bool(policy_payload.get('bypass_applied')))
         conn.commit()
     return {"decision_id": decision_id, "status": status}
+
+
+@app.get("/decisions/{decision_id}/audit", tags=["audit"])
+def decision_audit(decision_id: int):
+    with get_conn() as conn:
+        rows = conn.execute("SELECT * FROM audit_log WHERE decision_id = ? ORDER BY id ASC", (decision_id,)).fetchall()
+    items = [{**dict(r), "details": json.loads(r["details_json"]) if r["details_json"] else None} for r in rows]
+    for i in items:
+        i.pop("details_json")
+    return {"count": len(items), "items": items}

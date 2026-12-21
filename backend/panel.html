@@ -100,6 +100,15 @@
   .docs-cell { font-size: 12px; }
   .act-row { display: inline-flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
   .btn-xs { height: 24px; padding: 0 8px; font-size: 12px; }
+  .act-row { align-items: center; flex-wrap: nowrap; }
+  .act-menu { position: relative; }
+  .act-menu summary { list-style: none; white-space: nowrap; display: inline-flex; align-items: center; cursor: pointer; }
+  .act-menu summary::-webkit-details-marker { display: none; }
+  .act-pop { position: absolute; right: 0; top: 28px; z-index: 20; min-width: 200px; display: flex; flex-direction: column;
+             background: var(--bg, #fff); border: 1px solid var(--line, #e5e7eb); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.12); padding: 4px; }
+  .act-pop button { text-align: left; border: 0; background: transparent; color: inherit; font: inherit; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
+  .act-pop button:hover { background: var(--sel, #f3f4f6); }
+  .act-pop .danger { color: #b91c1c; }
 </style>
 </head>
 <body>
@@ -264,6 +273,7 @@ let state = {
   curStatus: 'avail',
   threadId: null,
   messages: [],
+  openMenu: null,
   lastSync: new Date()
 };
 
@@ -317,6 +327,7 @@ function inboxStatus(d) {
 
 let reqCaseId = null;
 function openRequestDocs(id) {
+  state.openMenu = null;
   reqCaseId = id;
   document.getElementById('req-title').textContent = `Request additional documents · #${id}`;
   document.getElementById('req-types').innerHTML = Object.entries(DOC_TYPES)
@@ -340,6 +351,7 @@ document.getElementById('req-send').onclick = async () => {
 
 async function flagClient(id, action) {
   setErr('');
+  state.openMenu = null;
   const labels = {
     BLACKLIST: 'BLACKLIST this client PERMANENTLY? All future applications will be auto-rejected and this cannot be undone.\n\nReason (min 10 chars):',
     BYPASS: 'Add client to the whitelist (BYPASS)? Automatic rules will no longer reject their applications; an analyst still decides.\n\nReason (min 10 chars):',
@@ -474,7 +486,7 @@ function renderTables() {
       return `<tr>
         <td><span style="font-weight:500">#${d.id}</span> <span class="mut">${getClient(d)}</span>${flagBadges(d)}</td>
         <td><div>${flag}</div><div class="mut" style="font-size:12px">${d.top_risk_reason || ''}</div></td>
-        <td style="text-align:right">${fmtPct(d.pd_percent)}</td>
+        <td style="text-align:right;white-space:nowrap">${fmtPct(d.pd_percent)}</td>
         <td><span class="badge ${m.cls}">${m.label}</span></td>
         <td>${docsCell(d)}</td>
         <td class="mut">${fmtTime(d.created_at)}</td>
@@ -498,23 +510,37 @@ function renderTables() {
     return `<tr>
       <td><span style="font-weight:500">#${d.id}</span> <span class="mut">${getClient(d)}</span>${flagBadges(d)}</td>
       <td><div>${flag}</div><div class="mut" style="font-size:12px">${d.top_risk_reason || ''}</div></td>
-      <td style="text-align:right">${fmtPct(d.pd_percent)}</td>
+      <td style="text-align:right;white-space:nowrap">${fmtPct(d.pd_percent)}</td>
       <td><span class="badge ${m.cls}">${m.label}</span></td>
       <td><a class="lnk" href="/?id=${d.id}&mode=docs">${docsCell(d)}</a></td>
       <td>${inboxStatus(d)}</td>
       <td style="text-align:right">
         <div class="act-row">
           <a class="lnk btn-open" href="/?id=${d.id}">Open</a>
-          ${d.status === 'IN_REVIEW' ? `<button class="btn btn-sec btn-xs" type="button" onclick="openRequestDocs(${d.id})">Request docs</button>` : ''}
-          ${d.client_id && !d.client_flags?.blacklisted ? (d.client_flags?.bypass
-            ? `<button class="btn btn-sec btn-xs" type="button" onclick="flagClient(${d.id}, 'REVOKE_BYPASS')">Revoke bypass</button>`
-            : `<button class="btn btn-sec btn-xs" type="button" onclick="flagClient(${d.id}, 'BYPASS')">Bypass</button>`)
-            + `<button class="btn btn-sec btn-xs" type="button" style="color:#991b1b" onclick="flagClient(${d.id}, 'BLACKLIST')">Blacklist</button>` : ''}
-          ${d.status === 'IN_REVIEW' ? `<button class="btn btn-sec btn-xs" type="button" onclick="releaseOne(${d.id})">Return</button>` : ''}
+          <details class="act-menu" data-menu="${d.id}" ${state.openMenu === d.id ? 'open' : ''}>
+            <summary class="btn btn-sec btn-xs">Actions ▾</summary>
+            <div class="act-pop">
+              ${d.status === 'IN_REVIEW' ? `<button type="button" onclick="openRequestDocs(${d.id})">Request documents…</button>` : ''}
+              ${d.client_id && !d.client_flags?.blacklisted ? (d.client_flags?.bypass
+                ? `<button type="button" onclick="flagClient(${d.id}, 'REVOKE_BYPASS')">Revoke bypass…</button>`
+                : `<button type="button" onclick="flagClient(${d.id}, 'BYPASS')">Bypass (whitelist)…</button>`)
+                + `<button type="button" class="danger" onclick="flagClient(${d.id}, 'BLACKLIST')">Blacklist client…</button>` : ''}
+              ${d.status === 'IN_REVIEW' ? `<button type="button" onclick="releaseOne(${d.id})">Return to public queue</button>` : ''}
+            </div>
+          </details>
         </div>
       </td>
     </tr>`;
   }).join('');
+  document.querySelectorAll('#mine-body details[data-menu]').forEach((el) => {
+    el.addEventListener('toggle', () => {
+      const id = Number(el.dataset.menu);
+      if (el.open) {
+        state.openMenu = id;
+        document.querySelectorAll('#mine-body details[open]').forEach((o) => { if (o !== el) o.open = false; });
+      } else if (state.openMenu === id) state.openMenu = null;
+    });
+  });
 
   const decided = state.items.filter((d) => d.status === 'DECIDED');
   const escalated = state.items.filter((d) => d.status === 'ESCALATED');

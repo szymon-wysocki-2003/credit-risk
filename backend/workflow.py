@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from backend.db import get_conn, now_utc
+from backend.db import audit, get_conn, now_utc
 from backend.documents import load_owned_application
 from backend.policy import DOCUMENT_TYPES
 
@@ -100,6 +100,7 @@ def set_client_flag(decision_id: int, payload: ClientFlagRequest):
             "INSERT INTO client_flags (client_id, action, reason, analyst, decision_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
             (row["client_id"], action, reason, payload.analyst, decision_id, now_utc()),
         )
+        audit(conn, payload.analyst, "ANALYST", f"CLIENT_{action}", decision_id, row["client_id"], reason=reason)
         conn.commit()
         return {"client_id": row["client_id"], **client_flag_state(conn, row["client_id"])}
 
@@ -143,6 +144,8 @@ def request_additional_documents(decision_id: int, payload: DocumentRequest):
         body = "Additional documents requested" + (f": {labels}." if labels else ".") + (f" {msg}" if msg else "")
         body += " Please upload them in the client portal and press 'Send documents for assessment'."
         add_message(conn, decision_id, payload.analyst, "ANALYST", body)
+        audit(conn, payload.analyst, "ANALYST", "DOCUMENTS_REQUESTED", decision_id, row["client_id"],
+              doc_types=types, message=msg)
         conn.commit()
     return {"decision_id": decision_id, "status": WAITING_STATUS, "docs_requested_at": ts}
 
@@ -175,5 +178,6 @@ def client_post_message(decision_id: int, payload: ClientMessageRequest):
     with get_conn() as conn:
         load_owned_application(conn, decision_id, payload.pesel, payload.id_number)
         add_message(conn, decision_id, role.title(), role, payload.body.strip())
+        audit(conn, role.lower(), role, "MESSAGE_SENT", decision_id)
         conn.commit()
     return {"ok": True}

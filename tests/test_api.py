@@ -202,3 +202,17 @@ def test_bypass_overrides_auto_reject(monkeypatch):
     assert client.get(f"/decisions/{nid}").json()["policy"]["bypass_applied"] is True
     # revoke
     assert client.post(f"/decisions/{nid}/client-flag", json={"action": "REVOKE_BYPASS", "reason": "Relationship ended"}).json()["bypass"] is False
+
+
+def test_audit_log_records_workflow_and_is_append_only():
+    dec_id, ident = _submitted_case()
+    client.post(f"/decisions/{dec_id}/claim", json={"analyst": "analyst_1"})
+    client.post(f"/decisions/{dec_id}/request-documents", json={"analyst": "analyst_1", "doc_types": ["OTHER"]})
+    actions = [e["action"] for e in client.get(f"/decisions/{dec_id}/audit").json()["items"]]
+    assert actions[0] == "APPLICATION_CREATED"
+    assert actions.count("DOCUMENT_UPLOADED") == 3
+    assert {"DOCUMENTS_SUBMITTED", "CASE_CLAIMED", "DOCUMENTS_REQUESTED"} <= set(actions)
+    conn = sqlite3.connect(os.environ["CRDE_DB_PATH"])
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute("DELETE FROM audit_log")
+    conn.close()
