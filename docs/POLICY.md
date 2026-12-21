@@ -36,7 +36,7 @@ The engine runs twice:
 
 | Stage | Screen | Client action | Engine |
 |---|---|---|---|
-| 1 | Application data | identity, product, income, **employer name and NIP** (or own business) | — |
+| 1 | Application data | identity, product, income, **employer name and NIP** (or own business), **housing (own / family / rented + rent), monthly household costs, monthly instalments of current loans, credit card and overdraft limits held (revolving products only)** — all mandatory | — |
 | 2 | Consents | a separate screen listing every consent; **Authorize** or **Reject**. Reject = no application, nothing is queried | Pre-screen (Layers 0–2, scoring) after authorization |
 | 3 | Income verification | documents / AIS | Full assessment (all layers, behaviour, register) |
 | 4 | Offer | the amount, term and instalment; **Authorize** or **Reject** (counter-offer or approved offer) | Re-evaluation of an authorized counter-offer |
@@ -64,6 +64,7 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.
 
 **Data validity (TTL):** BIK report pulled after a rejection is valid 30 days; after a consent, 7 days. Identity verification, PSD2/AIS and bank statements are required for every application.
 
+| DQ_001 (cont.) | Also: housing type, rent (rented home), declared household costs, declared loan instalments, declared card / overdraft limits | HOLD | Client |
 | DQ_008 | Employer (UoP, mandate) or own business (JDG, company): name missing or NIP invalid (10 digits, checksum weights 6-5-7-2-3-4-5-6-7) | HOLD — client corrects the NIP | Client |
 
 **Income window — 6 full months, cutoff on day 9:** application day ≤ 9 → months M-7 … M-2; day ≥ 10 → months M-6 … M-1 (e.g. 9 Dec → May–Oct; 10 Dec → Jun–Nov).
@@ -259,12 +260,12 @@ Existing card and overdraft limits always count in EDS at 5 % of the limit.
 
 | Symbol | Definition |
 |---|---|
-| **NI** | Net monthly income — verified (6-month window, AIS / documents); the declared figure is used only at pre-screen |
+| **NI** | Net monthly income = **min(verified, declared)** — income read by the system (6-month window, AIS / documents) is never used above the client's declaration; the declared figure alone is used only at pre-screen |
 | **h** | Income haircut: UoP, pension 1.0 · mandate 0.9 · JDG, company, alimony, foreign 0.8 · rental, 800+ 0.7 |
 | **NI_adj** | NI × h — the income the bank relies on |
-| **LC** | Living cost = max(declared household cost, 1,300 applicant + 500 per other adult + 700 per child). Other adults are assumed self-supporting; 500 is their share of fixed household costs |
-| **EDS** | Existing debt service = Σ instalments of loans kept + 5 % × Σ credit limits (cards, overdrafts) |
-| **ED** | Existing unsecured debt = Σ balances of loans kept + Σ credit limits |
+| **LC** | Living cost = **max(costs declared by the client, 1,500 + 1,100 per dependent child) + rent**. The client must declare household costs without rent and instalments (mandatory field); the bank never uses less than 1,500 PLN plus 1,100 per dependent child. Housing (mandatory): own home or living with family → no rent; rented → + rent declared by the client. Example: 1 adult + 2 children, own home → 3,700; the same household renting for 1,800 → 5,500 |
+| **EDS** | Existing debt service = **max(bureau, client's declaration)**: bureau = Σ instalments of loans kept + 5 % × Σ credit limits (cards, overdrafts); declaration = loan instalments the client entered (without cards / overdrafts; for consolidation the repaid instalments are deducted) + 5 % × credit card and overdraft limits the client entered (revolving products only). Both fields mandatory, 0 if none |
+| **ED** | Existing unsecured debt = Σ balances of loans kept + max(bureau limits, declared card and overdraft limits) |
 | **I(A, n)** | Instalment of the new loan: annuity `A · r / (1 − (1 + r)^−n)`, r = APR / 12; 0 % instalment loan `A / n`; card, overdraft, BNPL `5 % × A` |
 | **B** | Residual-income buffer = 300 + 100 per child |
 
@@ -313,18 +314,18 @@ The engine computes **A_max at the requested term** and **at the product's maxim
 
 ### 3.8 Worked example
 
-Cash loan 80,000 PLN / 60 m; UoP 7,000 PLN verified, 36 months tenure; 2 adults + 1 child; one loan (balance 12,000, instalment 450), one card limit 5,000; BIK 540; PD_ML 2 %.
+Cash loan 80,000 PLN / 60 m; UoP 7,000 PLN declared and verified, 36 months tenure; 2 adults + 1 child, own home, declared costs 1,000, declared loan instalments 450, declared card limits 5,000; one loan (balance 12,000, instalment 450), one card limit 5,000; BIK 540; PD_ML 2 %.
 
 | Step | Calculation | Result |
 |---|---|---|
 | PD_BIK | 1 / (1 + e^−(6.4226 − 0.020921·540)) | 0.76 % |
 | PD_INT | logit⁻¹(0.7·logit(0.76 %) + 0.3·logit(2 %)) | 1.02 % |
 | Score | 600 − 57.7·(logit(1.02 %) − logit(2 %)) | **640 → Sigma low** |
-| NI_adj, LC, EDS, ED | 7,000 · 1.0; 1,300 + 500 + 700; 450 + 5 % · 5,000; 12,000 + 5,000 | 7,000; 2,500; 700; 17,000 |
+| NI_adj, LC, EDS, ED | min(7,000 verified, 7,000 declared) · 1.0; max(declared 1,000; 1,500 + 1,100); max(bureau 450 + 5 % · 5,000; declared 450 + 5 % · 5,000); 12,000 + max(5,000; 5,000) | 7,000; 2,600; 700; 17,000 |
 | I(80,000; 60) | annuity at 14.4 % | 1,878 |
 | DSTI / DTI / LTI | 2,578 / 7,000; 97,000 / 84,000; 80,000 / 84,000 | 36.8 % ✓ · 1.15 ✓ · 0.95 ✓ |
-| Residual income | 7,000 − 2,500 − 700 − 1,878 | 1,922 ≥ 400 ✓ |
-| A_max | min(250k, 200k, 250k − 17k, 1.4 · 84k, 1.8 · 84k − 17k, PV(3,400; 60)) | **117,500** (LTI binds) |
+| Residual income | 7,000 − 2,600 − 700 − 1,878 | 1,822 ≥ 400 ✓ |
+| A_max | min(250k, 200k, 250k − 17k, 1.4 · 84k, 1.8 · 84k − 17k, PV(3,300; 60)) | **117,500** (LTI binds) |
 | Routing | 80,000 ≤ Sigma low STP 100,000, no trigger | **APPROVE (STP)** — the same request for 110,000 would get TR_002 → MANUAL, level 3 |
 
 ---
@@ -531,7 +532,7 @@ In this project: model version and policy version are stored on every decision; 
 Calibration decisions taken from the test (v2.0 final):
 - BIK weight 0.7 / ML 0.3 and Sigma cut-offs 650 / 625 — with 0.6 / 0.4 and 660 / 630 Sigma high was unreachable, because the ML model rarely gives PD below 2 %.
 - TR_003 disagreement threshold 2.0 (was 1.5, which sent 1 in 4 analyst cases on noise).
-- Other adults' living cost 500 PLN (self-supporting), TR_007 only above 10,000 PLN.
+- Living cost (2.1): max(declared, 1,500 + 1,100 per child) + rent, no add-on for other adults; TR_007 only above 10,000 PLN.
 - STP limits raised to the values in 3.5 — analyst share fell from 26 % to about 17 %, without loosening any risk or affordability limit.
 
 ## Appendix C — Change control

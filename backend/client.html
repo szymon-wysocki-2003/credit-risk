@@ -110,7 +110,11 @@
       <label class="f" id="l-nip"><span id="t-nip">Employer NIP</span><input id="f-nip" inputmode="numeric" maxlength="13" placeholder="10 digits" autocomplete="off"><span class="hint">Checked in the business register (CEIDG / KRS / REGON)</span></label>
       <label class="f">Adults in household<input id="f-adults" type="number" min="1" value="1"></label>
       <label class="f">Dependent children<input id="f-children" type="number" min="0" value="0"></label>
-      <label class="f">Monthly household costs (PLN)<input id="f-cost" type="number" min="0" placeholder="optional"></label>
+      <label class="f">Housing<select id="f-house"><option value="">— choose —</option><option value="OWN">Own home</option><option value="FAMILY">Living with family</option><option value="RENT">Rented</option></select><span class="hint" id="h-lc"></span></label>
+      <label class="f" id="l-rent">Monthly rent (PLN)<input id="f-rent" type="number" min="0" step="10"></label>
+      <label class="f">Monthly instalments of your current loans (PLN)<input id="f-inst-decl" type="number" min="0" step="10" placeholder="0 if none"><span class="hint">Loans, instalment purchases, leasing (without cards and overdrafts)</span></label>
+      <label class="f">Credit card and overdraft limits held (PLN)<input id="f-lim-decl" type="number" min="0" step="100" placeholder="0 if none"><span class="hint">(revolving products only - total limits, not the used balance)</span></label>
+      <label class="f">Monthly household costs (PLN)<input id="f-cost" type="number" min="0" step="10"><span class="hint">Food, bills, transport, children (without rent and instalments)</span></label>
     </div>
     <h3>Sandbox</h3>
     <div class="grid">
@@ -227,6 +231,14 @@ function employerFields() {
   $('l-emp').hidden = $('l-nip').hidden = !who;
   if (who) { $('t-emp').textContent = who + ' name'; $('t-nip').textContent = who + ' NIP'; }
 }
+function livingCost() {
+  const h = $('f-house').value, ch = parseInt($('f-children').value, 10) || 0, ad = parseInt($('f-adults').value, 10) || 1;
+  $('l-rent').hidden = h !== 'RENT';
+  if (!h) { $('h-lc').textContent = ''; return; }
+  const rent = h === 'RENT' ? (parseFloat($('f-rent').value) || 0) : 0;
+  const floor = 1500 + 1100 * ch, decl = parseFloat($('f-cost').value) || 0;
+  $('h-lc').textContent = `Living cost used: ${(Math.max(floor, decl) + rent).toLocaleString('en-US')} PLN / month (max(your costs, 1,500 + 1,100 per child) + rent)`;
+}
 function genNip() {
   const w = [6, 5, 7, 2, 3, 4, 5, 6, 7];
   for (;;) {
@@ -281,6 +293,8 @@ async function loadMeta() {
     Object.entries(PRODUCTS.scenarios).map(([k, v]) => `<option value="${k}">${esc(k)} — ${esc(v)}</option>`).join('');
   $('consents').innerHTML = PRODUCTS.consents.map((c) => { const t = CONSENT_TEXT[c] || [c, '']; return `<div class="cons-item"><b>${esc(t[0])}</b><span class="mut">${esc(t[1])}</span></div>`; }).join('');
   $('f-src').onchange = employerFields; employerFields(); setStage(1);
+  ['f-house', 'f-rent', 'f-children', 'f-adults', 'f-cost'].forEach((id) => { $(id).addEventListener('input', livingCost); $(id).addEventListener('change', livingCost); });
+  livingCost();
   $('f-amount').value = 15000; $('f-term').value = 36;
   productHints();
   ['f-prod'].forEach((id) => $(id).onchange = productHints);
@@ -297,13 +311,15 @@ $('b-gen').onclick = async () => {
   $('f-phone').value = '5' + r(10, 99) + r(100000, 999999);
   $('f-res').value = 'PL'; $('f-src').value = 'UOP'; $('f-acc').value = '1';
   $('f-income').value = r(45, 120) * 100; $('f-tenure').value = r(12, 120);
-  $('f-adults').value = r(1, 2); $('f-children').value = r(0, 2); $('f-cost').value = '';
+  $('f-adults').value = r(1, 2); $('f-children').value = r(0, 2);
   const pk = ['CASH_LOAN', 'CASH_LOAN', 'CREDIT_CARD', 'OVERDRAFT', 'INSTALMENT_0', 'BNPL'][r(0, 5)];
   $('f-prod').value = pk; productHints();
   const pv = { CASH_LOAN: [r(5, 40) * 1000, [24, 36, 48, 60][r(0, 3)]], CREDIT_CARD: [r(2, 15) * 1000, 12], OVERDRAFT: [r(1, 8) * 1000, 12],
     INSTALMENT_0: [r(15, 80) * 100, [10, 20, 30][r(0, 2)]], BNPL: [r(3, 25) * 100, 3] }[pk];
   $('f-amount').value = pv[0]; $('f-term').value = pv[1];
   $('f-emp').value = g.last_name + ' Sp. z o.o.'; $('f-nip').value = genNip(); employerFields();
+  $('f-house').value = ['OWN', 'OWN', 'FAMILY', 'RENT'][r(0, 3)]; $('f-rent').value = $('f-house').value === 'RENT' ? r(12, 25) * 100 : '';
+  $('f-inst-decl').value = [0, 0, 300, 650][r(0, 3)]; $('f-lim-decl').value = [0, 0, 3000, 5000][r(0, 3)]; $('f-cost').value = [1200, 1800, 2500][r(0, 2)]; livingCost();
   productHints();
   generated = true;
 };
@@ -315,6 +331,11 @@ $('b-next').onclick = () => {
   $('e-new').textContent = '';
   const need = [['f-first', 'first name'], ['f-last', 'last name'], ['f-pesel', 'PESEL'], ['f-idn', 'ID card'], ['f-email', 'e-mail'], ['f-phone', 'phone'], ['f-income', 'income']]
     .filter(([id]) => !$(id).value.trim()).map(([, l]) => l);
+  if (!$('f-house').value) need.push('housing');
+  if ($('f-house').value === 'RENT' && !(parseFloat($('f-rent').value) > 0)) need.push('monthly rent');
+  if ($('f-inst-decl').value === '') need.push('current loan instalments (0 if none)');
+  if ($('f-lim-decl').value === '') need.push('card and overdraft limits (0 if none)');
+  if ($('f-cost').value === '') need.push('monthly household costs');
   if (EMPLOYER_SRC[$('f-src').value]) {
     if (!$('f-emp').value.trim()) need.push(EMPLOYER_SRC[$('f-src').value].toLowerCase() + ' name');
     if (!validNip($('f-nip').value)) need.push('valid NIP (10 digits)');
@@ -337,7 +358,9 @@ $('b-auth').onclick = async () => {
     pesel: $('f-pesel').value.trim(), id_number: $('f-idn').value.trim().toUpperCase(),
     email: $('f-email').value.trim(), phone: $('f-phone').value.trim(), residency: $('f-res').value,
     adults: parseInt($('f-adults').value, 10) || 1, children: parseInt($('f-children').value, 10) || 0,
-    household_cost: Number.isNaN(num('f-cost')) ? null : num('f-cost'),
+    household_cost: num('f-cost') || 0,
+    housing: $('f-house').value, rent: $('f-house').value === 'RENT' ? num('f-rent') : null,
+    declared_instalments: num('f-inst-decl') || 0, declared_limits: num('f-lim-decl') || 0,
     product_type: $('f-prod').value, amount: num('f-amount'), term_months: parseInt($('f-term').value, 10),
     income_source: $('f-src').value, declared_net: num('f-income'), paid_to_account: $('f-acc').value === '1',
     tenure_months: parseInt($('f-tenure').value, 10) || 0, consents, channel: $('f-channel').value,

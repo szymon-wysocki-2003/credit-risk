@@ -380,7 +380,7 @@ pre code { background: none; }
 <tr>
 <td>1</td>
 <td>Application data</td>
-<td>identity, product, income, <strong>employer name and NIP</strong> (or own business)</td>
+<td>identity, product, income, <strong>employer name and NIP</strong> (or own business), <strong>housing (own / family / rented + rent), monthly household costs, monthly instalments of current loans, credit card and overdraft limits held (revolving products only)</strong> — all mandatory</td>
 <td>—</td>
 </tr>
 <tr>
@@ -486,7 +486,8 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.<
 </tbody>
 </table>
 <p><strong>Data validity (TTL):</strong> BIK report pulled after a rejection is valid 30 days; after a consent, 7 days. Identity verification, PSD2/AIS and bank statements are required for every application.</p>
-<p>| DQ_008 | Employer (UoP, mandate) or own business (JDG, company): name missing or NIP invalid (10 digits, checksum weights 6-5-7-2-3-4-5-6-7) | HOLD — client corrects the NIP | Client |</p>
+<p>| DQ_001 (cont.) | Also: housing type, rent (rented home), declared household costs, declared loan instalments, declared card / overdraft limits | HOLD | Client |
+| DQ_008 | Employer (UoP, mandate) or own business (JDG, company): name missing or NIP invalid (10 digits, checksum weights 6-5-7-2-3-4-5-6-7) | HOLD — client corrects the NIP | Client |</p>
 <p><strong>Income window — 6 full months, cutoff on day 9:</strong> application day ≤ 9 → months M-7 … M-2; day ≥ 10 → months M-6 … M-1 (e.g. 9 Dec → May–Oct; 10 Dec → Jun–Nov).</p>
 <h2>Layer 1 — Hard stops (no exception possible)</h2>
 <table>
@@ -1066,7 +1067,7 @@ Amounts in PLN. "STP up to" = the largest amount approved without a human (above
 <tbody>
 <tr>
 <td><strong>NI</strong></td>
-<td>Net monthly income — verified (6-month window, AIS / documents); the declared figure is used only at pre-screen</td>
+<td>Net monthly income = <strong>min(verified, declared)</strong> — income read by the system (6-month window, AIS / documents) is never used above the client's declaration; the declared figure alone is used only at pre-screen</td>
 </tr>
 <tr>
 <td><strong>h</strong></td>
@@ -1078,15 +1079,15 @@ Amounts in PLN. "STP up to" = the largest amount approved without a human (above
 </tr>
 <tr>
 <td><strong>LC</strong></td>
-<td>Living cost = max(declared household cost, 1,300 applicant + 500 per other adult + 700 per child). Other adults are assumed self-supporting; 500 is their share of fixed household costs</td>
+<td>Living cost = <strong>max(costs declared by the client, 1,500 + 1,100 per dependent child) + rent</strong>. The client must declare household costs without rent and instalments (mandatory field); the bank never uses less than 1,500 PLN plus 1,100 per dependent child. Housing (mandatory): own home or living with family → no rent; rented → + rent declared by the client. Example: 1 adult + 2 children, own home → 3,700; the same household renting for 1,800 → 5,500</td>
 </tr>
 <tr>
 <td><strong>EDS</strong></td>
-<td>Existing debt service = Σ instalments of loans kept + 5 % × Σ credit limits (cards, overdrafts)</td>
+<td>Existing debt service = <strong>max(bureau, client's declaration)</strong>: bureau = Σ instalments of loans kept + 5 % × Σ credit limits (cards, overdrafts); declaration = loan instalments the client entered (without cards / overdrafts; for consolidation the repaid instalments are deducted) + 5 % × credit card and overdraft limits the client entered (revolving products only). Both fields mandatory, 0 if none</td>
 </tr>
 <tr>
 <td><strong>ED</strong></td>
-<td>Existing unsecured debt = Σ balances of loans kept + Σ credit limits</td>
+<td>Existing unsecured debt = Σ balances of loans kept + max(bureau limits, declared card and overdraft limits)</td>
 </tr>
 <tr>
 <td><strong>I(A, n)</strong></td>
@@ -1179,7 +1180,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 </ol>
 <p><strong>Payment capacity, DSTI, DTI, LTI, residual income, exposure and the segment maximum are never exceeded</strong> — not by an analyst, not by an exception. The client who received a counter-offer may <strong>authorize</strong> it (it is re-evaluated; triggers still apply) or <strong>reject</strong> it (case closed, no cooling-off). There is no route that sends the original amount to an analyst.</p>
 <h3>3.8 Worked example</h3>
-<p>Cash loan 80,000 PLN / 60 m; UoP 7,000 PLN verified, 36 months tenure; 2 adults + 1 child; one loan (balance 12,000, instalment 450), one card limit 5,000; BIK 540; PD_ML 2 %.</p>
+<p>Cash loan 80,000 PLN / 60 m; UoP 7,000 PLN declared and verified, 36 months tenure; 2 adults + 1 child, own home, declared costs 1,000, declared loan instalments 450, declared card limits 5,000; one loan (balance 12,000, instalment 450), one card limit 5,000; BIK 540; PD_ML 2 %.</p>
 <table>
 <thead>
 <tr>
@@ -1206,8 +1207,8 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 </tr>
 <tr>
 <td>NI_adj, LC, EDS, ED</td>
-<td>7,000 · 1.0; 1,300 + 500 + 700; 450 + 5 % · 5,000; 12,000 + 5,000</td>
-<td>7,000; 2,500; 700; 17,000</td>
+<td>min(7,000 verified, 7,000 declared) · 1.0; max(declared 1,000; 1,500 + 1,100); max(bureau 450 + 5 % · 5,000; declared 450 + 5 % · 5,000); 12,000 + max(5,000; 5,000)</td>
+<td>7,000; 2,600; 700; 17,000</td>
 </tr>
 <tr>
 <td>I(80,000; 60)</td>
@@ -1221,12 +1222,12 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 </tr>
 <tr>
 <td>Residual income</td>
-<td>7,000 − 2,500 − 700 − 1,878</td>
-<td>1,922 ≥ 400 ✓</td>
+<td>7,000 − 2,600 − 700 − 1,878</td>
+<td>1,822 ≥ 400 ✓</td>
 </tr>
 <tr>
 <td>A_max</td>
-<td>min(250k, 200k, 250k − 17k, 1.4 · 84k, 1.8 · 84k − 17k, PV(3,400; 60))</td>
+<td>min(250k, 200k, 250k − 17k, 1.4 · 84k, 1.8 · 84k − 17k, PV(3,300; 60))</td>
 <td><strong>117,500</strong> (LTI binds)</td>
 </tr>
 <tr>
@@ -2046,7 +2047,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 <p>Calibration decisions taken from the test (v2.0 final):
 - BIK weight 0.7 / ML 0.3 and Sigma cut-offs 650 / 625 — with 0.6 / 0.4 and 660 / 630 Sigma high was unreachable, because the ML model rarely gives PD below 2 %.
 - TR_003 disagreement threshold 2.0 (was 1.5, which sent 1 in 4 analyst cases on noise).
-- Other adults' living cost 500 PLN (self-supporting), TR_007 only above 10,000 PLN.
+- Living cost (2.1): max(declared, 1,500 + 1,100 per child) + rent, no add-on for other adults; TR_007 only above 10,000 PLN.
 - STP limits raised to the values in 3.5 — analyst share fell from 26 % to about 17 %, without loosening any risk or affordability limit.</p>
 <h2>Appendix C — Change control</h2>
 <p>Policy parameters change only via <code>policy_config.py</code> with a new <code>POLICY_VERSION</code>. The version is stored with every decision, so each decision can be replayed against the rules in force at the time.</p>
@@ -2072,19 +2073,19 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td><strong>Decided without an analyst</strong></td>
-<td><strong>3,946 (78.9 %)</strong></td>
+<td><strong>4,130 (82.6 %)</strong></td>
 </tr>
 <tr>
 <td><strong>Sent to an analyst</strong></td>
-<td><strong>1,054 (21.1 %)</strong></td>
+<td><strong>870 (17.4 %)</strong></td>
 </tr>
 <tr>
 <td>Approved straight-through (incl. accepted counter-offers)</td>
-<td>1,865 (37.3 %)</td>
+<td>1,624 (32.5 %)</td>
 </tr>
 <tr>
 <td>Rejected automatically</td>
-<td>1,755 (35.1 %)</td>
+<td>2,183 (43.7 %)</td>
 </tr>
 </tbody>
 </table>
@@ -2100,33 +2101,33 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>REJECT</td>
-<td>1,755</td>
-<td>35.1 %</td>
+<td>2,182</td>
+<td>43.6 %</td>
 </tr>
 <tr>
 <td>APPROVE</td>
-<td>1,681</td>
-<td>33.6 %</td>
+<td>1,433</td>
+<td>28.7 %</td>
 </tr>
 <tr>
 <td>MANUAL_REVIEW</td>
-<td>853</td>
-<td>17.1 %</td>
+<td>684</td>
+<td>13.7 %</td>
 </tr>
 <tr>
 <td>COUNTER_OFFER</td>
-<td>639</td>
-<td>12.8 %</td>
+<td>624</td>
+<td>12.5 %</td>
 </tr>
 <tr>
 <td>HOLD</td>
-<td>42</td>
-<td>0.8 %</td>
+<td>52</td>
+<td>1.0 %</td>
 </tr>
 <tr>
 <td>AUTO_CLOSE</td>
-<td>30</td>
-<td>0.6 %</td>
+<td>25</td>
+<td>0.5 %</td>
 </tr>
 </tbody>
 </table>
@@ -2142,38 +2143,38 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>REJECT</td>
-<td>1,755</td>
-<td>35.1 %</td>
+<td>2,183</td>
+<td>43.7 %</td>
 </tr>
 <tr>
 <td>APPROVE</td>
-<td>1,681</td>
-<td>33.6 %</td>
+<td>1,433</td>
+<td>28.7 %</td>
 </tr>
 <tr>
 <td>MANUAL_REVIEW</td>
-<td>1,054</td>
-<td>21.1 %</td>
+<td>870</td>
+<td>17.4 %</td>
 </tr>
 <tr>
 <td>OFFER_DECLINED</td>
-<td>254</td>
-<td>5.1 %</td>
+<td>246</td>
+<td>4.9 %</td>
 </tr>
 <tr>
 <td>APPROVE_AFTER_OFFER</td>
-<td>184</td>
-<td>3.7 %</td>
+<td>191</td>
+<td>3.8 %</td>
 </tr>
 <tr>
 <td>HOLD</td>
-<td>42</td>
-<td>0.8 %</td>
+<td>52</td>
+<td>1.0 %</td>
 </tr>
 <tr>
 <td>AUTO_CLOSE</td>
-<td>30</td>
-<td>0.6 %</td>
+<td>25</td>
+<td>0.5 %</td>
 </tr>
 </tbody>
 </table>
@@ -2191,80 +2192,80 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tr>
 <td>TR_002</td>
 <td>Amount above the segment's STP limit</td>
-<td>321</td>
-<td>30.5 %</td>
+<td>282</td>
+<td>32.4 %</td>
 </tr>
 <tr>
 <td>TR_014</td>
 <td>Behavioural risk on the account (gambling / crypto / frequent investments)</td>
-<td>181</td>
-<td>17.2 %</td>
+<td>132</td>
+<td>15.2 %</td>
 </tr>
 <tr>
 <td>TR_004</td>
 <td>Thin BIK file on a larger amount</td>
-<td>145</td>
-<td>13.8 %</td>
-</tr>
-<tr>
-<td>TR_015</td>
-<td>Frequent new credit in the last 90 days</td>
-<td>142</td>
-<td>13.5 %</td>
+<td>123</td>
+<td>14.1 %</td>
 </tr>
 <tr>
 <td>TR_007</td>
 <td>Final instalment at age 70-75</td>
-<td>137</td>
-<td>13.0 %</td>
+<td>122</td>
+<td>14.0 %</td>
 </tr>
 <tr>
 <td>VEL_001</td>
 <td>Application velocity</td>
-<td>117</td>
-<td>11.1 %</td>
+<td>108</td>
+<td>12.4 %</td>
+</tr>
+<tr>
+<td>TR_015</td>
+<td>Frequent new credit in the last 90 days</td>
+<td>91</td>
+<td>10.5 %</td>
 </tr>
 <tr>
 <td>TR_016</td>
 <td>Payday loans in the last 90 days</td>
-<td>99</td>
-<td>9.4 %</td>
-</tr>
-<tr>
-<td>DQ_005b</td>
-<td>External database error on a larger amount</td>
-<td>54</td>
-<td>5.1 %</td>
+<td>90</td>
+<td>10.3 %</td>
 </tr>
 <tr>
 <td>TR_006</td>
 <td>Cash-paid employment income</td>
-<td>41</td>
-<td>3.9 %</td>
+<td>46</td>
+<td>5.3 %</td>
 </tr>
 <tr>
-<td>DQ_003</td>
-<td>Applicant geolocated outside Poland</td>
-<td>40</td>
-<td>3.8 %</td>
-</tr>
-<tr>
-<td>RF_001</td>
-<td>Politically exposed person (PEP)</td>
-<td>21</td>
-<td>2.0 %</td>
+<td>DQ_005b</td>
+<td>External database error on a larger amount</td>
+<td>37</td>
+<td>4.3 %</td>
 </tr>
 <tr>
 <td>TR_017</td>
 <td>Employer / own business not confirmed in the register</td>
-<td>19</td>
-<td>1.8 %</td>
+<td>29</td>
+<td>3.3 %</td>
+</tr>
+<tr>
+<td>DQ_003</td>
+<td>Applicant geolocated outside Poland</td>
+<td>28</td>
+<td>3.2 %</td>
 </tr>
 <tr>
 <td>TR_003</td>
 <td>BIK and ML model scores disagree strongly</td>
-<td>19</td>
-<td>1.8 %</td>
+<td>15</td>
+<td>1.7 %</td>
+</tr>
+<tr>
+<td>RF_001</td>
+<td>Politically exposed person (PEP)</td>
+<td>12</td>
+<td>1.4 %</td>
 </tr>
 </tbody>
 </table>
@@ -2281,39 +2282,39 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>Sigma high</td>
-<td>269</td>
-<td>174</td>
-<td>58</td>
+<td>264</td>
+<td>145</td>
+<td>50</td>
 </tr>
 <tr>
 <td>Sigma low</td>
-<td>631</td>
-<td>384</td>
-<td>142</td>
+<td>608</td>
+<td>341</td>
+<td>92</td>
 </tr>
 <tr>
 <td>Alpha high</td>
-<td>748</td>
-<td>456</td>
-<td>162</td>
+<td>772</td>
+<td>404</td>
+<td>146</td>
 </tr>
 <tr>
 <td>Alpha low</td>
-<td>908</td>
-<td>499</td>
-<td>246</td>
+<td>881</td>
+<td>422</td>
+<td>203</td>
 </tr>
 <tr>
 <td>Beta high</td>
-<td>875</td>
-<td>300</td>
-<td>318</td>
+<td>848</td>
+<td>265</td>
+<td>268</td>
 </tr>
 <tr>
 <td>Beta low</td>
-<td>320</td>
-<td>52</td>
-<td>128</td>
+<td>317</td>
+<td>47</td>
+<td>111</td>
 </tr>
 </tbody>
 </table>
@@ -2329,33 +2330,38 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>RS_003</td>
-<td>487</td>
-<td>9.7 %</td>
+<td>857</td>
+<td>17.1 %</td>
 </tr>
 <tr>
 <td>HS_003</td>
-<td>274</td>
-<td>5.5 %</td>
+<td>281</td>
+<td>5.6 %</td>
 </tr>
 <tr>
 <td>HS_010</td>
-<td>178</td>
-<td>3.6 %</td>
+<td>189</td>
+<td>3.8 %</td>
 </tr>
 <tr>
 <td>HS_007</td>
-<td>156</td>
-<td>3.1 %</td>
+<td>160</td>
+<td>3.2 %</td>
 </tr>
 <tr>
 <td>HS_004</td>
-<td>151</td>
+<td>152</td>
 <td>3.0 %</td>
 </tr>
 <tr>
 <td>HS_005</td>
-<td>73</td>
-<td>1.5 %</td>
+<td>93</td>
+<td>1.9 %</td>
+</tr>
+<tr>
+<td>BH_001</td>
+<td>60</td>
+<td>1.2 %</td>
 </tr>
 <tr>
 <td>RS_004</td>
@@ -2363,68 +2369,63 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <td>1.2 %</td>
 </tr>
 <tr>
-<td>BH_001</td>
-<td>56</td>
-<td>1.1 %</td>
-</tr>
-<tr>
 <td>HS_001</td>
-<td>53</td>
-<td>1.1 %</td>
+<td>58</td>
+<td>1.2 %</td>
 </tr>
 <tr>
 <td>FR_003</td>
-<td>43</td>
-<td>0.9 %</td>
-</tr>
-<tr>
-<td>RS_001</td>
-<td>42</td>
-<td>0.8 %</td>
+<td>48</td>
+<td>1.0 %</td>
 </tr>
 <tr>
 <td>FR_002</td>
+<td>41</td>
+<td>0.8 %</td>
+</tr>
+<tr>
+<td>HS_012</td>
 <td>34</td>
 <td>0.7 %</td>
 </tr>
 <tr>
-<td>HS_012</td>
-<td>31</td>
-<td>0.6 %</td>
-</tr>
-<tr>
-<td>RS_002</td>
-<td>30</td>
+<td>HS_002</td>
+<td>28</td>
 <td>0.6 %</td>
 </tr>
 <tr>
 <td>HS_006</td>
-<td>20</td>
-<td>0.4 %</td>
+<td>24</td>
+<td>0.5 %</td>
 </tr>
 <tr>
-<td>HS_002</td>
-<td>19</td>
-<td>0.4 %</td>
+<td>RS_001</td>
+<td>24</td>
+<td>0.5 %</td>
 </tr>
 <tr>
-<td>PR_001</td>
-<td>18</td>
+<td>RS_002</td>
+<td>21</td>
 <td>0.4 %</td>
 </tr>
 <tr>
 <td>RS_006</td>
-<td>15</td>
+<td>17</td>
+<td>0.3 %</td>
+</tr>
+<tr>
+<td>PR_001</td>
+<td>17</td>
 <td>0.3 %</td>
 </tr>
 <tr>
 <td>HS_011</td>
-<td>13</td>
+<td>15</td>
 <td>0.3 %</td>
 </tr>
 <tr>
 <td>HS_008</td>
-<td>4</td>
+<td>6</td>
 <td>0.1 %</td>
 </tr>
 </tbody>
@@ -2443,33 +2444,33 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>BIK</td>
-<td>8</td>
-<td>19</td>
-<td>27</td>
-</tr>
-<tr>
-<td>BIG</td>
-<td>7</td>
-<td>20</td>
-<td>27</td>
-</tr>
-<tr>
-<td>KRD</td>
 <td>5</td>
 <td>17</td>
 <td>22</td>
 </tr>
 <tr>
+<td>BIG</td>
+<td>9</td>
+<td>16</td>
+<td>25</td>
+</tr>
+<tr>
+<td>KRD</td>
+<td>6</td>
+<td>12</td>
+<td>18</td>
+</tr>
+<tr>
 <td>CRIF</td>
-<td>10</td>
-<td>21</td>
-<td>31</td>
+<td>5</td>
+<td>12</td>
+<td>17</td>
 </tr>
 <tr>
 <td><strong>All</strong></td>
-<td><strong>30</strong></td>
-<td><strong>77</strong></td>
-<td><strong>107</strong></td>
+<td><strong>25</strong></td>
+<td><strong>57</strong></td>
+<td><strong>82</strong></td>
 </tr>
 </tbody>
 </table></body></html>

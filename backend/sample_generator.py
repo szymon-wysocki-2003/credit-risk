@@ -111,6 +111,8 @@ def _request(rng: random.Random, scenario: str) -> ApplicationRequest:
         employer_name=(f"{rng.choice(LAST_NAMES)} {rng.choice(['Sp. z o.o.', 'S.A.', 'Logistics Sp. z o.o.', 'Services'])}"
                        if src not in ("JDG", "COMPANY") else f"{ident['first_name']} {ident['last_name']} - own business"),
         employer_nip=generate_nip(rng),
+        housing=(h := rng.choice(["OWN", "OWN", "FAMILY", "RENT"])), rent=rng.choice([1_200, 1_800, 2_500]) if h == "RENT" else None,
+        declared_instalments=0.0, declared_limits=0.0, household_cost=float(rng.choice([1_200, 1_800, 2_500, 3_000])),
         consents={c: True for c in C.REQUIRED_CONSENTS}, channel=rng.choice(["CLIENT", "CLIENT", "ADVISOR"]),
         scenario=scenario, is_sample=True, features=feats,
     )

@@ -53,6 +53,11 @@ tests/test_edge_cases.py::test_interest_rates_within_legal_maximum PASSED
 tests/test_edge_cases.py::test_refusal_message_has_explanation_rights PASSED
 tests/test_edge_cases.py::test_pep_requires_senior_management PASSED
 tests/test_edge_cases.py::test_no_counter_offer_without_bureau_data PASSED
+tests/test_edge_cases.py::test_mandatory_living_cost PASSED
+tests/test_edge_cases.py::test_housing_and_instalments_are_required PASSED
+tests/test_edge_cases.py::test_declared_instalments_higher_of_bureau_and_declaration PASSED
+tests/test_edge_cases.py::test_income_used_never_above_declaration PASSED
+tests/test_edge_cases.py::test_declared_revolving_limits PASSED
 tests/test_policy.py::test_stp_approve PASSED
 tests/test_policy.py::test_hold_and_identity PASSED
 tests/test_policy.py::test_hard_stops PASSED
@@ -67,4 +72,4 @@ tests/test_policy.py::test_bureau_error_paths PASSED
 tests/test_policy.py::test_prescreen_and_documents PASSED
 tests/test_policy.py::test_exposure_cap_is_never_exceeded PASSED
 tests/test_policy.py::test_bureau_fault_names_source PASSED
-============================= 69 passed in 51.11s =============================
+============================= 74 passed in 51.09s =============================

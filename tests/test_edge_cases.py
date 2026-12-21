@@ -296,3 +296,53 @@ def test_no_counter_offer_without_bureau_data():
     assert r["outcome"] == "MANUAL_REVIEW" and "DQ_005b" in r["trigger_codes"]
     assert r["affordability"]["offer"]["amount"] <= r["affordability"]["max_amount"] or \
         r["affordability"]["offer"]["type"] == "LONGER_TERM"
+
+
+# ---------------------------------------------------------------- living cost and declared instalments
+def test_mandatory_living_cost():
+    lc = lambda **o: ev(**o)["affordability"]["living_cost"]
+    assert lc(**{"applicant.children": 2}) == 3_700                                   # own home, 1 adult + 2 children
+    assert lc(**{"applicant.housing": "FAMILY"}) == 1_500
+    assert lc(**{"applicant.housing": "RENT", "applicant.rent": 1_800}) == 3_300      # 1,500 + rent
+    assert lc(**{"applicant.housing": "RENT", "applicant.rent": 1_800, "applicant.children": 1}) == 4_400
+    assert lc(**{"applicant.adults": 2}) == 1_500                                     # no extra for other adults
+    assert lc(**{"applicant.household_cost": 1_200}) == 1_500                         # floor 1,500
+    assert lc(**{"applicant.household_cost": 5_000}) == 5_000                         # higher declaration wins
+    assert lc(**{"applicant.household_cost": 5_000, "applicant.housing": "RENT", "applicant.rent": 1_800}) == 6_800  # rent on top
+
+
+def test_housing_and_instalments_are_required():
+    for o in ({"applicant.housing": None}, {"applicant.housing": "RENT", "applicant.rent": None},
+              {"applicant.declared_instalments": None}, {"applicant.household_cost": None},
+              {"applicant.declared_limits": None}):
+        r = ev(**o)
+        assert r["outcome"] == "HOLD" and r["decisive_code"] == "DQ_001"
+
+
+def test_declared_instalments_higher_of_bureau_and_declaration():
+    loans = [{"balance": 12_000, "instalment": 450}]
+    a = ev(**{"bureau.loans": loans, "applicant.declared_instalments": 300})["affordability"]
+    assert a["existing_instalments"] == 450                                           # bureau higher
+    a = ev(**{"bureau.loans": loans, "applicant.declared_instalments": 900})["affordability"]
+    assert a["existing_instalments"] == 900 and a["instalments_bureau"] == 450        # declaration higher
+    # consolidation: the instalments being repaid are removed from the declaration too
+    a = ev(**{"product.type": "CONSOLIDATION", "product.amount": 12_000, "product.term_months": 36,
+              "bureau.loans": [{"balance": 12_000, "instalment": 450, "consolidate": True}],
+              "applicant.declared_instalments": 450})["affordability"]
+    assert a["existing_instalments"] == 0
+
+
+def test_income_used_never_above_declaration():
+    a = ev(**{"income.declared_net": 6_000, "income.verified_net": 7_000})["affordability"]
+    assert a["net_income"] == 6_000                                                   # system read more: declaration caps it
+    a = ev(**{"income.declared_net": 6_000, "income.verified_net": 5_500})["affordability"]
+    assert a["net_income"] == 5_500                                                   # system read less: verified used
+
+
+def test_declared_revolving_limits():
+    a = ev(**{"applicant.declared_limits": 10_000})["affordability"]
+    assert a["existing_instalments"] == 500 and a["existing_exposure"] == 10_000          # 5 % of the limits
+    a = ev(**{"applicant.declared_limits": 4_000, "bureau.revolving_limits": [8_000]})["affordability"]
+    assert a["existing_instalments"] == 400 and a["existing_exposure"] == 8_000           # bureau higher
+    a = ev(**{"applicant.declared_limits": 6_000, "applicant.declared_instalments": 300})["affordability"]
+    assert a["existing_instalments"] == 600                                               # 300 + 5 % of 6,000

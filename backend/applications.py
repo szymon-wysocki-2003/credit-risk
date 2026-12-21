@@ -41,7 +41,11 @@ class ApplicationRequest(BaseModel):
     residency: str = Field(default="PL", description="PL, EU, PERMIT or NONE")
     adults: int = Field(default=1, ge=1, le=10)
     children: int = Field(default=0, ge=0, le=15)
-    household_cost: Optional[float] = Field(default=None, ge=0)
+    household_cost: float = Field(..., ge=0, description="Declared monthly household costs (bank uses at least 1,500 + rent + 1,100 per child)")
+    housing: str = Field(..., description="OWN, FAMILY or RENT")
+    rent: Optional[float] = Field(default=None, ge=0, description="Monthly rent (required for RENT)")
+    declared_instalments: float = Field(..., ge=0, description="Monthly instalments of current loans (without cards / overdrafts)")
+    declared_limits: float = Field(..., ge=0, description="Credit card and overdraft limits held (revolving products only)")
     product_type: str = Field(..., description=", ".join(C.PRODUCTS))
     amount: float = Field(..., gt=0)
     term_months: int = Field(..., ge=1, le=120)
@@ -106,6 +110,8 @@ def build_dossier(req: ApplicationRequest, rng: random.Random) -> Dict[str, Any]
         "email": req.email.strip(), "phone": req.phone.strip(), "residency": req.residency.upper(),
         "geo_country": "PL", "vpn": False, "pep": False, "sanctions_hit": False, "pesel_reserved": False,
         "adults": req.adults, "children": req.children, "household_cost": req.household_cost,
+        "housing": req.housing.upper(), "rent": req.rent, "declared_instalments": req.declared_instalments,
+        "declared_limits": req.declared_limits,
     }
     applicant.update(sc.get("applicant", {}))
     income = {"source": req.income_source.upper(), "declared_net": req.declared_net,
@@ -194,6 +200,7 @@ def products():
                          "apr": v[5], "grades": v[6]} for k, v in C.PRODUCTS.items()},
         "income_sources": {k: v[0] for k, v in C.INCOME_SOURCES.items()},
         "consents": C.REQUIRED_CONSENTS,
+        "housing_types": C.HOUSING_TYPES, "living_cost": C.LIVING_COST,
         "scenarios": {k: v["label"] for k, v in SCENARIOS.items()},
         "policy_version": C.POLICY_VERSION,
     }
@@ -208,6 +215,10 @@ def create_application(req: ApplicationRequest):
         raise HTTPException(status_code=422, detail=f"income_source must be one of {', '.join(C.INCOME_SOURCES)}")
     if req.scenario and req.scenario not in SCENARIOS:
         raise HTTPException(status_code=422, detail="Unknown scenario")
+    if req.housing.upper() not in C.HOUSING_TYPES:
+        raise HTTPException(status_code=422, detail=f"housing must be one of {', '.join(C.HOUSING_TYPES)}")
+    if req.housing.upper() == "RENT" and not req.rent:
+        raise HTTPException(status_code=422, detail="rent: monthly rent is required for a rented home")
     rng = random.Random()
     dossier = build_dossier(req, rng)
     sc_prod = SCENARIOS.get(req.scenario or "", {}).get("product", {})

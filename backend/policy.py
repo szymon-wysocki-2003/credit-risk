@@ -4,7 +4,10 @@ The engine is a pure function of the application dossier: no DB access, no ML ca
 Input dossier (dict):
   applicant: pesel, first_name, last_name, sex ('F'/'M'), birth_date ('YYYY-MM-DD'), email, phone,
              residency ('PL'|'EU'|'PERMIT'|'NONE'), geo_country, vpn, pep, sanctions_hit, pesel_reserved,
-             adults (household adults incl. applicant), children, household_cost (declared, optional)
+             adults (household adults incl. applicant), children, household_cost (declared monthly costs, required),
+             housing (OWN|FAMILY|RENT), rent (declared monthly rent, required for RENT),
+             declared_instalments (monthly instalments of current loans, without cards / overdrafts),
+             declared_limits (credit card and overdraft limits held - revolving products only)
   consents: {GDPR: bool, ...}
   product: type, amount, term_months
   income: source, declared_net, verified_net (None before documents), paid_to_account, tenure_months,
@@ -291,6 +294,16 @@ def _layer0(d, ctx: Ctx, mode: str, on: date):
                 "phone": a.get("phone"), "id_number": a.get("id_number"), "product": p.get("type"),
                 "amount": p.get("amount"), "term_months": p.get("term_months")}
     missing = [k for k, v in critical.items() if v in (None, "", 0)]
+    if a.get("housing") not in C.HOUSING_TYPES:
+        missing.append("housing")
+    elif a["housing"] == "RENT" and not a.get("rent"):
+        missing.append("rent")
+    if a.get("household_cost") is None:
+        missing.append("household_cost")
+    if a.get("declared_instalments") is None:
+        missing.append("declared_instalments")
+    if a.get("declared_limits") is None:
+        missing.append("declared_limits")
     consents = d.get("consents", {})
     missing_consents = [c for c in C.REQUIRED_CONSENTS if not consents.get(c)]
     if missing or missing_consents:
@@ -592,7 +605,9 @@ def _affordability(d, ctx: Ctx, seg: str) -> Dict[str, Any]:
 
     S = SEGMENTS[seg]
     src = (inc.get("source") or "").upper()
-    ni = float(inc.get("verified_net") if inc.get("verified_net") is not None else inc.get("declared_net") or 0)
+    declared_ni = float(inc.get("declared_net") or 0)
+    # income read by the system (AIS / documents) is never used above the client's declaration
+    ni = min(float(inc["verified_net"]), declared_ni) if inc.get("verified_net") is not None else declared_ni
     haircut = C.INCOME_HAIRCUT.get(src, 1.0)
     income = ni * haircut                                   # NI_adj
     consolidating = ptype == "CONSOLIDATION"
@@ -602,12 +617,17 @@ def _affordability(d, ctx: Ctx, seg: str) -> Dict[str, Any]:
         return {}
     keep = [l for l in loans if not (consolidating and l.get("consolidate"))]
     limits = b.get("revolving_limits", []) or []
-    eds = sum(float(l.get("instalment", 0)) for l in keep) + C.REVOLVING_INSTALMENT_RATE * sum(limits)
-    existing_exp = sum(float(l.get("balance", 0)) for l in keep) + sum(limits)
+    eds_bureau = sum(float(l.get("instalment", 0)) for l in keep) + C.REVOLVING_INSTALMENT_RATE * sum(limits)
+    repaid = sum(float(l.get("instalment", 0)) for l in loans if consolidating and l.get("consolidate"))
+    decl_limits = float(a.get("declared_limits") or 0)
+    eds_declared = (max(0.0, float(a.get("declared_instalments") or 0) - repaid)
+                    + C.REVOLVING_INSTALMENT_RATE * decl_limits)
+    eds = max(eds_bureau, eds_declared)          # the higher of bureau and the client's declaration
+    existing_exp = sum(float(l.get("balance", 0)) for l in keep) + max(sum(limits), decl_limits)
     children = int(a.get("children", 0))
-    standard_living = (C.LIVING_COST["applicant"] + C.LIVING_COST["adult"] * max(0, int(a.get("adults", 1)) - 1)
-                       + C.LIVING_COST["child"] * children)
-    living = max(standard_living, float(a.get("household_cost") or 0))
+    rent = float(a.get("rent") or 0) if a.get("housing") == "RENT" else 0.0
+    # LC = max(declared costs, 1,500 + 1,100 per child) + rent (rented home)
+    living = max(C.LIVING_COST["household"] + C.LIVING_COST["child"] * children, float(a.get("household_cost") or 0)) + rent
     buffer = C.DISPOSABLE_BUFFER + C.BUFFER_PER_CHILD * children
     lim = dsti_limit(income, seg)
     annual = 12 * income
@@ -648,7 +668,8 @@ def _affordability(d, ctx: Ctx, seg: str) -> Dict[str, Any]:
         "net_income": ni, "income_haircut": haircut, "income_used": round(income, 2),
         "income_verified": inc.get("verified_net") is not None,
         "dsti_limit": lim, "dti_limit": S["dti"], "lti_limit": S["lti"], "living_cost": living, "buffer": buffer,
-        "existing_instalments": round(eds, 2), "existing_exposure": round(existing_exp, 2), "exposure_cap": exp_cap,
+        "existing_instalments": round(eds, 2), "instalments_bureau": round(eds_bureau, 2),
+        "instalments_declared": round(eds_declared, 2), "limits_declared": decl_limits, "limits_bureau": sum(limits), "housing": a.get("housing"), "rent": rent, "existing_exposure": round(existing_exp, 2), "exposure_cap": exp_cap,
         "payment_capacity": round(income - living - eds, 2), "max_instalment": round(max(0.0, max_inst), 2),
         "requested": {k: round(v, 4) if isinstance(v, float) else v for k, v in req.items()},
         "max_amount_requested_term": max_req_term, "max_amount": max_at_max_term,

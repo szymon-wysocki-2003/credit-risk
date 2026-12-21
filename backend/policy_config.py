@@ -104,7 +104,10 @@ INCOME_HAIRCUT = {"UOP": 1.0, "PENSION": 1.0, "MANDATE": 0.9, "JDG": 0.8, "COMPA
                   "RENTAL": 0.7, "ALIMONY": 0.8, "BENEFIT_800": 0.7, "FOREIGN": 0.8}
 DSTI_BANDS = [(3_000, 0.40), (6_000, 0.50), (float("inf"), 0.60)]  # (income upper bound, max DSTI)
 REVOLVING_INSTALMENT_RATE = 0.05   # monthly burden of a card / overdraft limit
-LIVING_COST = {"applicant": 1_300, "adult": 500, "child": 700}   # other adults: share of fixed costs (self-supporting)
+# Living cost: the client must declare monthly household costs; the bank uses
+# LC = max(declared costs, 1,500 + 1,100 per dependent child) + declared rent (rented home).
+LIVING_COST = {"household": 1_500, "child": 1_100}
+HOUSING_TYPES = {"OWN": "Own home", "FAMILY": "Living with family", "RENT": "Rented"}
 DISPOSABLE_BUFFER = 300
 BUFFER_PER_CHILD = 100
 

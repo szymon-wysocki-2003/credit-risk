@@ -406,7 +406,8 @@ function renderPolicyStages(cur) {
         <div><div class="mut">DTI / LTI</div><div>${(req.dti ?? 0).toFixed(2)} <span class="mut">/ ${a.dti_limit}</span> · ${a.lti_applies === false ? '<span class="mut">LTI n/a (' + esc((a.assessment || '').toLowerCase()) + ')</span>' : `${(req.lti ?? 0).toFixed(2)} <span class="mut">/ ${a.lti_limit}</span>`}</div></div>
         <div><div class="mut">DSTI</div><div>${(req.dsti * 100).toFixed(1)} % <span class="mut">/ limit ${(a.dsti_limit * 100).toFixed(0)} %</span></div></div>
         <div><div class="mut">Exposure after</div><div>${pln(req.exposure_after)} <span class="mut">/ cap ${pln(a.exposure_cap)}</span></div></div>
-        <div><div class="mut">Living cost</div><div>${pln(a.living_cost)}</div></div>
+        <div><div class="mut">Living cost</div><div>${pln(a.living_cost)} <span class="mut">(${esc({ OWN: 'own home', FAMILY: 'with family', RENT: 'rented, rent ' + pln(a.rent) }[a.housing] || '—')})</span></div></div>
+        <div><div class="mut">Existing instalments</div><div>${pln(a.existing_instalments)} <span class="mut">(bureau ${pln(a.instalments_bureau)} · declared ${pln(a.instalments_declared)}; card / overdraft limits: bureau ${pln(a.limits_bureau)} · declared ${pln(a.limits_declared)})</span></div></div>
         <div><div class="mut">Disposable after</div><div>${pln(req.disposable)}</div></div>
         <div><div class="mut">Max amount (requested / max term)</div><div>${pln(a.max_amount_requested_term)} · ${pln(a.max_amount)}</div></div>
         <div><div class="mut">Segment maximum</div><div>${pln(a.segment_max_amount)}</div></div>

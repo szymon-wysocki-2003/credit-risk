@@ -8,87 +8,87 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 
 | Metric | Value |
 |---|---|
-| **Decided without an analyst** | **3,946 (78.9 %)** |
-| **Sent to an analyst** | **1,054 (21.1 %)** |
-| Approved straight-through (incl. accepted counter-offers) | 1,865 (37.3 %) |
-| Rejected automatically | 1,755 (35.1 %) |
+| **Decided without an analyst** | **4,130 (82.6 %)** |
+| **Sent to an analyst** | **870 (17.4 %)** |
+| Approved straight-through (incl. accepted counter-offers) | 1,624 (32.5 %) |
+| Rejected automatically | 2,183 (43.7 %) |
 
 ## First engine outcome
 
 | Outcome | Count | Share |
 |---|---|---|
-| REJECT | 1,755 | 35.1 % |
-| APPROVE | 1,681 | 33.6 % |
-| MANUAL_REVIEW | 853 | 17.1 % |
-| COUNTER_OFFER | 639 | 12.8 % |
-| HOLD | 42 | 0.8 % |
-| AUTO_CLOSE | 30 | 0.6 % |
+| REJECT | 2,182 | 43.6 % |
+| APPROVE | 1,433 | 28.7 % |
+| MANUAL_REVIEW | 684 | 13.7 % |
+| COUNTER_OFFER | 624 | 12.5 % |
+| HOLD | 52 | 1.0 % |
+| AUTO_CLOSE | 25 | 0.5 % |
 
 ## Final outcome (after client response to counter-offers)
 
 | Outcome | Count | Share |
 |---|---|---|
-| REJECT | 1,755 | 35.1 % |
-| APPROVE | 1,681 | 33.6 % |
-| MANUAL_REVIEW | 1,054 | 21.1 % |
-| OFFER_DECLINED | 254 | 5.1 % |
-| APPROVE_AFTER_OFFER | 184 | 3.7 % |
-| HOLD | 42 | 0.8 % |
-| AUTO_CLOSE | 30 | 0.6 % |
+| REJECT | 2,183 | 43.7 % |
+| APPROVE | 1,433 | 28.7 % |
+| MANUAL_REVIEW | 870 | 17.4 % |
+| OFFER_DECLINED | 246 | 4.9 % |
+| APPROVE_AFTER_OFFER | 191 | 3.8 % |
+| HOLD | 52 | 1.0 % |
+| AUTO_CLOSE | 25 | 0.5 % |
 
 ## Why cases go to an analyst (a case may carry several triggers)
 
 | Trigger | Meaning | Cases | Share of analyst cases |
 |---|---|---|---|
-| TR_002 | Amount above the segment's STP limit | 321 | 30.5 % |
-| TR_014 | Behavioural risk on the account (gambling / crypto / frequent investments) | 181 | 17.2 % |
-| TR_004 | Thin BIK file on a larger amount | 145 | 13.8 % |
-| TR_015 | Frequent new credit in the last 90 days | 142 | 13.5 % |
-| TR_007 | Final instalment at age 70-75 | 137 | 13.0 % |
-| VEL_001 | Application velocity | 117 | 11.1 % |
-| TR_016 | Payday loans in the last 90 days | 99 | 9.4 % |
-| DQ_005b | External database error on a larger amount | 54 | 5.1 % |
-| TR_006 | Cash-paid employment income | 41 | 3.9 % |
-| DQ_003 | Applicant geolocated outside Poland | 40 | 3.8 % |
-| RF_001 | Politically exposed person (PEP) | 21 | 2.0 % |
-| TR_017 | Employer / own business not confirmed in the register | 19 | 1.8 % |
-| TR_003 | BIK and ML model scores disagree strongly | 19 | 1.8 % |
+| TR_002 | Amount above the segment's STP limit | 282 | 32.4 % |
+| TR_014 | Behavioural risk on the account (gambling / crypto / frequent investments) | 132 | 15.2 % |
+| TR_004 | Thin BIK file on a larger amount | 123 | 14.1 % |
+| TR_007 | Final instalment at age 70-75 | 122 | 14.0 % |
+| VEL_001 | Application velocity | 108 | 12.4 % |
+| TR_015 | Frequent new credit in the last 90 days | 91 | 10.5 % |
+| TR_016 | Payday loans in the last 90 days | 90 | 10.3 % |
+| TR_006 | Cash-paid employment income | 46 | 5.3 % |
+| DQ_005b | External database error on a larger amount | 37 | 4.3 % |
+| TR_017 | Employer / own business not confirmed in the register | 29 | 3.3 % |
+| DQ_003 | Applicant geolocated outside Poland | 28 | 3.2 % |
+| TR_003 | BIK and ML model scores disagree strongly | 15 | 1.7 % |
+| RF_001 | Politically exposed person (PEP) | 12 | 1.4 % |
 
 ## Segments (cases that reached scoring)
 
 | Segment | Cases | Auto-approved | To analyst |
 |---|---|---|---|
-| Sigma high | 269 | 174 | 58 |
-| Sigma low | 631 | 384 | 142 |
-| Alpha high | 748 | 456 | 162 |
-| Alpha low | 908 | 499 | 246 |
-| Beta high | 875 | 300 | 318 |
-| Beta low | 320 | 52 | 128 |
+| Sigma high | 264 | 145 | 50 |
+| Sigma low | 608 | 341 | 92 |
+| Alpha high | 772 | 404 | 146 |
+| Alpha low | 881 | 422 | 203 |
+| Beta high | 848 | 265 | 268 |
+| Beta low | 317 | 47 | 111 |
 
 ## Automatic rejections by code
 
 | Code | Count | Share of all applications |
 |---|---|---|
-| RS_003 | 487 | 9.7 % |
-| HS_003 | 274 | 5.5 % |
-| HS_010 | 178 | 3.6 % |
-| HS_007 | 156 | 3.1 % |
-| HS_004 | 151 | 3.0 % |
-| HS_005 | 73 | 1.5 % |
+| RS_003 | 857 | 17.1 % |
+| HS_003 | 281 | 5.6 % |
+| HS_010 | 189 | 3.8 % |
+| HS_007 | 160 | 3.2 % |
+| HS_004 | 152 | 3.0 % |
+| HS_005 | 93 | 1.9 % |
+| BH_001 | 60 | 1.2 % |
 | RS_004 | 58 | 1.2 % |
-| BH_001 | 56 | 1.1 % |
-| HS_001 | 53 | 1.1 % |
-| FR_003 | 43 | 0.9 % |
-| RS_001 | 42 | 0.8 % |
-| FR_002 | 34 | 0.7 % |
-| HS_012 | 31 | 0.6 % |
-| RS_002 | 30 | 0.6 % |
-| HS_006 | 20 | 0.4 % |
-| HS_002 | 19 | 0.4 % |
-| PR_001 | 18 | 0.4 % |
-| RS_006 | 15 | 0.3 % |
-| HS_011 | 13 | 0.3 % |
-| HS_008 | 4 | 0.1 % |
+| HS_001 | 58 | 1.2 % |
+| FR_003 | 48 | 1.0 % |
+| FR_002 | 41 | 0.8 % |
+| HS_012 | 34 | 0.7 % |
+| HS_002 | 28 | 0.6 % |
+| HS_006 | 24 | 0.5 % |
+| RS_001 | 24 | 0.5 % |
+| RS_002 | 21 | 0.4 % |
+| RS_006 | 17 | 0.3 % |
+| PR_001 | 17 | 0.3 % |
+| HS_011 | 15 | 0.3 % |
+| HS_008 | 6 | 0.1 % |
 
 ## Technical faults by bureau (boundary 10,000 PLN)
 
@@ -96,8 +96,8 @@ DQ_005 = amount <= 10,000 PLN, AUTO_CLOSE (client retries tomorrow); DQ_005b = a
 
 | Bureau | DQ_005 auto-close | DQ_005b manual | Total |
 |---|---|---|---|
-| BIK | 8 | 19 | 27 |
-| BIG | 7 | 20 | 27 |
-| KRD | 5 | 17 | 22 |
-| CRIF | 10 | 21 | 31 |
-| **All** | **30** | **77** | **107** |
+| BIK | 5 | 17 | 22 |
+| BIG | 9 | 16 | 25 |
+| KRD | 6 | 12 | 18 |
+| CRIF | 5 | 12 | 17 |
+| **All** | **25** | **57** | **82** |
