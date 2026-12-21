@@ -1,6 +1,6 @@
 """All credit policy parameters (single source of truth, mirrored in docs/POLICY.md)."""
 
-POLICY_VERSION = "retail-2.1"
+POLICY_VERSION = "retail-2.2"
 
 # ---- Layer 0 ----
 REQUIRED_CONSENTS = ["GDPR", "AML", "KYC", "BIK", "BIG", "KRD", "CRIF", "TRUTHFULNESS"]
@@ -189,4 +189,11 @@ AUTOMATED_DECISION_NOTE = ("This decision was made automatically. You have the r
                            "to express your point of view and to contest the decision - reply in the application chat. "
                            "You may also request, free of charge, a written explanation of the creditworthiness assessment "
                            "and of the factors, including personal data, that influenced it.")
+# Analyst path (retail-2.2)
+FOUR_EYES_AMOUNT = 50_000            # analyst approval at / above this amount, or with exceptions -> second approver
+ANALYST_REJECT_REASONS = ["RJ_AFF", "RJ_BIK", "RJ_BIG", "RJ_RISK", "RJ_ELIG", "RJ_GEN"]   # basic reasons only
+HUMAN_DECISION_NOTE = ("This decision was made by a credit analyst. You may reply in the application chat "
+                       "to request an explanation of the creditworthiness assessment.")
+QC_SAMPLE_RATE_DEFAULT = 0.05        # share of automatic (engine) decisions sampled for quality control
+QC_RATE_MIN_AUTHORITY = 3            # credit manager sets the QC sampling rate
 PEP_MIN_AUTHORITY = 3                # AML Act: senior-management approval of a PEP relationship

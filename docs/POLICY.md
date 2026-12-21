@@ -1,7 +1,7 @@
 # Retail Credit Policy & Decision Model — v2.1
 
 **Scope:** unsecured retail lending — cash loan, consolidation loan, overdraft, credit card, 0% instalment loan, BNPL.
-**Version:** `retail-2.1` (2.0: **Sigma / Alpha / Beta** segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. **2.1:** affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
+**Version:** `retail-2.2` (**2.2:** analyst path with internal notes and four-eyes approval, basic rejection reason for analyst refusals, quality control of automatic decisions with a configurable sampling rate, portfolio dashboard. 2.0: **Sigma / Alpha / Beta** segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. **2.1:** affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
 **Sources:** Layers 0–2 adopted from the working specification (`docs/policy_L0_L2_source.pdf`); Layers 3–4 defined in this document.
 **Engine:** `backend/policy.py` (rules) + `backend/policy_config.py` (every parameter). Every number below has exactly one source in `policy_config.py`.
 
@@ -382,6 +382,19 @@ Required level = max(level by total exposure after the loan, level of every exce
 
 An analyst below the required level cannot approve (the system blocks it) and must **escalate**. Approval also requires all required documents to be `VERIFIED`. Rejection requires a note (≥ 10 characters).
 
+### 4.3a Analyst path and four-eyes principle
+
+| Step | What happens | Who |
+|---|---|---|
+| 1. Claim | Case taken from the public queue (status `IN_REVIEW`) | Analyst with status *Available* |
+| 2. Verify | Every required document reviewed (`VERIFIED` / `REJECTED`); additional documents may be requested from the client | Analyst |
+| 3. Internal notes | Findings recorded in the case (e.g. phone call to the employer). Notes are **internal** — never shown to the client — and audited | Any analyst |
+| 4. Decision | Approve / reject / escalate / override, with the DoA check above | Analyst with sufficient authority |
+| 5. Second approval | Approval of **≥ 50,000 PLN** or with documentary **exceptions** is only a *recommendation* (status `AWAITING_SECOND_APPROVAL`). A **different user** with sufficient authority confirms or rejects it; the first approver cannot confirm their own case | Second approver |
+| 6. Client message | Approval: amount and term. Rejection: the **basic reason** chosen by the analyst (4.5), without rule details | System |
+
+Every step is written to the append-only audit log (`APPROVAL_RECOMMENDED`, `APPROVAL_CONFIRMED`, `NOTE_ADDED`, `CASE_RESOLVED`).
+
 ### 4.4 Rejection codes (complete list)
 
 | Code | Layer | Reason | Client reason |
@@ -429,6 +442,23 @@ Client messages comply with the Consumer Credit Act (art. 9 — information abou
 | RJ_TECH | "A technical error occurred and we are already working on it. Please submit a new application tomorrow." |
 
 Every automated refusal also carries: *"This decision was made automatically. You have the right to obtain human intervention, to express your point of view and to contest the decision — reply in the application chat."*
+
+**Analyst refusals.** The analyst must choose one basic reason (RJ_AFF, RJ_BIK, RJ_BIG, RJ_RISK, RJ_ELIG, RJ_GEN); the client receives that message plus: *"This decision was made by a credit analyst. You may reply in the application chat to request an explanation of the creditworthiness assessment."* The analyst's justification and notes stay internal. A detailed explanation is given only on the client's request (art. 70a Banking Law).
+
+### 4.6 Quality control of automatic decisions
+
+| Item | Rule |
+|---|---|
+| Population | Decisions made by the engine without an analyst: STP approvals (incl. accepted counter-offers) and automatic rejections. Technical closures (DQ_005) are excluded |
+| Sampling rate | **5 %** by default; set by a credit manager (level 3+) in the *Quality control* tab; every change is audited |
+| Draw | Deterministic and uniform: a hash of the application id below the rate. Reproducible, cannot be picked by hand |
+| Reviewer | Senior analyst (level 2+), independent of the engine |
+| Result | *Agree* or *Disagree*; *Disagree* needs a finding category (data, policy rule, affordability, fraud signal, other) and a note ≥ 10 characters |
+| Use | Agreement rate is shown on the dashboard; disagreements feed policy and model reviews (Appendix F) |
+
+### 4.7 Portfolio dashboard
+
+The dashboard shows, live from the database: number of applications, approval rate, straight-through share, share sent to analysts, open queue, QC agreement; the route of every application; model PD by route; volume per day; approval rate by segment; decisive rules of automatic rejections; analyst triggers; reasons given to clients; analyst work (decisions, overrides, four-eyes approvals, median time to decision); product mix. **Every figure states its definition and the number of applications behind it**, and every chart has a data table.
 
 ---
 

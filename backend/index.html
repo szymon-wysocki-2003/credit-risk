@@ -121,6 +121,9 @@
     select, input, textarea { font-size: 16px !important; }
     section [style*="grid-template-columns:1fr 1fr"] { grid-template-columns: 1fr !important; }
   }
+  .four-eyes { border-left:3px solid var(--acc); background:var(--sel, rgba(0,0,0,.04)); padding:8px 12px; border-radius:4px; }
+  .notes-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+  .notes-list li { border-bottom:1px solid var(--line); padding-bottom:6px; }
 </style>
 </head>
 <body>
@@ -135,6 +138,8 @@
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px">
           <button class="btn btn-sm" type="button" id="open-new-modal">+ New application</button>
           <a class="lnk" href="/panel">Analyst panel</a>
+          <a class="lnk" href="/qc">Quality control</a>
+          <a class="lnk" href="/dashboard">Dashboard</a>
           <label class="mut" style="display:inline-flex;align-items:center;gap:6px;font-size:12px">User
             <select id="user-sel" style="height:28px;border:1px solid var(--line);border-radius:4px;background:transparent;color:inherit;font:inherit">
               <option value="analyst_1">analyst_1 · Analyst (L1)</option>
@@ -204,7 +209,25 @@ const DM = {
   AUTO_CLOSE: { label: 'Auto-closed', cls: 'b-REJECT', dot: 'var(--bdot)', headline: 'Closed automatically (technical)' }
 };
 
+const REJECT_REASONS = {
+  RJ_AFF: 'Affordability — income and obligations do not allow the credit',
+  RJ_BIK: 'Credit bureau (BIK) information',
+  RJ_BIG: 'Economic information bureau (BIG / KRD) information',
+  RJ_RISK: 'Credit risk criteria not met',
+  RJ_ELIG: 'Eligibility criteria not met (age, residency, income source, employment period)',
+  RJ_GEN: 'General — unable to grant the credit'
+};
+const FOUR_EYES_AMOUNT = 50000;
+const NOTES = {};
+async function loadNotes(id) {
+  const r = await fetch(`/decisions/${id}/notes`);
+  NOTES[id] = r.ok ? (await r.json()).items : [];
+  const box = document.getElementById('notes-list');
+  if (box) box.innerHTML = NOTES[id].length ? NOTES[id].map((n) => `<li><span class="mut" style="font-size:12px">${esc(n.created_at)} · ${esc(n.author)}</span><div>${esc(n.body)}</div></li>`).join('')
+    : '<li class="mut">No internal notes yet.</li>';
+}
 let state = {
+  rejReason: '',
   theme: 'light',
   mode: 'simple',
   histOpen: true,
@@ -351,6 +374,7 @@ async function resolveCase(action) {
   const ctx = getContext();
   if (!ctx.cur) return;
   const payload = { analyst: ANALYST, action, note: state.just.trim() };
+  if (action === 'REJECT' || (action === 'OVERRIDE' && state.ovDec === 'REJECT')) payload.reject_reason = state.rejReason;
   if (action === 'OVERRIDE') payload.final_decision = state.ovDec;
 
   const res = await fetch(`/decisions/${ctx.cur.id}/resolve`, {
@@ -369,6 +393,7 @@ async function resolveCase(action) {
   state.msg = `Saved to SQLite for application #${updated.id} (status: ${updated.status}).`;
   state.just = '';
   state.ovDec = '';
+  state.rejReason = '';
   renderAll();
 }
 
@@ -568,6 +593,7 @@ function renderMain() {
     return;
   }
   if (state.mode === 'docs') { renderDocuments(cur); return; }
+  const second = cur.status === 'AWAITING_SECOND_APPROVAL';
 
   const M = state.modelInfo;
   const ta = Math.round((M.thresholds.approve_max_pd || 0.03) * 100);
@@ -646,15 +672,31 @@ function renderMain() {
       </section>
       <section class="sec" style="gap:12px">
         <h2>Analyst decision</h2>
+        ${second ? `<div class="four-eyes"><b>Four-eyes check.</b> Recommended for approval by <b>${esc(cur.recommended_by)}</b> on ${esc(cur.recommended_at)}${cur.analyst_note ? ` — “${esc(cur.analyst_note)}”` : ''}.
+          ${ANALYST === cur.recommended_by ? '<div>You recommended this case: a different user must confirm or reject it.</div>' : '<div>Confirm the approval or reject the case.</div>'}</div>`
+          : `<p class="mut" style="margin:0;font-size:12px">Path: claim → verify documents → internal notes → decision. Approvals of ${pln(FOUR_EYES_AMOUNT)} or more, or with exceptions, go to a second approver (four-eyes).</p>`}
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px">
-          <button class="btn btn-pri" type="button" id="act-approve">Approve</button>
-          <button class="btn btn-sec" type="button" id="act-reject">Reject</button>
-          <button class="btn btn-sec" type="button" id="act-escalate">Escalate</button>
-          <button class="btn btn-lnk" type="button" id="act-go-ov">Override decision…</button>
+          <button class="btn btn-pri" type="button" id="act-approve" ${second && ANALYST === cur.recommended_by ? 'disabled' : ''}>${second ? 'Confirm approval (2nd approver)' : 'Approve'}</button>
+          <button class="btn btn-sec" type="button" id="act-reject" ${second && ANALYST === cur.recommended_by ? 'disabled' : ''}>Reject</button>
+          ${second ? '' : `<button class="btn btn-sec" type="button" id="act-escalate">Escalate</button>
+          <button class="btn btn-lnk" type="button" id="act-go-ov">Override decision…</button>`}
         </div>
-        <label class="mut" for="just-s" style="font-size:12px">Justification (required for reject and for approvals with exceptions, min 10 characters)</label>
+        <label class="mut" for="rej-reason" style="font-size:12px">Reason shown to the client if rejected (basic reason only — your justification stays internal)</label>
+        <select id="rej-reason" style="height:32px;border:1px solid var(--line);border-radius:4px;background:transparent;color:inherit;font:inherit">
+          <option value="">— choose a reason —</option>
+          ${Object.entries(REJECT_REASONS).map(([k, v]) => `<option value="${k}" ${state.rejReason === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}
+        </select>
+        <label class="mut" for="just-s" style="font-size:12px">Justification (internal; required for reject and for approvals with exceptions, min 10 characters)</label>
         <textarea id="just-s" rows="2" style="width:100%">${esc(state.just)}</textarea>
         ${state.msg ? `<p role="status" class="mut" style="margin:0">${state.msg}</p>` : ''}
+      </section>
+      <section class="sec" style="gap:8px">
+        <h2>Internal notes <span class="mut" style="font-weight:400;font-size:12px">analysts only — never shown to the client</span></h2>
+        <ul id="notes-list" class="notes-list"><li class="mut">Loading…</li></ul>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input id="note-in" type="text" placeholder="e.g. Called the employer, employment confirmed" style="flex:1 1 260px;height:32px;border:1px solid var(--line);border-radius:4px;background:transparent;color:inherit;font:inherit;padding:0 8px">
+          <button class="btn btn-sec" type="button" id="note-add">Add note</button>
+        </div>
       </section>
     `;
   } else if (state.mode === 'adv') {
@@ -738,6 +780,9 @@ function renderMain() {
         <div style="max-width:640px">
           <label for="just" class="mut" style="display:block;margin-bottom:4px">Justification (required)</label>
           <textarea id="just" rows="3">${state.just}</textarea>
+          ${state.ovDec === 'REJECT' ? `<select id="rej-reason" aria-label="Reason shown to the client" style="height:32px;border:1px solid var(--line);border-radius:4px;background:transparent;color:inherit;font:inherit">
+            <option value="">— reason shown to the client —</option>
+            ${Object.entries(REJECT_REASONS).map(([k, v]) => `<option value="${k}" ${state.rejReason === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>` : ''}
         </div>
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px">
           <button class="btn btn-pri" type="button" id="save-ov" ${canSave ? '' : 'disabled'}>Save override</button>
@@ -794,6 +839,16 @@ function renderMain() {
   const fj = document.getElementById('flag-jump');
   if (fj) fj.onclick = () => { state.mode = 'adv'; state.focus = cur.top_risk_reason || ''; renderModeTabs(); renderMain(); };
 
+  const rr = document.getElementById('rej-reason');
+  if (rr) rr.onchange = (e) => { state.rejReason = e.target.value; };
+  if (document.getElementById('notes-list')) loadNotes(cur.id);
+  const na = document.getElementById('note-add');
+  if (na) na.onclick = async () => {
+    const body = document.getElementById('note-in').value.trim();
+    if (body.length < 3) return;
+    const r = await fetch(`/decisions/${cur.id}/notes`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ author: ANALYST, body }) });
+    if (r.ok) { document.getElementById('note-in').value = ''; loadNotes(cur.id); }
+  };
   const js = document.getElementById('just-s');
   if (js) js.oninput = (e) => { state.just = e.target.value; };
   const apBtn = document.getElementById('act-approve');

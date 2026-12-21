@@ -208,6 +208,7 @@ const STATUS_TEXT = {
   NEW: 'Submitted — waiting for a credit analyst.',
   IN_REVIEW: 'A credit analyst is reviewing your application.',
   ESCALATED: 'Your application is being reviewed by a senior credit officer.',
+  AWAITING_SECOND_APPROVAL: 'Your application is being confirmed by a second credit officer.',
   WAITING_FOR_ADDITIONAL_DOCUMENTS: 'The analyst asked for additional documents — see the messages below.',
   OFFER_PENDING: 'We have an offer for you.',
   DECIDED: 'A decision has been made.',
@@ -216,7 +217,7 @@ const STATUS_TEXT = {
   ON_HOLD: 'Your application needs correction.',
   WITHDRAWN: 'Application closed — offer declined.'
 };
-const OPEN_ST = ['AWAITING_DOCUMENTS', 'NEW', 'IN_REVIEW', 'WAITING_FOR_ADDITIONAL_DOCUMENTS'];
+const OPEN_ST = ['AWAITING_DOCUMENTS', 'NEW', 'IN_REVIEW', 'AWAITING_SECOND_APPROVAL', 'WAITING_FOR_ADDITIONAL_DOCUMENTS'];
 const CONSENT_TEXT = {
   GDPR: ['Personal data processing', 'Processing of your personal data to assess the application (GDPR art. 6).'],
   AML: ['AML / KYC identity check', 'Identity verification and anti-money-laundering screening (sanctions, PEP).'],
@@ -443,7 +444,7 @@ function renderResult(s) {
     const o = d.offer || { amount: s.amount, term: s.term_months };
     html = `<b>Approved.</b> ${pln(o.amount)} for ${o.term} months${o.instalment ? `, monthly instalment ${pln(o.instalment)}` : ''}.<div class="note" style="margin-top:6px">In a live system the agreement would now be sent for e-signature.</div>`;
   } else if (s.status === 'DECIDED') {
-    cls = 'r-b'; html = '<b>We are unable to grant the credit.</b><div class="note">You may reply in the messages below to request an explanation.</div>';
+    cls = 'r-b'; html = `<b>We are unable to grant the credit.</b><div style="margin-top:6px">${esc(d.client_message || 'You may reply in the messages below to request an explanation.')}</div>`;
   } else if (['AUTO_REJECTED', 'AUTO_CLOSED', 'ON_HOLD'].includes(s.status)) {
     cls = s.status === 'ON_HOLD' ? 'r-w' : 'r-b';
     html += d.client_message ? `<div style="margin-top:6px">${esc(d.client_message)}</div>` : '';
@@ -451,7 +452,7 @@ function renderResult(s) {
     cls = 'r-w';
     $('offer-box').innerHTML = `<div class="result r-w"><b>Your offer.</b> We cannot grant ${pln(d.requested_amount)} for ${d.requested_term} months, but we can offer:
       <div class="offer"><div class="mut">Amount<b>${pln(d.offer.amount)}</b></div><div class="mut">Term<b>${d.offer.term} months</b></div><div class="mut">Monthly instalment<b>${pln(d.offer.instalment)}</b></div></div></div>`;
-  } else if (['NEW', 'IN_REVIEW', 'ESCALATED', 'WAITING_FOR_ADDITIONAL_DOCUMENTS'].includes(s.status)) {
+  } else if (['NEW', 'IN_REVIEW', 'ESCALATED', 'AWAITING_SECOND_APPROVAL', 'WAITING_FOR_ADDITIONAL_DOCUMENTS'].includes(s.status)) {
     cls = 'r-w';
   }
   $('res-box').innerHTML = `<div class="result ${cls}">${html}</div>`;

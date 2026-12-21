@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>Credit Policy retail-2.1</title><style>
+<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>Credit Policy retail-2.2</title><style>
 @page { size: A4; margin: 16mm 14mm 16mm 14mm; }
 body { font: 10pt/1.45 'Segoe UI', Arial, sans-serif; color: #111827; }
 h1 { font-size: 20pt; color: #1e3a8a; border-bottom: 2px solid #1e3a8a; padding-bottom: 4px; page-break-before: always; }
@@ -17,7 +17,7 @@ pre code { background: none; }
 .cover p { font-size: 12pt; color: #4b5563; }
 .toc li { margin: 3px 0; }
 </style></head><body><div class="cover"><h1>Credit Risk Decision Engine</h1>
-<p><b>Retail Credit Policy retail-2.1</b><br>System guide · Credit policy · Routing test</p>
+<p><b>Retail Credit Policy retail-2.2</b><br>System guide · Credit policy · Routing test</p>
 <p style="font-size:10pt">Portfolio project — all identities, bureau data and documents are synthetic.</p></div>
 <h2 style="page-break-before:always">Contents</h2><ol class="toc">
 <li><b>Part I — How the system works</b>: components, life of an application, roles, glossary</li>
@@ -308,7 +308,7 @@ pre code { background: none; }
 </tbody>
 </table><h1>Part II — Retail Credit Policy</h1>
 <p><strong>Scope:</strong> unsecured retail lending — cash loan, consolidation loan, overdraft, credit card, 0% instalment loan, BNPL.
-<strong>Version:</strong> <code>retail-2.1</code> (2.0: <strong>Sigma / Alpha / Beta</strong> segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. <strong>2.1:</strong> affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
+<strong>Version:</strong> <code>retail-2.2</code> (<strong>2.2:</strong> analyst path with internal notes and four-eyes approval, basic rejection reason for analyst refusals, quality control of automatic decisions with a configurable sampling rate, portfolio dashboard. 2.0: <strong>Sigma / Alpha / Beta</strong> segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. <strong>2.1:</strong> affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
 <strong>Sources:</strong> Layers 0–2 adopted from the working specification (<code>docs/policy_L0_L2_source.pdf</code>); Layers 3–4 defined in this document.
 <strong>Engine:</strong> <code>backend/policy.py</code> (rules) + <code>backend/policy_config.py</code> (every parameter). Every number below has exactly one source in <code>policy_config.py</code>.</p>
 <p><strong>Design principles</strong></p>
@@ -1410,6 +1410,49 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 </tbody>
 </table>
 <p>An analyst below the required level cannot approve (the system blocks it) and must <strong>escalate</strong>. Approval also requires all required documents to be <code>VERIFIED</code>. Rejection requires a note (≥ 10 characters).</p>
+<h3>4.3a Analyst path and four-eyes principle</h3>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>What happens</th>
+<th>Who</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Claim</td>
+<td>Case taken from the public queue (status <code>IN_REVIEW</code>)</td>
+<td>Analyst with status <em>Available</em></td>
+</tr>
+<tr>
+<td>2. Verify</td>
+<td>Every required document reviewed (<code>VERIFIED</code> / <code>REJECTED</code>); additional documents may be requested from the client</td>
+<td>Analyst</td>
+</tr>
+<tr>
+<td>3. Internal notes</td>
+<td>Findings recorded in the case (e.g. phone call to the employer). Notes are <strong>internal</strong> — never shown to the client — and audited</td>
+<td>Any analyst</td>
+</tr>
+<tr>
+<td>4. Decision</td>
+<td>Approve / reject / escalate / override, with the DoA check above</td>
+<td>Analyst with sufficient authority</td>
+</tr>
+<tr>
+<td>5. Second approval</td>
+<td>Approval of <strong>≥ 50,000 PLN</strong> or with documentary <strong>exceptions</strong> is only a <em>recommendation</em> (status <code>AWAITING_SECOND_APPROVAL</code>). A <strong>different user</strong> with sufficient authority confirms or rejects it; the first approver cannot confirm their own case</td>
+<td>Second approver</td>
+</tr>
+<tr>
+<td>6. Client message</td>
+<td>Approval: amount and term. Rejection: the <strong>basic reason</strong> chosen by the analyst (4.5), without rule details</td>
+<td>System</td>
+</tr>
+</tbody>
+</table>
+<p>Every step is written to the append-only audit log (<code>APPROVAL_RECOMMENDED</code>, <code>APPROVAL_CONFIRMED</code>, <code>NOTE_ADDED</code>, <code>CASE_RESOLVED</code>).</p>
 <h3>4.4 Rejection codes (complete list)</h3>
 <table>
 <thead>
@@ -1613,6 +1656,44 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 </tbody>
 </table>
 <p>Every automated refusal also carries: <em>"This decision was made automatically. You have the right to obtain human intervention, to express your point of view and to contest the decision — reply in the application chat."</em></p>
+<p><strong>Analyst refusals.</strong> The analyst must choose one basic reason (RJ_AFF, RJ_BIK, RJ_BIG, RJ_RISK, RJ_ELIG, RJ_GEN); the client receives that message plus: <em>"This decision was made by a credit analyst. You may reply in the application chat to request an explanation of the creditworthiness assessment."</em> The analyst's justification and notes stay internal. A detailed explanation is given only on the client's request (art. 70a Banking Law).</p>
+<h3>4.6 Quality control of automatic decisions</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Population</td>
+<td>Decisions made by the engine without an analyst: STP approvals (incl. accepted counter-offers) and automatic rejections. Technical closures (DQ_005) are excluded</td>
+</tr>
+<tr>
+<td>Sampling rate</td>
+<td><strong>5 %</strong> by default; set by a credit manager (level 3+) in the <em>Quality control</em> tab; every change is audited</td>
+</tr>
+<tr>
+<td>Draw</td>
+<td>Deterministic and uniform: a hash of the application id below the rate. Reproducible, cannot be picked by hand</td>
+</tr>
+<tr>
+<td>Reviewer</td>
+<td>Senior analyst (level 2+), independent of the engine</td>
+</tr>
+<tr>
+<td>Result</td>
+<td><em>Agree</em> or <em>Disagree</em>; <em>Disagree</em> needs a finding category (data, policy rule, affordability, fraud signal, other) and a note ≥ 10 characters</td>
+</tr>
+<tr>
+<td>Use</td>
+<td>Agreement rate is shown on the dashboard; disagreements feed policy and model reviews (Appendix F)</td>
+</tr>
+</tbody>
+</table>
+<h3>4.7 Portfolio dashboard</h3>
+<p>The dashboard shows, live from the database: number of applications, approval rate, straight-through share, share sent to analysts, open queue, QC agreement; the route of every application; model PD by route; volume per day; approval rate by segment; decisive rules of automatic rejections; analyst triggers; reasons given to clients; analyst work (decisions, overrides, four-eyes approvals, median time to decision); product mix. <strong>Every figure states its definition and the number of applications behind it</strong>, and every chart has a data table.</p>
 <hr />
 <h2>Appendix A — Every situation and the engine's answer</h2>
 <table>

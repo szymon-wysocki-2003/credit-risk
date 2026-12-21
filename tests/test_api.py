@@ -187,7 +187,7 @@ def test_blacklist_is_permanent_and_blocks_new_applications():
     # cannot be undone or changed
     assert client.post(f"/decisions/{dec_id}/client-flag", json={"action": "BYPASS", "reason": "Trying to whitelist"}).status_code == 409
     # close the open case, then a new application is auto-rejected
-    assert client.post(f"/decisions/{dec_id}/resolve", json={"action": "REJECT", "note": "Fraud confirmed by analyst"}).status_code == 200
+    assert client.post(f"/decisions/{dec_id}/resolve", json={"action": "REJECT", "note": "Fraud confirmed by analyst", "reject_reason": "RJ_GEN"}).status_code == 200
     r2, _ = new_app("UOP", ident)
     assert r2.json()["status"] == "AUTO_REJECTED"
     items = client.get("/decisions").json()["items"]
@@ -256,7 +256,15 @@ def test_doa_and_document_gate():
     for doc in client.get(f"/decisions/{dec_id}/documents").json()["documents"]:
         client.post(f"/documents/{doc['id']}/review", json={"status": "VERIFIED"})
     ok = client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "manager_1", "action": "APPROVE"})
-    assert ok.status_code == 200 and ok.json()["final_decision"] == "APPROVE"
+    # 130k >= four-eyes threshold: the first approval is only a recommendation
+    assert ok.status_code == 200 and ok.json()["status"] == "AWAITING_SECOND_APPROVAL"
+    assert client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "manager_1", "action": "APPROVE"}).status_code == 409
+    assert client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "senior_1", "action": "APPROVE"}).status_code == 403
+    ok = client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "committee_1", "action": "APPROVE", "note": "Second check OK"})
+    assert ok.status_code == 200 and ok.json()["status"] == "DECIDED" and ok.json()["final_decision"] == "APPROVE"
+    assert ok.json()["recommended_by"] == "manager_1" and ok.json()["decided_by"] == "committee_1"
+    events = [e["action"] for e in client.get(f"/decisions/{dec_id}/audit").json()["items"]]
+    assert "APPROVAL_RECOMMENDED" in events and "APPROVAL_CONFIRMED" in events
 
 
 def test_audit_log_records_workflow_and_is_append_only():
@@ -294,3 +302,65 @@ def test_only_sample_documents_accepted():
                                   files={"file": ("real.pdf", data, "application/pdf")})
     assert up(b"%PDF-1.4\n%real document\n").status_code == 415
     assert up(PDF).status_code == 200
+
+
+def _manual_case(**over):
+    r, ident = new_app(**over)
+    dec_id = r.json()["decision_id"]
+    upload_required(dec_id, ident)
+    assert client.post(f"/client/applications/{dec_id}/submit", json=ident).json()["status"] == "NEW"
+    return dec_id, ident
+
+
+def test_analyst_reject_needs_basic_reason_shown_to_client():
+    dec_id, ident = _manual_case()
+    client.post(f"/decisions/{dec_id}/claim", json={"analyst": "analyst_1"})
+    body = {"analyst": "analyst_1", "action": "REJECT", "note": "Income not confirmed by statements"}
+    assert client.post(f"/decisions/{dec_id}/resolve", json=body).status_code == 422          # no reason
+    assert client.post(f"/decisions/{dec_id}/resolve", json={**body, "reject_reason": "HS_003"}).status_code == 422
+    r = client.post(f"/decisions/{dec_id}/resolve", json={**body, "reject_reason": "RJ_AFF"})
+    assert r.status_code == 200 and r.json()["client_reason"] == "RJ_AFF"
+    q = {"pesel": ident["pesel"], "id_number": ident["id_number"]}
+    msg = client.get(f"/client/applications/{dec_id}", params=q).json()["decision"]["client_message"]
+    assert msg.startswith("Your current income and obligations") and "credit analyst" in msg
+    assert "Income not confirmed" not in msg                                                      # internal note stays internal
+
+
+def test_small_approval_needs_no_second_approver_and_notes_are_internal():
+    dec_id, ident = _manual_case()
+    client.post(f"/decisions/{dec_id}/claim", json={"analyst": "analyst_1"})
+    assert client.post(f"/decisions/{dec_id}/notes", json={"author": "analyst_1", "body": "Called employer, confirmed."}).status_code == 200
+    assert client.post(f"/decisions/{dec_id}/notes", json={"author": "client", "body": "hello there"}).status_code == 403
+    assert client.get(f"/decisions/{dec_id}/notes").json()["count"] == 1
+    for doc in client.get(f"/decisions/{dec_id}/documents").json()["documents"]:
+        client.post(f"/documents/{doc['id']}/review", json={"status": "VERIFIED"})
+    r = client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "manager_1", "action": "APPROVE"})   # PEP -> level 3
+    assert r.json()["status"] == "DECIDED" and r.json()["recommended_by"] is None
+    msgs = client.get(f"/client/applications/{dec_id}/messages", params={"pesel": ident["pesel"], "id_number": ident["id_number"]}).json()
+    assert "Called employer" not in str(msgs)
+
+
+def test_qc_sampling_rate_and_review():
+    from backend.oversight import in_qc_sample
+    assert sum(in_qc_sample(i, 0.05) for i in range(1, 20001)) / 20000 == pytest.approx(0.05, abs=0.005)
+    assert client.post("/qc/rate", json={"user": "senior_1", "rate": 1.0}).status_code == 403
+    assert client.post("/qc/rate", json={"user": "manager_1", "rate": 1.0}).status_code == 200
+    r, ident = new_app(scenario="CLEAN_PRIME", amount=8000)
+    dec_id = r.json()["decision_id"]
+    upload_required(dec_id, ident)
+    client.post(f"/client/applications/{dec_id}/submit", json=ident)
+    qc = client.get("/qc/data").json()
+    assert qc["rate"] == 1.0 and any(i["id"] == dec_id for i in qc["items"])
+    assert client.post(f"/qc/{dec_id}", json={"reviewer": "analyst_1", "result": "AGREE"}).status_code == 403
+    assert client.post(f"/qc/{dec_id}", json={"reviewer": "senior_1", "result": "DISAGREE"}).status_code == 422
+    assert client.post(f"/qc/{dec_id}", json={"reviewer": "senior_1", "result": "AGREE"}).status_code == 200
+    assert client.post(f"/qc/{dec_id}", json={"reviewer": "senior_1", "result": "AGREE"}).status_code == 409
+    assert client.get("/qc/data").json()["agreement_rate"] == 1.0
+    client.post("/qc/rate", json={"user": "manager_1", "rate": 0.05})
+
+
+def test_dashboard_is_consistent():
+    d = client.get("/dashboard/data").json()
+    assert sum(x["value"] for x in d["routes"]) == d["n"]
+    assert sum(sum(v for k, v in b.items() if k != "band") for b in d["pd_bands"]) == d["n"]
+    assert all(k["definition"] for k in d["kpi"])

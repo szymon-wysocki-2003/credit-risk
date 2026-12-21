@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard · Credit Risk Decision Engine</title>
+<link rel="stylesheet" href="/static/shared.css">
+<style>
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .kpi b { font-size: 26px; font-weight: 600; line-height: 1.1; }
+  .kpi .def { font-size: 12px; color: var(--mut); }
+  .how { font-size: 12px; color: var(--mut); margin: 0; }
+  .stack { display: flex; height: 28px; gap: 2px; }
+  .stack > div { min-width: 2px; border-radius: 4px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; list-style: none; margin: 0; padding: 0; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .hbar { display: grid; grid-template-columns: minmax(120px, 42%) 1fr 48px; gap: 6px 10px; align-items: center; font-size: 12px; }
+  .hbar .track { height: 14px; }
+  .hbar .fill { height: 100%; background: var(--s1); border-radius: 0 4px 4px 0; min-width: 2px; }
+  .cols { display: flex; align-items: flex-end; gap: 8px; height: 170px; border-bottom: 1px solid var(--line); }
+  .col { flex: 1; max-width: 56px; display: flex; flex-direction: column-reverse; gap: 2px; height: 100%; }
+  .col > div:first-child { border-radius: 0 0 0 0; }
+  .col > div:last-child { border-radius: 4px 4px 0 0; }
+  .xl { display: flex; gap: 8px; font-size: 11px; color: var(--mut); }
+  .xl span { flex: 1; max-width: 56px; text-align: center; }
+  details summary { cursor: pointer; font-size: 12px; color: var(--acc); }
+  details table { margin-top: 6px; font-size: 12px; }
+  #tip { position: fixed; pointer-events: none; background: var(--fg); color: var(--bg); padding: 4px 8px; border-radius: 4px; font-size: 12px; display: none; z-index: 10; }
+  [data-tip] { cursor: default; }
+  [data-tip]:hover { outline: 2px solid var(--fg); outline-offset: 1px; }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header><div class="wrap hdr-in">
+    <h1>Portfolio dashboard <span class="mut" id="sub" style="font-weight:400;font-size:13px"></span></h1>
+    <nav>
+      <a class="lnk" href="/panel">Analyst panel</a><a class="lnk" href="/">Case review</a>
+      <a class="lnk" href="/qc">Quality control</a><a class="lnk on" href="/dashboard">Dashboard</a>
+    </nav>
+  </div></header>
+  <main class="wrap" style="display:flex;flex-direction:column;gap:18px;padding-top:16px;padding-bottom:40px">
+    <div style="display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center">
+      <label class="mut"><input type="checkbox" id="inc-sample" checked style="height:auto"> include sample data</label>
+      <button class="btn" type="button" id="reload">Refresh</button>
+      <span class="mut" style="font-size:12px">Every figure is computed live from the application database. Each tile and chart states its definition and the number of applications (n) behind it.</span>
+    </div>
+    <section class="kpis" id="kpis"></section>
+    <section class="card">
+      <h2>Where applications end up</h2>
+      <p class="how" id="def-routes"></p>
+      <div class="stack" id="routes"></div>
+      <ul class="legend" id="routes-leg"></ul>
+      <details><summary>Data table</summary><table class="t" id="routes-tbl"></table></details>
+    </section>
+    <div class="grid">
+      <section class="card">
+        <h2>Model PD by route</h2>
+        <p class="how" id="def-pd"></p>
+        <div class="cols" id="pd"></div><div class="xl" id="pd-x"></div>
+        <details><summary>Data table</summary><table class="t" id="pd-tbl"></table></details>
+      </section>
+      <section class="card">
+        <h2>Applications per day</h2>
+        <p class="how">Applications created per day (last 14 days with activity).</p>
+        <div class="cols" id="daily"></div><div class="xl" id="daily-x"></div>
+        <details><summary>Data table</summary><table class="t" id="daily-tbl"></table></details>
+      </section>
+      <section class="card">
+        <h2>Approval rate by segment</h2>
+        <p class="how">Approved / final decisions within each risk segment (internal score). n = applications in the segment.</p>
+        <div id="seg"></div>
+      </section>
+      <section class="card">
+        <h2>Why the engine rejects</h2>
+        <p class="how" id="def-rej"></p>
+        <div id="rej"></div>
+      </section>
+      <section class="card">
+        <h2>What sends cases to an analyst</h2>
+        <p class="how">Analyst triggers raised by the policy (one application can raise several).</p>
+        <div id="trig"></div>
+      </section>
+      <section class="card">
+        <h2>Reason the client is told</h2>
+        <p class="how" id="def-cr"></p>
+        <div id="cr"></div>
+      </section>
+      <section class="card">
+        <h2>Analyst work</h2>
+        <p class="how" id="def-4e"></p>
+        <table class="t" id="an"></table>
+      </section>
+      <section class="card">
+        <h2>Product mix</h2>
+        <p class="how">Applications by product.</p>
+        <div id="prod"></div>
+      </section>
+    </div>
+  </main>
+  <div id="tip" role="tooltip"></div>
+</div>
+<script>
+try { const t = localStorage.getItem('cr-theme'); if (t) document.getElementById('app').dataset.theme = t; } catch (e) {}
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ROUTE_COLOR = { 'STP approval': 'var(--s1)', 'Counter-offer': 'var(--s2)', 'Analyst': 'var(--s3)',
+  'Automatic rejection': 'var(--s4)', 'Hold (data correction)': 'var(--s5)', 'In progress': 'var(--s6)' };
+const pct = (a, b) => b ? (100 * a / b).toFixed(1) + ' %' : '—';
+const tbl = (head, rows) => `<thead><tr>${head.map((h, i) => `<th class="${i ? 'num' : ''}">${esc(h)}</th>`).join('')}</tr></thead>`
+  + `<tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td class="${i ? 'num' : ''}">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+
+function hbars(el, items, total, labelFn) {
+  const max = Math.max(1, ...items.map((i) => i.value));
+  $(el).innerHTML = items.length ? `<div class="hbar">${items.map((i) => `
+    <span title="${esc(i.code || '')}">${esc(labelFn ? labelFn(i) : i.label)}</span>
+    <div class="track"><div class="fill" style="width:${100 * i.value / max}%" data-tip="${esc(i.label)}: ${i.value}${total ? ' (' + pct(i.value, total) + ')' : ''}"></div></div>
+    <span class="num">${i.value}</span>`).join('')}</div>` : '<p class="mut" style="margin:0">No data yet.</p>';
+}
+
+function cols(el, xEl, tblEl, groups, keys, colorOf, head) {
+  const tot = groups.map((g) => keys.reduce((s, k) => s + (g.values[k] || 0), 0));
+  const max = Math.max(1, ...tot);
+  $(el).innerHTML = groups.map((g, gi) => `<div class="col">${keys.filter((k) => g.values[k]).map((k) =>
+    `<div style="height:${100 * g.values[k] / max}%;background:${colorOf(k)}" data-tip="${esc(g.label)} · ${esc(k)}: ${g.values[k]}"></div>`).join('')}</div>`).join('');
+  $(xEl).innerHTML = groups.map((g, i) => `<span>${esc(g.label)}<br><b style="color:var(--fg)">${tot[i]}</b></span>`).join('');
+  $(tblEl).innerHTML = tbl(head, groups.map((g, i) => [g.label, ...keys.map((k) => g.values[k] || 0), tot[i]].slice(0, head.length)));
+}
+
+async function load() {
+  const d = await (await fetch(`/dashboard/data?include_sample=${$('inc-sample').checked}`)).json();
+  $('sub').textContent = `· policy ${d.policy_version} · ${d.generated_at} UTC · n = ${d.n}`;
+  $('kpis').innerHTML = d.kpi.map((k) => `<div class="card kpi"><span class="mut">${esc(k.label)}</span>
+    <b>${k.value == null ? '—' : k.value.toLocaleString('en-US') + (k.unit ? ' ' + k.unit : '')}</b>
+    <span class="def">${esc(k.definition)}${k.n != null ? ` n = ${k.n}.` : ''}</span></div>`).join('');
+
+  $('def-routes').textContent = d.definitions.routes;
+  const rt = d.routes.filter((r) => r.value);
+  $('routes').innerHTML = rt.map((r) => `<div style="flex:${r.value};background:${ROUTE_COLOR[r.label]}" data-tip="${esc(r.label)}: ${r.value} (${pct(r.value, d.n)})"></div>`).join('');
+  $('routes-leg').innerHTML = d.routes.map((r) => `<li><i style="background:${ROUTE_COLOR[r.label]}"></i>${esc(r.label)} <b>${pct(r.value, d.n)}</b> <span class="mut">(${r.value})</span></li>`).join('');
+  $('routes-tbl').innerHTML = tbl(['Route', 'Applications', 'Share'], d.routes.map((r) => [r.label, r.value, pct(r.value, d.n)]));
+
+  $('def-pd').textContent = d.definitions.pd_bands + ' Colours as in the route bar above.';
+  const keys = d.routes.map((r) => r.label);
+  cols('pd', 'pd-x', 'pd-tbl', d.pd_bands.map((b) => ({ label: b.band, values: b })), keys, (k) => ROUTE_COLOR[k], ['PD band', ...keys, 'Total']);
+  cols('daily', 'daily-x', 'daily-tbl', d.daily.map((x) => ({ label: x.day.slice(5), values: { Applications: x.value } })), ['Applications'], () => 'var(--s1)', ['Day', 'Applications']);
+
+  $('seg').innerHTML = d.segments.length ? `<div class="hbar">${d.segments.map((s) => `
+    <span>${esc(s.label)} <span class="mut">n = ${s.n}</span></span>
+    <div class="track"><div class="fill" style="width:${s.approval_rate || 0}%" data-tip="${esc(s.label)}: ${s.approval_rate ?? '—'} % approved of ${s.decided} decided"></div></div>
+    <span class="num">${s.approval_rate == null ? '—' : s.approval_rate + ' %'}</span>`).join('')}</div>` : '<p class="mut" style="margin:0">No data yet.</p>';
+
+  $('def-rej').textContent = d.definitions.reject_codes;
+  const nRej = d.routes.find((r) => r.label === 'Automatic rejection').value;
+  hbars('rej', d.reject_codes, nRej, (i) => `${i.code} · ${i.label}`);
+  hbars('trig', d.triggers, d.n, (i) => `${i.code} · ${i.label}`);
+  $('def-cr').textContent = d.definitions.client_reasons;
+  hbars('cr', d.client_reasons, d.client_reasons.reduce((s, x) => s + x.value, 0));
+  hbars('prod', d.products, d.n);
+
+  $('def-4e').textContent = d.definitions.four_eyes;
+  const a = d.analyst;
+  $('an').innerHTML = tbl(['Metric', 'Value'], [
+    ['Decided by analysts', a.decided],
+    ['Analyst approval rate', a.approval_rate == null ? '—' : a.approval_rate + ' %'],
+    ['Overrides of the engine recommendation', a.override_rate == null ? '—' : a.override_rate + ' %'],
+    ['Approved with a second approver (four-eyes)', a.four_eyes],
+    ['Median time to decision', a.median_hours == null ? '—' : a.median_hours + ' h'],
+    ['Internal notes written', a.notes],
+    ['QC sample / reviewed', `${d.qc.sampled} / ${d.qc.reviewed} (rate ${Math.round(d.qc.rate * 100)} %)`],
+  ]);
+}
+
+const tip = $('tip');
+document.addEventListener('mousemove', (e) => {
+  const t = e.target.closest('[data-tip]');
+  if (!t) { tip.style.display = 'none'; return; }
+  tip.textContent = t.dataset.tip; tip.style.display = 'block';
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+});
+$('inc-sample').onchange = load; $('reload').onclick = load;
+load();
+</script>
+</body>
+</html>

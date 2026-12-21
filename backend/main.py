@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from backend.oversight import router as oversight_router, init_oversight_schema
 from backend.db import DB_PATH, audit, get_conn, init_audit_schema, now_utc
 from backend.documents import (
     documents_summary,
@@ -95,6 +96,9 @@ def init_db() -> None:
             ("risk_grade", "TEXT"),
             ("required_authority", "INTEGER"),
             ("channel", "TEXT"),
+            ("recommended_by", "TEXT"),
+            ("recommended_at", "TEXT"),
+            ("client_reason", "TEXT"),
         ]
         for col, col_def in migrations:
             if col not in existing_cols:
@@ -125,6 +129,7 @@ def init_db() -> None:
         init_documents_schema(conn)
         init_workflow_schema(conn)
         init_audit_schema(conn)
+        init_oversight_schema(conn)
         conn.commit()
 
 
@@ -158,6 +163,9 @@ def serialize_decision(r: sqlite3.Row) -> Dict[str, Any]:
         "term_months": r["term_months"],
         "risk_grade": r["risk_grade"],
         "required_authority": r["required_authority"],
+        "recommended_by": r["recommended_by"],
+        "recommended_at": r["recommended_at"],
+        "client_reason": r["client_reason"],
         "channel": r["channel"],
     }
 
@@ -211,6 +219,7 @@ def save_decision(
 init_db()
 app.include_router(documents_router)
 app.include_router(workflow_router)
+app.include_router(oversight_router)
 app.include_router(applications_router)
 from backend.sample_generator import router as sample_router  # noqa: E402
 app.include_router(sample_router)
@@ -266,6 +275,7 @@ class ResolveRequest(BaseModel):
     action: str = Field(..., description="ACCEPT, ESCALATE, or OVERRIDE")
     final_decision: Optional[str] = Field(default=None, description="Required for OVERRIDE")
     note: str = Field(default="", max_length=1000)
+    reject_reason: Optional[str] = Field(default=None, description="Basic reason shown to the client (RJ_*) for REJECT")
 
 
 class MessageRequest(BaseModel):
@@ -302,6 +312,21 @@ def serve_panel():
     if not PANEL_PATH.exists():
         raise HTTPException(status_code=404, detail="Missing backend/panel.html")
     return FileResponse(PANEL_PATH)
+
+
+@app.get("/static/shared.css", include_in_schema=False)
+def shared_css():
+    return FileResponse(BASE_DIR / "shared.css", media_type="text/css")
+
+
+@app.get("/qc", include_in_schema=False)
+def qc_page():
+    return FileResponse(BASE_DIR / "qc.html")
+
+
+@app.get("/dashboard", include_in_schema=False)
+def dashboard_page():
+    return FileResponse(BASE_DIR / "dashboard.html")
 
 
 @app.get("/client", include_in_schema=False)
@@ -492,6 +517,11 @@ def release_decision(decision_id: int):
     return serialize_decision(updated)
 
 
+def needs_four_eyes(row, pol) -> bool:
+    """Four-eyes principle: analyst approvals at / above FOUR_EYES_AMOUNT or with documentary exceptions."""
+    return float(row["amount"] or 0) >= C.FOUR_EYES_AMOUNT or bool(pol.get("exceptions_required"))
+
+
 TERMINAL_STATUSES = {"DECIDED", "AUTO_REJECTED", "AUTO_CLOSED", "WITHDRAWN", "ON_HOLD"}
 
 
@@ -511,6 +541,11 @@ def resolve_decision(decision_id: int, payload: ResolveRequest):
             raise HTTPException(status_code=409, detail=f"Application is already {row['status']}.")
 
         model_dec = row["decision"]
+        second = row["status"] == "AWAITING_SECOND_APPROVAL"
+        if second and payload.analyst == row["recommended_by"]:
+            raise HTTPException(status_code=409, detail="Four-eyes principle: the second approval must come from a different user.")
+        if second and action not in ("APPROVE", "REJECT"):
+            raise HTTPException(status_code=422, detail="Second approver: confirm (APPROVE) or REJECT.")
         if action == "ESCALATE":
             new_status, final_dec = "ESCALATED", row["final_decision"]
         else:
@@ -548,6 +583,20 @@ def resolve_decision(decision_id: int, payload: ResolveRequest):
                 summ = documents_summary(conn, decision_id, row["employment_type"])
                 if summ["required"] and not summ["all_required_verified"]:
                     raise HTTPException(status_code=409, detail="All required documents must be VERIFIED before approval.")
+                if not second and needs_four_eyes(row, pol):
+                    conn.execute("""UPDATE decisions SET status = 'AWAITING_SECOND_APPROVAL', recommended_by = ?, recommended_at = ?,
+                                    analyst_note = ?, assigned_to = NULL WHERE id = ?""",
+                                 (payload.analyst, now_utc(), note or None, decision_id))
+                    audit(conn, payload.analyst, 'ANALYST', 'APPROVAL_RECOMMENDED', decision_id, authority_level=level,
+                          amount=row["amount"], note=note or None, rule="four-eyes")
+                    updated = conn.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone()
+                    conn.commit()
+                    return serialize_decision(updated)
+            reason = None
+            if final_dec == "REJECT":
+                reason = (payload.reject_reason or "").upper()
+                if reason not in C.ANALYST_REJECT_REASONS:
+                    raise HTTPException(status_code=422, detail=f"Choose the reason shown to the client: {', '.join(C.ANALYST_REJECT_REASONS)}.")
 
         conn.execute(
             """
@@ -556,18 +605,24 @@ def resolve_decision(decision_id: int, payload: ResolveRequest):
                 final_decision = ?, analyst_note = ?, decided_at = ?, decided_by = ?
             WHERE id = ?
             """,
-            (new_status, new_status, payload.analyst, final_dec, note or None, now_utc(),
-             payload.analyst if new_status == "DECIDED" else None, decision_id),
+            (new_status, new_status, payload.analyst, final_dec,
+             (f"{row['analyst_note']} | 2nd: {note}" if second and row["analyst_note"] and note else note or row["analyst_note"] if second else note or None),
+             now_utc(), payload.analyst if new_status == "DECIDED" else None, decision_id),
         )
+        if new_status == "DECIDED" and final_dec == "REJECT":
+            conn.execute("UPDATE decisions SET client_reason = ? WHERE id = ?", (reason, decision_id))
         if new_status == "DECIDED" and row["client_id"]:
             from backend.workflow import add_message as wf_msg
             if final_dec == "APPROVE":
                 wf_msg(conn, decision_id, payload.analyst, "ANALYST",
                        f"Your application has been approved by our credit analyst: {row['amount'] or 0:,.0f} PLN for {row['term_months']} months.")
             elif final_dec == "REJECT":
-                wf_msg(conn, decision_id, payload.analyst, "ANALYST", C.REASON_MESSAGES["RJ_GEN"])
-        audit(conn, payload.analyst, 'ANALYST', 'CASE_RESOLVED', decision_id, action=action, authority_level=level,
-              model_decision=model_dec, final_decision=final_dec, status=new_status, note=note or None)
+                wf_msg(conn, decision_id, payload.analyst, "ANALYST",
+                       C.REASON_MESSAGES[reason] + " " + C.HUMAN_DECISION_NOTE)
+        audit(conn, payload.analyst, 'ANALYST', 'APPROVAL_CONFIRMED' if second and final_dec == "APPROVE" else 'CASE_RESOLVED',
+              decision_id, action=action, authority_level=level, model_decision=model_dec, final_decision=final_dec,
+              status=new_status, note=note or None, reject_reason=reason if final_dec == "REJECT" else None,
+              first_approver=row["recommended_by"] if second else None)
         updated = conn.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone()
         conn.commit()
     return serialize_decision(updated)

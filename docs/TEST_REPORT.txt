@@ -15,6 +15,10 @@ tests/test_api.py::test_doa_and_document_gate PASSED
 tests/test_api.py::test_audit_log_records_workflow_and_is_append_only PASSED
 tests/test_api.py::test_sample_generator_covers_scenarios PASSED
 tests/test_api.py::test_only_sample_documents_accepted PASSED
+tests/test_api.py::test_analyst_reject_needs_basic_reason_shown_to_client PASSED
+tests/test_api.py::test_small_approval_needs_no_second_approver_and_notes_are_internal PASSED
+tests/test_api.py::test_qc_sampling_rate_and_review PASSED
+tests/test_api.py::test_dashboard_is_consistent PASSED
 tests/test_consistency.py::test_trigger_table_matches_config PASSED
 tests/test_consistency.py::test_exception_table_matches_config PASSED
 tests/test_consistency.py::test_rejection_table_covers_every_reason_mapping PASSED
@@ -58,6 +62,7 @@ tests/test_edge_cases.py::test_housing_and_instalments_are_required PASSED
 tests/test_edge_cases.py::test_declared_instalments_higher_of_bureau_and_declaration PASSED
 tests/test_edge_cases.py::test_income_used_never_above_declaration PASSED
 tests/test_edge_cases.py::test_declared_revolving_limits PASSED
+tests/test_edge_cases.py::test_alimony_and_800_plus_are_not_income PASSED
 tests/test_policy.py::test_stp_approve PASSED
 tests/test_policy.py::test_hold_and_identity PASSED
 tests/test_policy.py::test_hard_stops PASSED
@@ -72,4 +77,4 @@ tests/test_policy.py::test_bureau_error_paths PASSED
 tests/test_policy.py::test_prescreen_and_documents PASSED
 tests/test_policy.py::test_exposure_cap_is_never_exceeded PASSED
 tests/test_policy.py::test_bureau_fault_names_source PASSED
-============================= 74 passed in 51.09s =============================
+============================= 79 passed in 51.79s =============================

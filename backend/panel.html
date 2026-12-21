@@ -156,6 +156,8 @@
           </select></label>
         <a class="lnk" href="/client" target="_blank" rel="noopener">Client portal</a>
         <a class="lnk" href="/">Case review</a>
+        <a class="lnk" href="/qc">Quality control</a>
+        <a class="lnk" href="/dashboard">Dashboard</a>
         <div role="group" aria-label="Theme" class="theme-grp" id="theme-grp"></div>
       </div>
     </div>
@@ -509,15 +511,17 @@ function renderStatus() {
 function renderTables() {
   const getClient = clientMap(state.items);
   const canTake = state.curStatus === 'avail';
-  const free = state.items.filter((d) => d.status === 'NEW' || (d.status === 'ESCALATED' && MY_LEVEL >= 2)).sort((a, b) => a.id - b.id);
   const lvlOf = (d) => d.required_authority || (d.policy || {}).required_authority || 1;
-  const FILTERS = { ALL: () => true, MINE: (d) => lvlOf(d) <= MY_LEVEL, ESCALATED: (d) => d.status === 'ESCALATED', SAMPLE: (d) => d.is_sample };
+  const SECOND = 'AWAITING_SECOND_APPROVAL';
+  const free = state.items.filter((d) => d.status === 'NEW' || (d.status === 'ESCALATED' && MY_LEVEL >= 2)
+    || (d.status === SECOND && d.recommended_by !== ANALYST && lvlOf(d) <= MY_LEVEL)).sort((a, b) => a.id - b.id);
+  const FILTERS = { ALL: () => true, MINE: (d) => lvlOf(d) <= MY_LEVEL, ESCALATED: (d) => d.status === 'ESCALATED', SECOND: (d) => d.status === SECOND, SAMPLE: (d) => d.is_sample };
   if (!FILTERS[state.filter]) state.filter = 'ALL';
   const countOf = (f) => free.filter(FILTERS[f]).length;
 
   const ft = document.getElementById('filter-tabs');
   ft.innerHTML = '';
-  [['ALL', 'All'], ['MINE', 'Within my authority'], ['ESCALATED', 'Escalated'], ['SAMPLE', 'Sample data']].forEach(([k, lbl]) => {
+  [['ALL', 'All'], ['MINE', 'Within my authority'], ['ESCALATED', 'Escalated'], ['SECOND', 'Second approval'], ['SAMPLE', 'Sample data']].forEach(([k, lbl]) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'tab' + (state.filter === k ? ' on' : '');
@@ -543,13 +547,13 @@ function renderTables() {
       const m = DM[d.decision] || { label: d.decision, cls: '' };
       const flag = FLAGS[d.top_risk_reason] || d.top_risk_reason || '—';
       return `<tr>
-        <td><span style="font-weight:500">#${d.id}</span> <span class="mut">${esc(d.client_name || getClient(d))}</span>${flagBadges(d)}${sampleBadge(d)}${d.status === 'ESCALATED' ? '<div><span class="badge b-REJECT" style="font-size:11px">ESCALATED</span></div>' : ''}</td>
+        <td><span style="font-weight:500">#${d.id}</span> <span class="mut">${esc(d.client_name || getClient(d))}</span>${flagBadges(d)}${sampleBadge(d)}${d.status === 'ESCALATED' ? '<div><span class="badge b-REJECT" style="font-size:11px">ESCALATED</span></div>' : ''}${d.status === SECOND ? `<div><span class="badge b-MANUAL_REVIEW" style="font-size:11px">2ND APPROVAL · by ${esc(d.recommended_by)}</span></div>` : ''}</td>
         <td>${requestCell(d)}</td>
         <td style="text-align:right;white-space:nowrap">${fmtPct(d.pd_percent)}</td>
         <td>${gradeCell(d)}</td>
         <td>${docsCell(d)}</td>
         <td class="mut">${fmtTime(d.created_at)}</td>
-        <td style="text-align:right"><button class="btn btn-sec" type="button" ${!canTake ? 'disabled' : ''} onclick="claimOne(${d.id})">Claim</button></td>
+        <td style="text-align:right">${d.status === SECOND ? `<a class="btn btn-sec" href="/?id=${d.id}">Review</a>` : `<button class="btn btn-sec" type="button" ${!canTake ? 'disabled' : ''} onclick="claimOne(${d.id})">Claim</button>`}</td>
       </tr>`;
     }).join('');
   }

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quality Control · Credit Risk Decision Engine</title>
+<link rel="stylesheet" href="/static/shared.css">
+<style>
+  .rate-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .stat b { display: block; font-size: 22px; font-weight: 600; }
+  .rev-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header><div class="wrap hdr-in">
+    <h1>Quality control <span class="mut" style="font-weight:400;font-size:13px">automatic decisions</span></h1>
+    <nav>
+      <a class="lnk" href="/panel">Analyst panel</a><a class="lnk" href="/">Case review</a>
+      <a class="lnk on" href="/qc">Quality control</a><a class="lnk" href="/dashboard">Dashboard</a>
+      <label class="mut">User <select id="user-sel"></select></label>
+    </nav>
+  </div></header>
+  <main class="wrap" style="display:flex;flex-direction:column;gap:18px;padding-top:18px;padding-bottom:40px">
+    <section class="card">
+      <h2>Sampling rate</h2>
+      <p class="mut" style="margin:0">A fixed share of decisions made by the engine without an analyst (STP approvals and automatic rejections)
+        is drawn for a second look by a senior analyst. The draw is deterministic (hash of the application id), so it is reproducible and cannot be picked by hand.
+        Technical closures are excluded.</p>
+      <div class="rate-box">
+        <label>Rate <input id="rate-in" type="number" min="0" max="100" step="1" style="width:80px"> %</label>
+        <button class="btn btn-pri" type="button" id="rate-save">Save rate</button>
+        <span class="mut" id="rate-meta"></span>
+      </div>
+      <div class="err" id="rate-err"></div>
+    </section>
+    <section class="stats" id="stats"></section>
+    <section class="card">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px">
+        <h2>Sampled cases</h2>
+        <label class="mut"><input type="checkbox" id="only-open" style="height:auto"> only not reviewed</label>
+      </div>
+      <div class="err" id="rev-err"></div>
+      <div style="overflow-x:auto"><table class="t">
+        <thead><tr><th>Case</th><th>Engine decision</th><th>Product</th><th class="num">Amount</th><th class="num">PD</th><th>Segment · rule</th><th>QC review</th></tr></thead>
+        <tbody id="body"></tbody></table></div>
+    </section>
+  </main>
+</div>
+<script>
+const USERS = { analyst_1: 'Analyst (L1)', senior_1: 'Senior analyst (L2)', manager_1: 'Credit manager (L3)', committee_1: 'Committee (L4)' };
+const LEVEL = { analyst_1: 1, senior_1: 2, manager_1: 3, committee_1: 4 };
+let USER = 'analyst_1';
+try { const u = localStorage.getItem('cr-user'); if (USERS[u]) USER = u; } catch (e) {}
+try { const t = localStorage.getItem('cr-theme'); if (t) document.getElementById('app').dataset.theme = t; } catch (e) {}
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pln = (v) => v == null ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' PLN';
+$('user-sel').innerHTML = Object.entries(USERS).map(([k, v]) => `<option value="${k}" ${k === USER ? 'selected' : ''}>${k} · ${v}</option>`).join('');
+$('user-sel').onchange = (e) => { try { localStorage.setItem('cr-user', e.target.value); } catch (x) {} location.reload(); };
+let DATA = null;
+
+async function load() {
+  DATA = await (await fetch('/qc/data')).json();
+  const d = DATA;
+  $('rate-in').value = Math.round(d.rate * 100);
+  const canRate = LEVEL[USER] >= d.min_authority_rate;
+  $('rate-in').disabled = $('rate-save').disabled = !canRate;
+  $('rate-meta').textContent = (d.rate_updated_by ? `Last changed by ${d.rate_updated_by} on ${d.rate_updated_at}. ` : 'Default policy rate. ')
+    + (canRate ? '' : 'Only a credit manager (L3) or above can change it.');
+  const st = [
+    ['Automatic decisions', d.automatic_decisions, 'engine decisions eligible for QC'],
+    ['In sample', d.sampled, `${d.automatic_decisions ? (100 * d.sampled / d.automatic_decisions).toFixed(1) : 0} % actually drawn (target ${Math.round(d.rate * 100)} %)`],
+    ['Reviewed', d.reviewed, `${d.sampled - d.reviewed} still open`],
+    ['Agreement', d.agreement_rate == null ? '—' : (100 * d.agreement_rate).toFixed(1) + ' %', 'reviewers agreeing with the engine'],
+  ];
+  $('stats').innerHTML = st.map(([l, v, h]) => `<div class="card stat"><span class="mut">${l}</span><b>${v}</b><span class="mut" style="font-size:12px">${h}</span></div>`).join('');
+  render();
+}
+
+function render() {
+  const d = DATA, canRev = LEVEL[USER] >= 2;
+  const items = d.items.filter((i) => !$('only-open').checked || !i.review);
+  $('body').innerHTML = items.length ? items.map((i) => `<tr>
+    <td><a class="lnk" href="/?id=${i.id}">#${i.id}</a>${i.is_sample ? ' <span class="badge b-w">SAMPLE</span>' : ''}<div class="mut" style="font-size:12px">${esc(i.decided_at || i.created_at)}</div></td>
+    <td><span class="badge ${i.final_decision === 'APPROVE' ? 'b-ok' : 'b-bad'}">${i.final_decision === 'APPROVE' ? 'STP approval' : 'Automatic rejection'}</span></td>
+    <td>${esc(i.product_type)}</td><td class="num">${pln(i.amount)}</td><td class="num">${i.pd_percent == null ? '—' : i.pd_percent.toFixed(2) + ' %'}</td>
+    <td>${esc(i.segment || '—')}<div class="mut" style="font-size:12px">${esc(i.decisive_code || '')}</div></td>
+    <td>${i.review ? `<span class="badge ${i.review.result === 'AGREE' ? 'b-ok' : 'b-bad'}">${esc(d.results[i.review.result])}</span>
+        <div class="mut" style="font-size:12px">${esc(i.review.reviewer)} · ${esc(i.review.created_at)}${i.review.finding ? ' · ' + esc(d.findings[i.review.finding]) : ''}${i.review.note ? '<br>' + esc(i.review.note) : ''}</div>`
+      : canRev ? `<div class="rev-form" data-id="${i.id}">
+        <button class="btn" type="button" data-r="AGREE">Agree</button>
+        <select aria-label="Finding"><option value="">finding (if disagree)</option>${Object.entries(d.findings).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>
+        <input aria-label="Note" placeholder="note (min 10 chars if disagree)" style="width:200px">
+        <button class="btn" type="button" data-r="DISAGREE">Disagree</button></div>`
+      : '<span class="mut">Senior analyst (L2) or above reviews</span>'}</td></tr>`).join('')
+    : `<tr><td colspan="7" class="mut">${d.automatic_decisions ? 'No cases in this view.' : 'No automatic decisions yet — generate sample data in the analyst panel.'}</td></tr>`;
+  document.querySelectorAll('.rev-form [data-r]').forEach((b) => {
+    b.onclick = async () => {
+      const f = b.closest('.rev-form');
+      const r = await fetch(`/qc/${f.dataset.id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reviewer: USER, result: b.dataset.r, finding: f.querySelector('select').value || null, note: f.querySelector('input').value }) });
+      $('rev-err').textContent = r.ok ? '' : (await r.json()).detail;
+      if (r.ok) load();
+    };
+  });
+}
+
+$('only-open').onchange = render;
+$('rate-save').onclick = async () => {
+  const r = await fetch('/qc/rate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user: USER, rate: Number($('rate-in').value) / 100 }) });
+  $('rate-err').textContent = r.ok ? '' : JSON.stringify((await r.json()).detail);
+  if (r.ok) load();
+};
+load();
+</script>
+</body>
+</html>

@@ -14,6 +14,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from backend import policy_config as C
 from backend.db import UPLOAD_DIR, audit, get_conn, now_utc
 from backend.identity import generate_identity, normalize_id_number, validate_id_number, validate_pesel
 from backend.policy import DOCUMENT_TYPES, EMPLOYMENT_TYPES, REQUIRED_DOCUMENTS, required_documents
@@ -286,7 +287,8 @@ def client_application_status(decision_id: int, pesel: str = Query(...), id_numb
     pol = _json.loads(row["policy_json"]) if row["policy_json"] else {}
     aff = pol.get("affordability") or {}
     decision_view = {
-        "outcome": pol.get("outcome"), "client_message": pol.get("client_message"),
+        "outcome": pol.get("outcome"),
+            "client_message": (C.REASON_MESSAGES[row["client_reason"]] + " " + C.HUMAN_DECISION_NOTE) if row["client_reason"] else pol.get("client_message"),
         "offer": aff.get("offer"), "requested_amount": aff.get("requested_amount"),
         "requested_term": aff.get("requested_term"), "exception_route": bool(aff.get("exception_route")),
         "final_decision": row["final_decision"],
