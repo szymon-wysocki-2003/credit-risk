@@ -196,6 +196,27 @@ def documents_summary(conn: sqlite3.Connection, decision_id: int, employment_typ
     }
 
 
+def store_document(conn: sqlite3.Connection, decision_id: int, client_id: int, doc_type: str, filename: str,
+                   data: bytes, content_type: str, ext: str) -> int:
+    """Persist a client document (file on disk + immutable metadata + audit). Caller commits."""
+    sha = hashlib.sha256(data).hexdigest()
+    stored_name = f"{decision_id}/{uuid.uuid4().hex}{ext}"
+    target = UPLOAD_DIR / stored_name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+    cur = conn.execute(
+        """
+        INSERT INTO documents (decision_id, client_id, doc_type, original_filename, stored_name,
+                               content_type, size_bytes, sha256, uploaded_by, uploaded_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'client', ?)
+        """,
+        (decision_id, client_id, doc_type, filename[:200], stored_name, content_type, len(data), sha, now_utc()),
+    )
+    audit(conn, "client", "CLIENT", "DOCUMENT_UPLOADED", decision_id, client_id,
+          document_id=cur.lastrowid, doc_type=doc_type, sha256=sha, size_bytes=len(data))
+    return int(cur.lastrowid)
+
+
 def _detect_type(head: bytes):
     for magic, info in ALLOWED_MAGIC.items():
         if head.startswith(magic):
@@ -241,25 +262,9 @@ async def client_upload_document(
         if app_row["status"] not in UPLOAD_OPEN_STATUSES:
             raise HTTPException(status_code=409, detail=f"Uploads closed: application is {app_row['status']}.")
 
-        sha = hashlib.sha256(data).hexdigest()
-        stored_name = f"{decision_id}/{uuid.uuid4().hex}{ext}"
-        target = UPLOAD_DIR / stored_name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
-
-        cur = conn.execute(
-            """
-            INSERT INTO documents (decision_id, client_id, doc_type, original_filename, stored_name,
-                                   content_type, size_bytes, sha256, uploaded_by, uploaded_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'client', ?)
-            """,
-            (decision_id, app_row["client_id"], doc_type, (file.filename or "document")[:200],
-             stored_name, content_type, len(data), sha, now_utc()),
-        )
-        audit(conn, "client", "CLIENT", "DOCUMENT_UPLOADED", decision_id, app_row["client_id"],
-              document_id=cur.lastrowid, doc_type=doc_type, sha256=sha, size_bytes=len(data))
+        doc_id = store_document(conn, decision_id, app_row["client_id"], doc_type, file.filename or "document",
+                                data, content_type, ext)
         conn.commit()
-        doc_id = cur.lastrowid
         docs = list_documents(conn, decision_id)
     return next(d for d in docs if d["id"] == doc_id)
 

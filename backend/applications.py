@@ -201,7 +201,8 @@ def create_application(req: ApplicationRequest):
     dossier = build_dossier(req, rng)
     sc_prod = SCENARIOS.get(req.scenario or "", {}).get("product", {})
     if sc_prod.get("amount_factor"):
-        dossier["product"]["amount"] = round(req.declared_net * sc_prod["amount_factor"], -3)
+        pmax = C.PRODUCTS[dossier["product"]["type"]][2]
+        dossier["product"]["amount"] = min(pmax, round(req.declared_net * sc_prod["amount_factor"], -3))
     feats = model_inputs(req, dossier, rng)
     score = _SCORER(feats)
 

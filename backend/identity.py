@@ -62,6 +62,13 @@ def generate_pesel(rng: Optional[random.Random] = None, min_age: int = 21, max_a
     return first10 + str(_pesel_check_digit(first10))
 
 
+def pesel_for_birth_date(birth: date, rng: Optional[random.Random] = None) -> str:
+    rng = rng or random.Random()
+    month = birth.month + (20 if birth.year >= 2000 else 0)
+    first10 = f"{birth.year % 100:02d}{month:02d}{birth.day:02d}{rng.randint(0, 9999):04d}"
+    return first10 + str(_pesel_check_digit(first10))
+
+
 def generate_id_number(rng: Optional[random.Random] = None) -> str:
     rng = rng or random.Random()
     letters = "".join(rng.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZ") for _ in range(3))

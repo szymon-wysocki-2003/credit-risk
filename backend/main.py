@@ -212,6 +212,8 @@ init_db()
 app.include_router(documents_router)
 app.include_router(workflow_router)
 app.include_router(applications_router)
+from backend.sample_generator import router as sample_router  # noqa: E402
+app.include_router(sample_router)
 
 with open(META_PATH, "r", encoding="utf-8") as f:
     META: Dict[str, Any] = json.load(f)

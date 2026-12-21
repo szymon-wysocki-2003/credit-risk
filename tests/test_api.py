@@ -270,3 +270,16 @@ def test_audit_log_records_workflow_and_is_append_only():
     with pytest.raises(sqlite3.IntegrityError):
         conn.execute("DELETE FROM audit_log")
     conn.close()
+
+
+def test_sample_generator_covers_scenarios():
+    r = client.post("/admin/sample-data", json={"count": 30, "seed": 42})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["generated"] >= 25
+    statuses = set(body["by_status"])
+    assert {"DECIDED", "AUTO_REJECTED", "NEW"} <= statuses, body["by_status"]
+    by_scn = {i["scenario"]: i["status"] for i in body["items"]}
+    assert by_scn.get("VPN") == "AUTO_REJECTED" and by_scn.get("BUREAU_ERROR_SMALL") == "AUTO_CLOSED"
+    items = client.get("/decisions?limit=200").json()["items"]
+    assert any(i["is_sample"] for i in items)
