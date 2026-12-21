@@ -17,6 +17,8 @@
   .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:10px 16px; }
   label.f { display:flex; flex-direction:column; gap:4px; font-weight:500; min-width:0; }
   select { max-width:100%; min-width:0; }
+  input::placeholder { color:#9ca3af; opacity:1; }
+  [hidden] { display:none !important; }
   input, select, textarea { height:32px; padding:0 8px; border:1px solid var(--line); border-radius:4px; background:var(--inp); font:inherit; color:inherit; }
   input[type=file] { height:auto; padding:4px; } input[type=checkbox] { height:auto; }
   .hint { font-weight:400; font-size:11px; color:var(--mut); }
@@ -84,37 +86,37 @@
     <h2>Stage 1 · Application</h2>
     <h3>Applicant</h3>
     <div class="grid">
-      <label class="f">First name<input id="f-first" autocomplete="off"></label>
-      <label class="f">Last name<input id="f-last" autocomplete="off"></label>
-      <label class="f">PESEL<input id="f-pesel" maxlength="11" inputmode="numeric" autocomplete="off"></label>
-      <label class="f">ID card (series + number)<input id="f-idn" maxlength="9" placeholder="ABC123456" autocomplete="off"></label>
-      <label class="f">E-mail<input id="f-email" type="email" autocomplete="off"></label>
-      <label class="f">Phone<input id="f-phone" autocomplete="off"></label>
+      <label class="f">First name<input placeholder="e.g. Jan" id="f-first" autocomplete="off"></label>
+      <label class="f">Last name<input placeholder="e.g. Kowalski" id="f-last" autocomplete="off"></label>
+      <label class="f">PESEL<input placeholder="e.g. 90010112345" id="f-pesel" maxlength="11" inputmode="numeric" autocomplete="off"></label>
+      <label class="f">ID card (series + number)<input placeholder="e.g. ABC123456" id="f-idn" maxlength="9" autocomplete="off"></label>
+      <label class="f">E-mail<input placeholder="e.g. jan.kowalski@example.com" id="f-email" type="email" autocomplete="off"></label>
+      <label class="f">Phone<input placeholder="e.g. 501234567" id="f-phone" autocomplete="off"></label>
       <label class="f">Residency<select id="f-res"><option value="PL">Polish resident</option><option value="EU">EU citizen (registered)</option><option value="PERMIT">Permanent residence card</option><option value="NONE">No residence document</option></select></label>
       <label class="f">Submitted by<select id="f-channel"><option value="CLIENT">Client (self-service)</option><option value="ADVISOR">Advisor</option></select></label>
     </div>
     <h3>Product</h3>
     <div class="grid">
       <label class="f">Product<select id="f-prod"></select></label>
-      <label class="f">Amount / limit (PLN)<input id="f-amount" type="number" min="0" step="100"><span class="hint" id="h-amount"></span></label>
-      <label class="f">Term (months)<input id="f-term" type="number" min="1"><span class="hint" id="h-term"></span></label>
+      <label class="f">Amount / limit (PLN)<input placeholder="e.g. 20000" id="f-amount" type="number" min="0" step="100"><span class="hint" id="h-amount"></span></label>
+      <label class="f">Term (months)<input placeholder="e.g. 48" id="f-term" type="number" min="1"><span class="hint" id="h-term"></span></label>
       <label class="f">Estimated instalment<input id="f-inst" disabled></label>
     </div>
     <h3>Income & household</h3>
     <div class="grid">
       <label class="f">Income source<select id="f-src"></select></label>
-      <label class="f">Net monthly income (PLN)<input id="f-income" type="number" min="0" step="10"></label>
-      <label class="f">Months with current income<input id="f-tenure" type="number" min="0"></label>
+      <label class="f">Net monthly income (PLN)<input placeholder="e.g. 7000" id="f-income" type="number" min="0" step="10"></label>
+      <label class="f">Months with current income<input placeholder="e.g. 36" id="f-tenure" type="number" min="0"></label>
       <label class="f">Paid to bank account<select id="f-acc"><option value="1">Yes</option><option value="0">No (cash)</option></select></label>
-      <label class="f" id="l-emp"><span id="t-emp">Employer name</span><input id="f-emp" autocomplete="off" maxlength="200"></label>
-      <label class="f" id="l-nip"><span id="t-nip">Employer NIP</span><input id="f-nip" inputmode="numeric" maxlength="13" placeholder="10 digits" autocomplete="off"><span class="hint">Checked in the business register (CEIDG / KRS / REGON)</span></label>
-      <label class="f">Adults in household<input id="f-adults" type="number" min="1" value="1"></label>
-      <label class="f">Dependent children<input id="f-children" type="number" min="0" value="0"></label>
+      <label class="f" id="l-emp"><span id="t-emp">Employer name</span><input placeholder="e.g. Kowalski Sp. z o.o." id="f-emp" autocomplete="off" maxlength="200"></label>
+      <label class="f" id="l-nip"><span id="t-nip">Employer NIP</span><input placeholder="e.g. 5260250995" id="f-nip" inputmode="numeric" maxlength="13" autocomplete="off"><span class="hint">Checked in the business register (CEIDG / KRS / REGON)</span></label>
+      <label class="f">Adults in household<input placeholder="e.g. 1" id="f-adults" type="number" min="1" value="1"></label>
+      <label class="f">Dependent children<input placeholder="e.g. 0" id="f-children" type="number" min="0" value="0"></label>
       <label class="f">Housing<select id="f-house"><option value="">— choose —</option><option value="OWN">Own home</option><option value="FAMILY">Living with family</option><option value="RENT">Rented</option></select><span class="hint" id="h-lc"></span></label>
-      <label class="f" id="l-rent">Monthly rent (PLN)<input id="f-rent" type="number" min="0" step="10"></label>
-      <label class="f">Monthly instalments of your current loans (PLN)<input id="f-inst-decl" type="number" min="0" step="10" placeholder="0 if none"><span class="hint">Loans, instalment purchases, leasing (without cards and overdrafts)</span></label>
-      <label class="f">Credit card and overdraft limits held (PLN)<input id="f-lim-decl" type="number" min="0" step="100" placeholder="0 if none"><span class="hint">(revolving products only - total limits, not the used balance)</span></label>
-      <label class="f">Monthly household costs (PLN)<input id="f-cost" type="number" min="0" step="10"><span class="hint">Food, bills, transport, children (without rent and instalments)</span></label>
+      <label class="f" id="l-rent">Monthly rent (PLN)<input placeholder="e.g. 1800" id="f-rent" type="number" min="0" step="10"></label>
+      <label class="f">Monthly instalments of your current loans (PLN)<input placeholder="e.g. 450 (0 if none)" id="f-inst-decl" type="number" min="0" step="10"><span class="hint">Loans, instalment purchases, leasing (without cards and overdrafts)</span></label>
+      <label class="f">Credit card and overdraft limits held (PLN)<input placeholder="e.g. 5000 (0 if none)" id="f-lim-decl" type="number" min="0" step="100"><span class="hint">(revolving products only - total limits, not the used balance)</span></label>
+      <label class="f">Monthly household costs (PLN)<input placeholder="e.g. 2000" id="f-cost" type="number" min="0" step="10"><span class="hint">Food, bills, transport, children (without rent and instalments)</span></label>
     </div>
     <h3>Sandbox</h3>
     <div class="grid">
@@ -279,7 +281,7 @@ function productHints() {
   const p = PRODUCTS.products[$('f-prod').value];
   $('h-amount').textContent = `${p.min.toLocaleString('en-US')} – ${p.max.toLocaleString('en-US')} PLN`;
   $('h-term').textContent = p.term_min === p.term_max ? `${p.term_min} months (renewable)` : `${p.term_min} – ${p.term_max} months`;
-  const clamp = (id, lo, hi) => { const v = parseFloat($(id).value); if (Number.isNaN(v) || v < lo || v > hi) $(id).value = Math.min(hi, Math.max(lo, Number.isNaN(v) ? lo : v)); };
+  const clamp = (id, lo, hi) => { if ($(id).value === '') return; const v = parseFloat($(id).value); if (v < lo || v > hi) $(id).value = Math.min(hi, Math.max(lo, Number.isNaN(v) ? lo : v)); };
   clamp('f-term', p.term_min, p.term_max);
   clamp('f-amount', p.min, p.max);
   instalmentPreview();
@@ -295,7 +297,6 @@ async function loadMeta() {
   $('f-src').onchange = employerFields; employerFields(); setStage(1);
   ['f-house', 'f-rent', 'f-children', 'f-adults', 'f-cost'].forEach((id) => { $(id).addEventListener('input', livingCost); $(id).addEventListener('change', livingCost); });
   livingCost();
-  $('f-amount').value = 15000; $('f-term').value = 36;
   productHints();
   ['f-prod'].forEach((id) => $(id).onchange = productHints);
   ['f-amount', 'f-term'].forEach((id) => $(id).oninput = instalmentPreview);
