@@ -19,6 +19,8 @@
   select { max-width:100%; min-width:0; }
   input::placeholder { color:#9ca3af; opacity:1; }
   [hidden] { display:none !important; }
+  input.locked { background:var(--sel); color:var(--mut); cursor:not-allowed; }
+  input.locked:not(:placeholder-shown) { color:var(--fg); }
   .gen-box { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; background:var(--sel); border-radius:6px; padding:10px 12px; margin:4px 0 6px; }
   input, select, textarea { height:32px; padding:0 8px; border:1px solid var(--line); border-radius:4px; background:var(--inp); font:inherit; color:inherit; }
   input[type=file] { height:auto; padding:4px; } input[type=checkbox] { height:auto; }
@@ -87,16 +89,16 @@
     <h2>Stage 1 · Application</h2>
     <div class="gen-box">
       <button class="btn pri" id="b-gen" type="button">Fill personal and employer data (sample)</button>
-      <span class="mut">Demo: fills name, PESEL, ID card, e-mail, phone and the employer / own business name and NIP with generated (not real) data. Enter the product, income and household data yourself.</span>
+      <span class="mut">Demo: fills name, PESEL, ID card, e-mail, phone and the employer / own business name and NIP with generated (not real) data. These fields are locked (sample data only). Enter the product, income and household data yourself.</span>
     </div>
     <h3>Applicant</h3>
     <div class="grid">
-      <label class="f">First name<input placeholder="e.g. Jan" id="f-first" autocomplete="off"></label>
-      <label class="f">Last name<input placeholder="e.g. Kowalski" id="f-last" autocomplete="off"></label>
-      <label class="f">PESEL<input placeholder="e.g. 90010112345" id="f-pesel" maxlength="11" inputmode="numeric" autocomplete="off"></label>
-      <label class="f">ID card (series + number)<input placeholder="e.g. ABC123456" id="f-idn" maxlength="9" autocomplete="off"></label>
-      <label class="f">E-mail<input placeholder="e.g. jan.kowalski@example.com" id="f-email" type="email" autocomplete="off"></label>
-      <label class="f">Phone<input placeholder="e.g. 501234567" id="f-phone" autocomplete="off"></label>
+      <label class="f">First name<input placeholder="e.g. Jan" id="f-first" autocomplete="off" readonly tabindex="-1" class="locked"></label>
+      <label class="f">Last name<input placeholder="e.g. Kowalski" id="f-last" autocomplete="off" readonly tabindex="-1" class="locked"></label>
+      <label class="f">PESEL<input placeholder="e.g. 90010112345" id="f-pesel" maxlength="11" inputmode="numeric" autocomplete="off" readonly tabindex="-1" class="locked"></label>
+      <label class="f">ID card (series + number)<input placeholder="e.g. ABC123456" id="f-idn" maxlength="9" autocomplete="off" readonly tabindex="-1" class="locked"></label>
+      <label class="f">E-mail<input placeholder="e.g. jan.kowalski@example.com" id="f-email" type="email" autocomplete="off" readonly tabindex="-1" class="locked"></label>
+      <label class="f">Phone<input placeholder="e.g. 501234567" id="f-phone" autocomplete="off" readonly tabindex="-1" class="locked"></label>
       <label class="f">Residency<select id="f-res"><option value="PL">Polish resident</option><option value="EU">EU citizen (registered)</option><option value="PERMIT">Permanent residence card</option><option value="NONE">No residence document</option></select></label>
       <label class="f">Submitted by<select id="f-channel"><option value="CLIENT">Client (self-service)</option><option value="ADVISOR">Advisor</option></select></label>
     </div>
@@ -113,8 +115,8 @@
       <label class="f">Net monthly income (PLN)<input placeholder="e.g. 7000" id="f-income" type="number" min="0" step="10"></label>
       <label class="f">Months with current income<input placeholder="e.g. 36" id="f-tenure" type="number" min="0"></label>
       <label class="f">Paid to bank account<select id="f-acc"><option value="1">Yes</option><option value="0">No (cash)</option></select></label>
-      <label class="f" id="l-emp"><span id="t-emp">Employer name</span><input placeholder="e.g. Kowalski Sp. z o.o." id="f-emp" autocomplete="off" maxlength="200"></label>
-      <label class="f" id="l-nip"><span id="t-nip">Employer NIP</span><input placeholder="e.g. 5260250995" id="f-nip" inputmode="numeric" maxlength="13" autocomplete="off"><span class="hint">Checked in the business register (CEIDG / KRS / REGON)</span></label>
+      <label class="f" id="l-emp"><span id="t-emp">Employer name</span><input placeholder="e.g. Kowalski Sp. z o.o." id="f-emp" autocomplete="off" maxlength="200" readonly tabindex="-1" class="locked"></label>
+      <label class="f" id="l-nip"><span id="t-nip">Employer NIP</span><input placeholder="e.g. 5260250995" id="f-nip" inputmode="numeric" maxlength="13" autocomplete="off" readonly tabindex="-1" class="locked"><span class="hint">Checked in the business register (CEIDG / KRS / REGON)</span></label>
       <label class="f">Adults in household<input placeholder="e.g. 1" id="f-adults" type="number" min="1" value="1"></label>
       <label class="f">Dependent children<input placeholder="e.g. 0" id="f-children" type="number" min="0" value="0"></label>
       <label class="f">Housing<select id="f-house"><option value="">— choose —</option><option value="OWN">Own home</option><option value="FAMILY">Living with family</option><option value="RENT">Rented</option></select><span class="hint" id="h-lc"></span></label>
@@ -327,6 +329,7 @@ function showOnly(id) {
 }
 $('b-next').onclick = () => {
   $('e-new').textContent = '';
+  if (!$('f-pesel').value) { $('e-new').textContent = 'Use "Fill personal and employer data (sample)" at the top - personal data cannot be typed in the demo.'; return; }
   const need = [['f-first', 'first name'], ['f-last', 'last name'], ['f-pesel', 'PESEL'], ['f-idn', 'ID card'], ['f-email', 'e-mail'], ['f-phone', 'phone'], ['f-income', 'income']]
     .filter(([id]) => !$(id).value.trim()).map(([, l]) => l);
   if (!$('f-house').value) need.push('housing');
