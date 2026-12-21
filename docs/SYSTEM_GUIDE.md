@@ -1,0 +1,89 @@
+# Part I — How the system works
+
+## 1. What the system is
+
+The **Credit Risk Decision Engine** simulates the whole lending process of a retail bank, from the client's application to the final decision:
+
+1. The **client** (or an advisor) applies in the client portal.
+2. The **decision engine** checks the application against the credit policy in seconds.
+3. Most applications are decided automatically: approved, rejected, or answered with a counter-offer.
+4. Only applications with a named reason (a *trigger code*) go to a **credit analyst**, who works in the analyst panel within their delegated authority.
+
+Every step is recorded in an append-only audit log.
+
+## 2. Components — what does what
+
+| Component | Where | What it does |
+|---|---|---|
+| **Client portal** | `/client` (`backend/client.html`) | Application form (identity, product, income, household, consents); document upload; shows the decision, counter-offer (accept / decline / ask for review) and the chat with the bank. |
+| **Analyst panel** | `/panel` (`backend/panel.html`) | Public queue (whole department) and private inbox; claim cases; request documents; blacklist / bypass clients; chat; switch user (analyst → committee); automation metrics; *Generate sample data* button. |
+| **Case view** | `/` (`backend/index.html`) | One application in detail: PD and its drivers (ML explanation), the full policy decision layer by layer, scores, affordability figures, maximum amounts, documents; buttons Approve / Reject / Escalate / Override. |
+| **Application flow** | `backend/applications.py` | Pre-screen on submission → documents → full evaluation → status, chat message to the client, audit entry. Handles counter-offer responses. |
+| **Policy engine** | `backend/policy.py` | Pure function: application dossier in, decision out. Implements Layers 0–4 described in Part II. No database, no side effects — every decision can be replayed. |
+| **Policy parameters** | `backend/policy_config.py` | Every threshold, limit, segment, exception and message. Changing policy = changing this file + version number. |
+| **ML model** | `ml/artifacts` + `backend/main.py` | XGBoost model, 153 features, gives PD_ML and SHAP reason codes ("why is the risk high"). |
+| **Bureau simulation** | `backend/simulation.py` | Simulated BIK / BIG / KRD report and 25 test scenarios (sandbox only — no real bureau connection). |
+| **Sample generator** | `backend/sample_generator.py` | Creates synthetic applications end-to-end through the real engine; every record flagged SAMPLE. |
+| **Documents** | `backend/documents.py` | Client uploads only; metadata immutable after upload; analyst verifies or rejects; required set comes from the policy (income source, product, AIS result). |
+| **Workflow** | `backend/workflow.py` | Request for additional documents (status WAITING_FOR_ADDITIONAL_DOCUMENTS + automatic chat message), blacklist / bypass, chat. |
+| **Audit log** | `backend/db.py` | Append-only table (database triggers block changes and deletes): who did what, when, on which case. |
+| **Identity** | `backend/identity.py` | PESEL and ID-card checksum validation; test-identity generator; one client = one PESEL + ID number (no duplicates). |
+| **Routing test** | `scripts/routing_test.py` | Runs thousands of synthetic applications through the real model and engine and measures how many reach an analyst. |
+
+## 3. The life of an application
+
+| Step | Who | What happens | Status |
+|---|---|---|---|
+| 1. Apply | Client / advisor | Form submitted; identity validated (PESEL, ID card), duplicates blocked | — |
+| 2. Pre-screen | Engine | Layers 0–2 + scoring and segment on declared data. Knock-outs end here, so the client never uploads documents in vain | `AUTO_REJECTED` / `AUTO_CLOSED` / `AWAITING_DOCUMENTS` |
+| 3. Documents | Client | Uploads the documents the policy requires for this income source and product | `AWAITING_DOCUMENTS` |
+| 4. Full evaluation | Engine | All layers on verified income: affordability ratios, maximum amount, routing | see below |
+| 5a. Approve (STP) | Engine | No trigger, amount within the segment's STP limit | `DECIDED` |
+| 5b. Counter-offer | Engine → client | Longer term or lower amount; the client accepts, declines or asks for individual review | `OFFER_PENDING` |
+| 5c. Reject | Engine | Reason code + legally required message + right to human review | `AUTO_REJECTED` |
+| 5d. Manual review | Analyst | Case enters the public queue; an analyst claims it | `NEW` → `IN_REVIEW` |
+| 6. Analyst work | Analyst | Verifies documents, may request more (`WAITING_FOR_ADDITIONAL_DOCUMENTS`), approves within authority, rejects with a note, or escalates | `DECIDED` / `ESCALATED` |
+
+## 4. How the decision is made (summary of Part II)
+
+1. **Data quality (Layer 0)** — is the application complete and consistent? Fixable problems → HOLD.
+2. **Hard stops (Layer 1)** — age, residency, arrears, BIG/KRD, bankruptcy, sanctions, income eligibility, cooling-off. Any hit → reject.
+3. **Fraud and velocity (Layer 2)** — tampered documents, income mismatch, VPN → reject; too many applications → analyst.
+4. **Scoring (Layer 3)** — the BIK score gives PD_BIK; the ML model gives PD_ML; both plus application factors give the **internal PD** and the **internal score**. PD above 12.5 % → reject.
+5. **Segment (Layer 3)** — the score puts the client into Sigma / Alpha / Beta (high or low). The segment sets the maximum amount and the limits.
+6. **Affordability (Layer 3)** — DSTI, DTI, LTI, residual income, exposure. The engine computes the maximum amount; if the request does not fit, it makes a counter-offer.
+7. **Routing (Layer 4)** — no trigger → automatic decision; any trigger → analyst, with the authority level the case requires.
+
+## 5. Roles and authority
+
+| User (demo) | Role | Can approve total exposure up to |
+|---|---|---|
+| `analyst_1` | Analyst | 50,000 PLN |
+| `senior_1` | Senior analyst | 100,000 PLN |
+| `manager_1` | Credit manager | 250,000 PLN |
+| `committee_1` | Credit committee / CRO | no limit |
+
+Exceptions and special cases raise the required level (Part II, 4.2–4.3). The system blocks an approval above the user's authority and when documents are not verified.
+
+## 6. Glossary
+
+| Term | Meaning |
+|---|---|
+| **PD** | Probability of default — chance the client stops repaying within the observation period |
+| **PD_BIK** | PD derived from the BIK credit-bureau score |
+| **PD_ML** | PD from the bank's machine-learning model |
+| **Internal PD / score** | Combined PD of BIK, ML and application factors; the score is the same number on a points scale (600 = 2 %, +40 points = odds doubled) |
+| **Segment** | Risk class (Sigma, Alpha, Beta; each high / low) that sets the maximum amount and limits |
+| **STP** | Straight-through processing — decided by the engine without a human |
+| **DSTI** | Debt service to income — all monthly instalments / monthly income |
+| **DTI** | Debt to income — all unsecured debt / annual income |
+| **LTI** | Loan to income — new loan / annual income |
+| **Residual income** | Income left after living costs and all instalments |
+| **Exposure** | Total unsecured debt of the client after the new loan |
+| **Trigger code** | Named reason a case needs a human (TR_xxx, DQ_003, RF_001…) |
+| **Exception** | Catalogued, limited deviation an analyst may approve with justification (EX_xx) |
+| **DoA** | Delegation of authority — who may approve how much |
+| **Bypass** | Whitelist flag: rules that would reject the client send the case to a manager instead |
+| **Blacklist** | Permanent block of a client |
+| **Cooling-off** | Period after a decision during which a new application is rejected |
+| **AIS / PSD2** | Automatic download of bank-account history used to verify income |

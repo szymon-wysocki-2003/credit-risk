@@ -195,12 +195,12 @@ def test_blacklist_is_permanent_and_blocks_new_applications():
 
 
 def test_bypass_overrides_auto_reject():
-    r, ident = new_app(scenario="GRADE_F")
+    r, ident = new_app(scenario="BIK_BELOW_MIN")
     first = r.json()
     assert first["status"] == "AUTO_REJECTED"
     assert client.post(f"/decisions/{first['decision_id']}/client-flag",
                        json={"action": "BYPASS", "reason": "Long-standing private banking client"}).json()["bypass"]
-    r, _ = new_app(ident=ident, scenario="GRADE_F")
+    r, _ = new_app(ident=ident, scenario="BIK_BELOW_MIN")
     nid = r.json()["decision_id"]
     assert r.json()["status"] == "AWAITING_DOCUMENTS"
     upload_required(nid, ident)
@@ -243,18 +243,19 @@ def test_counter_offer_accept():
 
 
 def test_doa_and_document_gate():
-    r, ident = new_app(scenario="HIGH_AMOUNT", amount=70000, term_months=96, declared_net=14000)
+    r, ident = new_app(scenario="HIGH_AMOUNT", amount=130000, term_months=120, declared_net=16000)
     dec_id = r.json()["decision_id"]
     upload_required(dec_id, ident)
     assert client.post(f"/client/applications/{dec_id}/submit", json=ident).json()["status"] == "NEW"
     client.post(f"/decisions/{dec_id}/claim", json={"analyst": "analyst_1"})
-    # analyst (level 1, 50k) cannot approve 70k
+    # analyst (level 1, 50k) cannot approve 130k
     assert client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "analyst_1", "action": "APPROVE"}).status_code == 403
-    # senior can, but only after documents are verified
-    assert client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "senior_1", "action": "APPROVE"}).status_code == 409
+    # manager (level 3) can, but only after documents are verified
+    assert client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "senior_1", "action": "APPROVE"}).status_code == 403
+    assert client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "manager_1", "action": "APPROVE"}).status_code == 409
     for doc in client.get(f"/decisions/{dec_id}/documents").json()["documents"]:
         client.post(f"/documents/{doc['id']}/review", json={"status": "VERIFIED"})
-    ok = client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "senior_1", "action": "APPROVE"})
+    ok = client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "manager_1", "action": "APPROVE"})
     assert ok.status_code == 200 and ok.json()["final_decision"] == "APPROVE"
 
 

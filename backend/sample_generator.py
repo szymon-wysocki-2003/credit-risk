@@ -137,7 +137,7 @@ def generate_sample_data(payload: GenerateRequest):
     plan = (names * (payload.count // len(names) + 1))[: payload.count] if payload.count >= len(names) else rng.sample(names, payload.count)
     # extra weight for the most common real-life outcomes when generating many
     if payload.count > len(names):
-        plan = names + [rng.choice(["CLEAN_STANDARD", "CLEAN_PRIME", "AFFORDABILITY_TIGHT", "GRADE_D", "THIN_FILE"])
+        plan = names + [rng.choice(["CLEAN_STANDARD", "CLEAN_PRIME", "AFFORDABILITY_TIGHT", "BETA_SEGMENT", "THIN_FILE"])
                         for _ in range(payload.count - len(names))]
     results: Dict[str, int] = {}
     created: List[Dict[str, Any]] = []

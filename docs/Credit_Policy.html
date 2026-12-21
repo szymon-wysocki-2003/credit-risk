@@ -1,0 +1,2089 @@
+<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>Credit Policy retail-2.0</title><style>
+@page { size: A4; margin: 16mm 14mm 16mm 14mm; }
+body { font: 10pt/1.45 'Segoe UI', Arial, sans-serif; color: #111827; }
+h1 { font-size: 20pt; color: #1e3a8a; border-bottom: 2px solid #1e3a8a; padding-bottom: 4px; page-break-before: always; }
+h1.first { page-break-before: avoid; }
+h2 { font-size: 14pt; color: #1e3a8a; margin-top: 18px; page-break-after: avoid; }
+h3 { font-size: 11.5pt; margin-top: 14px; page-break-after: avoid; }
+table { border-collapse: collapse; width: 100%; margin: 6px 0 10px; font-size: 8.8pt; page-break-inside: auto; }
+tr { page-break-inside: avoid; }
+th { background: #eef2ff; text-align: left; }
+th, td { border: 1px solid #d1d5db; padding: 3px 6px; vertical-align: top; }
+code { font-family: Consolas, monospace; font-size: 8.8pt; background: #f3f4f6; padding: 0 2px; }
+pre { background: #f3f4f6; padding: 8px 10px; border-left: 3px solid #1e3a8a; font-size: 8.8pt; white-space: pre-wrap; page-break-inside: avoid; }
+pre code { background: none; }
+.cover { text-align: center; padding-top: 70mm; }
+.cover h1 { border: 0; font-size: 28pt; page-break-before: avoid; }
+.cover p { font-size: 12pt; color: #4b5563; }
+.toc li { margin: 3px 0; }
+</style></head><body><div class="cover"><h1>Credit Risk Decision Engine</h1>
+<p><b>Retail Credit Policy retail-2.0</b><br>System guide · Credit policy · Routing test</p>
+<p style="font-size:10pt">Portfolio project — all identities, bureau data and documents are synthetic.</p></div>
+<h2 style="page-break-before:always">Contents</h2><ol class="toc">
+<li><b>Part I — How the system works</b>: components, life of an application, roles, glossary</li>
+<li><b>Part II — Retail Credit Policy</b>: Layers 0–4, scoring formulas, segments, affordability, exceptions, authority, rejection codes, every situation and its answer</li>
+<li><b>Part III — Routing test</b>: share of applications decided automatically vs. by an analyst</li></ol><h1>Part I — How the system works</h1>
+<h2>1. What the system is</h2>
+<p>The <strong>Credit Risk Decision Engine</strong> simulates the whole lending process of a retail bank, from the client's application to the final decision:</p>
+<ol>
+<li>The <strong>client</strong> (or an advisor) applies in the client portal.</li>
+<li>The <strong>decision engine</strong> checks the application against the credit policy in seconds.</li>
+<li>Most applications are decided automatically: approved, rejected, or answered with a counter-offer.</li>
+<li>Only applications with a named reason (a <em>trigger code</em>) go to a <strong>credit analyst</strong>, who works in the analyst panel within their delegated authority.</li>
+</ol>
+<p>Every step is recorded in an append-only audit log.</p>
+<h2>2. Components — what does what</h2>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Where</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Client portal</strong></td>
+<td><code>/client</code> (<code>backend/client.html</code>)</td>
+<td>Application form (identity, product, income, household, consents); document upload; shows the decision, counter-offer (accept / decline / ask for review) and the chat with the bank.</td>
+</tr>
+<tr>
+<td><strong>Analyst panel</strong></td>
+<td><code>/panel</code> (<code>backend/panel.html</code>)</td>
+<td>Public queue (whole department) and private inbox; claim cases; request documents; blacklist / bypass clients; chat; switch user (analyst → committee); automation metrics; <em>Generate sample data</em> button.</td>
+</tr>
+<tr>
+<td><strong>Case view</strong></td>
+<td><code>/</code> (<code>backend/index.html</code>)</td>
+<td>One application in detail: PD and its drivers (ML explanation), the full policy decision layer by layer, scores, affordability figures, maximum amounts, documents; buttons Approve / Reject / Escalate / Override.</td>
+</tr>
+<tr>
+<td><strong>Application flow</strong></td>
+<td><code>backend/applications.py</code></td>
+<td>Pre-screen on submission → documents → full evaluation → status, chat message to the client, audit entry. Handles counter-offer responses.</td>
+</tr>
+<tr>
+<td><strong>Policy engine</strong></td>
+<td><code>backend/policy.py</code></td>
+<td>Pure function: application dossier in, decision out. Implements Layers 0–4 described in Part II. No database, no side effects — every decision can be replayed.</td>
+</tr>
+<tr>
+<td><strong>Policy parameters</strong></td>
+<td><code>backend/policy_config.py</code></td>
+<td>Every threshold, limit, segment, exception and message. Changing policy = changing this file + version number.</td>
+</tr>
+<tr>
+<td><strong>ML model</strong></td>
+<td><code>ml/artifacts</code> + <code>backend/main.py</code></td>
+<td>XGBoost model, 153 features, gives PD_ML and SHAP reason codes ("why is the risk high").</td>
+</tr>
+<tr>
+<td><strong>Bureau simulation</strong></td>
+<td><code>backend/simulation.py</code></td>
+<td>Simulated BIK / BIG / KRD report and 25 test scenarios (sandbox only — no real bureau connection).</td>
+</tr>
+<tr>
+<td><strong>Sample generator</strong></td>
+<td><code>backend/sample_generator.py</code></td>
+<td>Creates synthetic applications end-to-end through the real engine; every record flagged SAMPLE.</td>
+</tr>
+<tr>
+<td><strong>Documents</strong></td>
+<td><code>backend/documents.py</code></td>
+<td>Client uploads only; metadata immutable after upload; analyst verifies or rejects; required set comes from the policy (income source, product, AIS result).</td>
+</tr>
+<tr>
+<td><strong>Workflow</strong></td>
+<td><code>backend/workflow.py</code></td>
+<td>Request for additional documents (status WAITING_FOR_ADDITIONAL_DOCUMENTS + automatic chat message), blacklist / bypass, chat.</td>
+</tr>
+<tr>
+<td><strong>Audit log</strong></td>
+<td><code>backend/db.py</code></td>
+<td>Append-only table (database triggers block changes and deletes): who did what, when, on which case.</td>
+</tr>
+<tr>
+<td><strong>Identity</strong></td>
+<td><code>backend/identity.py</code></td>
+<td>PESEL and ID-card checksum validation; test-identity generator; one client = one PESEL + ID number (no duplicates).</td>
+</tr>
+<tr>
+<td><strong>Routing test</strong></td>
+<td><code>scripts/routing_test.py</code></td>
+<td>Runs thousands of synthetic applications through the real model and engine and measures how many reach an analyst.</td>
+</tr>
+</tbody>
+</table>
+<h2>3. The life of an application</h2>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Who</th>
+<th>What happens</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Apply</td>
+<td>Client / advisor</td>
+<td>Form submitted; identity validated (PESEL, ID card), duplicates blocked</td>
+<td>—</td>
+</tr>
+<tr>
+<td>2. Pre-screen</td>
+<td>Engine</td>
+<td>Layers 0–2 + scoring and segment on declared data. Knock-outs end here, so the client never uploads documents in vain</td>
+<td><code>AUTO_REJECTED</code> / <code>AUTO_CLOSED</code> / <code>AWAITING_DOCUMENTS</code></td>
+</tr>
+<tr>
+<td>3. Documents</td>
+<td>Client</td>
+<td>Uploads the documents the policy requires for this income source and product</td>
+<td><code>AWAITING_DOCUMENTS</code></td>
+</tr>
+<tr>
+<td>4. Full evaluation</td>
+<td>Engine</td>
+<td>All layers on verified income: affordability ratios, maximum amount, routing</td>
+<td>see below</td>
+</tr>
+<tr>
+<td>5a. Approve (STP)</td>
+<td>Engine</td>
+<td>No trigger, amount within the segment's STP limit</td>
+<td><code>DECIDED</code></td>
+</tr>
+<tr>
+<td>5b. Counter-offer</td>
+<td>Engine → client</td>
+<td>Longer term or lower amount; the client accepts, declines or asks for individual review</td>
+<td><code>OFFER_PENDING</code></td>
+</tr>
+<tr>
+<td>5c. Reject</td>
+<td>Engine</td>
+<td>Reason code + legally required message + right to human review</td>
+<td><code>AUTO_REJECTED</code></td>
+</tr>
+<tr>
+<td>5d. Manual review</td>
+<td>Analyst</td>
+<td>Case enters the public queue; an analyst claims it</td>
+<td><code>NEW</code> → <code>IN_REVIEW</code></td>
+</tr>
+<tr>
+<td>6. Analyst work</td>
+<td>Analyst</td>
+<td>Verifies documents, may request more (<code>WAITING_FOR_ADDITIONAL_DOCUMENTS</code>), approves within authority, rejects with a note, or escalates</td>
+<td><code>DECIDED</code> / <code>ESCALATED</code></td>
+</tr>
+</tbody>
+</table>
+<h2>4. How the decision is made (summary of Part II)</h2>
+<ol>
+<li><strong>Data quality (Layer 0)</strong> — is the application complete and consistent? Fixable problems → HOLD.</li>
+<li><strong>Hard stops (Layer 1)</strong> — age, residency, arrears, BIG/KRD, bankruptcy, sanctions, income eligibility, cooling-off. Any hit → reject.</li>
+<li><strong>Fraud and velocity (Layer 2)</strong> — tampered documents, income mismatch, VPN → reject; too many applications → analyst.</li>
+<li><strong>Scoring (Layer 3)</strong> — the BIK score gives PD_BIK; the ML model gives PD_ML; both plus application factors give the <strong>internal PD</strong> and the <strong>internal score</strong>. PD above 12.5 % → reject.</li>
+<li><strong>Segment (Layer 3)</strong> — the score puts the client into Sigma / Alpha / Beta (high or low). The segment sets the maximum amount and the limits.</li>
+<li><strong>Affordability (Layer 3)</strong> — DSTI, DTI, LTI, residual income, exposure. The engine computes the maximum amount; if the request does not fit, it makes a counter-offer.</li>
+<li><strong>Routing (Layer 4)</strong> — no trigger → automatic decision; any trigger → analyst, with the authority level the case requires.</li>
+</ol>
+<h2>5. Roles and authority</h2>
+<table>
+<thead>
+<tr>
+<th>User (demo)</th>
+<th>Role</th>
+<th>Can approve total exposure up to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>analyst_1</code></td>
+<td>Analyst</td>
+<td>50,000 PLN</td>
+</tr>
+<tr>
+<td><code>senior_1</code></td>
+<td>Senior analyst</td>
+<td>100,000 PLN</td>
+</tr>
+<tr>
+<td><code>manager_1</code></td>
+<td>Credit manager</td>
+<td>250,000 PLN</td>
+</tr>
+<tr>
+<td><code>committee_1</code></td>
+<td>Credit committee / CRO</td>
+<td>no limit</td>
+</tr>
+</tbody>
+</table>
+<p>Exceptions and special cases raise the required level (Part II, 4.2–4.3). The system blocks an approval above the user's authority and when documents are not verified.</p>
+<h2>6. Glossary</h2>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>PD</strong></td>
+<td>Probability of default — chance the client stops repaying within the observation period</td>
+</tr>
+<tr>
+<td><strong>PD_BIK</strong></td>
+<td>PD derived from the BIK credit-bureau score</td>
+</tr>
+<tr>
+<td><strong>PD_ML</strong></td>
+<td>PD from the bank's machine-learning model</td>
+</tr>
+<tr>
+<td><strong>Internal PD / score</strong></td>
+<td>Combined PD of BIK, ML and application factors; the score is the same number on a points scale (600 = 2 %, +40 points = odds doubled)</td>
+</tr>
+<tr>
+<td><strong>Segment</strong></td>
+<td>Risk class (Sigma, Alpha, Beta; each high / low) that sets the maximum amount and limits</td>
+</tr>
+<tr>
+<td><strong>STP</strong></td>
+<td>Straight-through processing — decided by the engine without a human</td>
+</tr>
+<tr>
+<td><strong>DSTI</strong></td>
+<td>Debt service to income — all monthly instalments / monthly income</td>
+</tr>
+<tr>
+<td><strong>DTI</strong></td>
+<td>Debt to income — all unsecured debt / annual income</td>
+</tr>
+<tr>
+<td><strong>LTI</strong></td>
+<td>Loan to income — new loan / annual income</td>
+</tr>
+<tr>
+<td><strong>Residual income</strong></td>
+<td>Income left after living costs and all instalments</td>
+</tr>
+<tr>
+<td><strong>Exposure</strong></td>
+<td>Total unsecured debt of the client after the new loan</td>
+</tr>
+<tr>
+<td><strong>Trigger code</strong></td>
+<td>Named reason a case needs a human (TR_xxx, DQ_003, RF_001…)</td>
+</tr>
+<tr>
+<td><strong>Exception</strong></td>
+<td>Catalogued, limited deviation an analyst may approve with justification (EX_xx)</td>
+</tr>
+<tr>
+<td><strong>DoA</strong></td>
+<td>Delegation of authority — who may approve how much</td>
+</tr>
+<tr>
+<td><strong>Bypass</strong></td>
+<td>Whitelist flag: rules that would reject the client send the case to a manager instead</td>
+</tr>
+<tr>
+<td><strong>Blacklist</strong></td>
+<td>Permanent block of a client</td>
+</tr>
+<tr>
+<td><strong>Cooling-off</strong></td>
+<td>Period after a decision during which a new application is rejected</td>
+</tr>
+<tr>
+<td><strong>AIS / PSD2</strong></td>
+<td>Automatic download of bank-account history used to verify income</td>
+</tr>
+</tbody>
+</table><h1>Part II — Retail Credit Policy</h1>
+<p><strong>Scope:</strong> unsecured retail lending — cash loan, consolidation loan, overdraft, credit card, 0% instalment loan, BNPL.
+<strong>Version:</strong> <code>retail-2.0</code> (replaces <code>retail-1.0</code>: risk grades A–F replaced by <strong>Sigma / Alpha / Beta</strong> segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits).
+<strong>Sources:</strong> Layers 0–2 adopted from the working specification (<code>docs/policy_L0_L2_source.pdf</code>); Layers 3–4 defined in this document.
+<strong>Engine:</strong> <code>backend/policy.py</code> (rules) + <code>backend/policy_config.py</code> (every parameter). Every number below has exactly one source in <code>policy_config.py</code>.</p>
+<p><strong>Design principles</strong></p>
+<ol>
+<li><strong>Autonomous first.</strong> The engine decides by itself wherever the rules give a clear answer. An analyst sees only cases that carry a named trigger code.</li>
+<li><strong>Binary by default.</strong> Every rule returns PASS or FAIL. Grey areas are closed by explicit trigger codes and a closed catalogue of exceptions — never by judgement inside the engine.</li>
+<li><strong>Separation of duties.</strong> Bureau score and ML model estimate risk (PD); the policy decides; the analyst may deviate only through a catalogued exception within delegated authority.</li>
+<li><strong>Explainable and auditable.</strong> Each decision stores: policy version, every rule evaluated with its value and limit, PD and score breakdown, the amount calculation, trigger codes and client reason codes.</li>
+<li><strong>Every situation has an answer.</strong> Appendix A lists every possible situation and the engine's response; nothing is left undefined.</li>
+</ol>
+<hr />
+<h2>Decision outcomes</h2>
+<table>
+<thead>
+<tr>
+<th>Outcome</th>
+<th>Meaning</th>
+<th>Case status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>APPROVE</code></td>
+<td>Straight-through processing (STP): approved for the requested amount, no human touch</td>
+<td><code>DECIDED</code> (decided by <code>ENGINE</code>)</td>
+</tr>
+<tr>
+<td><code>COUNTER_OFFER</code></td>
+<td>Request does not fit a limit, but a longer term or lower amount does; the client accepts or declines in the portal</td>
+<td><code>OFFER_PENDING</code></td>
+</tr>
+<tr>
+<td><code>MANUAL_REVIEW</code></td>
+<td>At least one trigger code (Layer 4) — goes to the public analyst queue</td>
+<td><code>NEW</code></td>
+</tr>
+<tr>
+<td><code>REJECT</code></td>
+<td>Hard stop, fraud, score / PD below the lowest segment, no affordable amount, cooling-off</td>
+<td><code>AUTO_REJECTED</code></td>
+</tr>
+<tr>
+<td><code>HOLD</code></td>
+<td>Data quality issue the applicant can fix (missing consent, stale income window…)</td>
+<td><code>AWAITING_DOCUMENTS</code> + chat message</td>
+</tr>
+<tr>
+<td><code>AUTO_CLOSE</code></td>
+<td>Technical bureau error on a small amount (DQ_005)</td>
+<td><code>AUTO_CLOSED</code></td>
+</tr>
+</tbody>
+</table>
+<p>Evaluation order: <strong>Layer 0 → 1 → 2 → 3 → 4.</strong> The first REJECT / HOLD / AUTO_CLOSE stops evaluation. Trigger codes are collected across all layers.</p>
+<p>The engine runs twice:
+- <strong>Pre-screen</strong> at submission (Layers 0–2 and scoring / segment). Knock-outs are rejected immediately, so the client never uploads documents for a case that cannot succeed.
+- <strong>Full evaluation</strong> after documents (all layers on verified income, amount calculation, routing).</p>
+<hr />
+<h2>Layer 0 — Data Quality Gate</h2>
+<p>Critical fields: PESEL, first and last name, sex, date of birth (both derived and validated against PESEL), ID card number (checksum), e-mail, phone, product, amount, term.
+Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Event</th>
+<th>Action</th>
+<th>Owner</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DQ_001</td>
+<td>Missing critical field or consent</td>
+<td>HOLD — return for completion</td>
+<td>Advisor / client</td>
+</tr>
+<tr>
+<td>DQ_002</td>
+<td>Name / birth date inconsistent with PESEL</td>
+<td>HOLD — correct and re-validate</td>
+<td>Advisor / client</td>
+</tr>
+<tr>
+<td>DQ_003</td>
+<td>Applicant geolocated outside Poland</td>
+<td>MANUAL REVIEW (verification team), no auto-reject</td>
+<td>Verification</td>
+</tr>
+<tr>
+<td>DQ_004</td>
+<td>Income window not current (see below)</td>
+<td>HOLD — request current bank statements</td>
+<td>Advisor / client</td>
+</tr>
+<tr>
+<td>DQ_005</td>
+<td>External database error, amount ≤ <strong>10,000 PLN</strong></td>
+<td>AUTO_CLOSE, 1-day cooling-off, new application needed. Client message: "A technical error occurred and we are already working on it."</td>
+<td>Engine</td>
+</tr>
+<tr>
+<td>DQ_005b</td>
+<td>External database error, amount &gt; 10,000 PLN</td>
+<td>MANUAL REVIEW — analyst queries the database manually</td>
+<td>Analyst</td>
+</tr>
+<tr>
+<td>DQ_006</td>
+<td>PSD2 / AIS download failed</td>
+<td>Statement upload path unlocked (informational)</td>
+<td>Advisor / client</td>
+</tr>
+<tr>
+<td>DQ_007</td>
+<td>PESEL reservation active</td>
+<td>Informational: must be lifted before signing</td>
+<td>Client</td>
+</tr>
+<tr>
+<td>ER_001</td>
+<td>ML model score unavailable (service error / no model input)</td>
+<td>PD from BIK only; MANUAL REVIEW</td>
+<td>Analyst</td>
+</tr>
+<tr>
+<td>ER_002</td>
+<td>BIK score outside the valid scale 0–600 (corrupted report)</td>
+<td>Score treated as missing (thin-file rules); MANUAL REVIEW, analyst re-pulls the report</td>
+<td>Analyst</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Data validity (TTL):</strong> BIK report pulled after a rejection is valid 30 days; after a consent, 7 days. Identity verification, PSD2/AIS and bank statements are required for every application.</p>
+<p><strong>Income window — 6 full months, cutoff on day 9:</strong> application day ≤ 9 → months M-7 … M-2; day ≥ 10 → months M-6 … M-1 (e.g. 9 Dec → May–Oct; 10 Dec → Jun–Nov).</p>
+<h2>Layer 1 — Hard stops (no exception possible)</h2>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Rule</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HS_001</td>
+<td>Age &lt; 18 at application, or &gt; 75 at final instalment</td>
+<td>REJECT</td>
+</tr>
+<tr>
+<td>HS_002</td>
+<td>No PESEL / no PL residency / no valid residence document</td>
+<td>REJECT</td>
+</tr>
+<tr>
+<td>HS_003</td>
+<td>Current arrears: &gt; 50 PLN older than 2 days in the last 7 days, or &gt; 100 PLN in the last 30 days</td>
+<td>REJECT</td>
+</tr>
+<tr>
+<td>HS_004</td>
+<td>Repeated arrears &gt; 100 PLN/month in the last 3 years (chronic / irregular repayment)</td>
+<td>REJECT</td>
+</tr>
+<tr>
+<td>HS_005</td>
+<td>Debt collection in the last 12 months; debt sale or litigation with a creditor in the last 36 months</td>
+<td>REJECT</td>
+</tr>
+<tr>
+<td>HS_006</td>
+<td>Consumer bankruptcy in the last 5 years</td>
+<td>REJECT</td>
+</tr>
+<tr>
+<td>HS_007</td>
+<td>BIG / KRD negative entry &gt; 200 PLN, or any amount registered in the last 30 days</td>
+<td>REJECT</td>
+</tr>
+<tr>
+<td>HS_008</td>
+<td>Sanctions / AML exclusion list hit</td>
+<td>REJECT</td>
+</tr>
+<tr>
+<td>RF_001</td>
+<td>Politically exposed person (PEP)</td>
+<td>MANUAL REVIEW</td>
+</tr>
+<tr>
+<td>HS_009</td>
+<td>Income source not eligible or not paid as required (table below)</td>
+<td>REJECT</td>
+</tr>
+<tr>
+<td>HS_010</td>
+<td>Employment tenure below the minimum (table below)</td>
+<td>REJECT</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Eligible income</strong> (net monthly; only the amount verified over the 6-month window counts):</p>
+<table>
+<thead>
+<tr>
+<th>Source</th>
+<th>Payment channel</th>
+<th>Min. tenure</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Employment contract (UoP)</td>
+<td>bank account, or cash with ZUS + employer certificate</td>
+<td>6 months (3–5 months → TR_001)</td>
+</tr>
+<tr>
+<td>Mandate contract, company, rental, alimony, 800+, foreign income</td>
+<td>bank account only</td>
+<td>6 months (3–5 months → TR_001)</td>
+</tr>
+<tr>
+<td>Sole trader / B2B (JDG)</td>
+<td>bank account only</td>
+<td>12 months</td>
+</tr>
+<tr>
+<td>Pension / disability pension</td>
+<td>bank account only</td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Cooling-off periods</strong> — a new application inside the period is rejected (<code>CP_xxx</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Previous outcome</th>
+<th>Period</th>
+<th>Code</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Technical database error (small amount)</td>
+<td>1 day</td>
+<td>CP_001</td>
+</tr>
+<tr>
+<td>Hard stop (Layer 1)</td>
+<td>30 days</td>
+<td>CP_002</td>
+</tr>
+<tr>
+<td>Analyst rejection</td>
+<td>45 days</td>
+<td>CP_003</td>
+</tr>
+<tr>
+<td>Approval (credit granted)</td>
+<td>30 days</td>
+<td>CP_004</td>
+</tr>
+<tr>
+<td>Client permanently blacklisted</td>
+<td>forever</td>
+<td>CP_005</td>
+</tr>
+</tbody>
+</table>
+<h2>Layer 2 — Anti-fraud &amp; velocity</h2>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Rule</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FR_001</td>
+<td>Tampered bank statement or identity document</td>
+<td>REJECT (fraud)</td>
+</tr>
+<tr>
+<td>FR_002</td>
+<td>Material mismatch between documents, AIS transfers and the declaration (declared income &gt; verified income by more than <strong>20 %</strong>)</td>
+<td>REJECT (fraud)</td>
+</tr>
+<tr>
+<td>FR_003</td>
+<td>Connection through VPN / proxy</td>
+<td>REJECT (fraud)</td>
+</tr>
+<tr>
+<td>FR_004</td>
+<td>Same phone / e-mail used by other PESEL numbers</td>
+<td>Accepted (informational)</td>
+</tr>
+<tr>
+<td>VEL_001</td>
+<td>3 or more applications in the last 30 days, or a new application after 1 approved one</td>
+<td>MANUAL REVIEW</td>
+</tr>
+</tbody>
+</table>
+<p>Fraud rejections disclose no details to the client (see reason code <code>RJ_GEN</code>).</p>
+<hr />
+<hr />
+<h2>Layer 3 — Scoring, segment &amp; affordability</h2>
+<h3>3.1 BIK score and PD_BIK</h3>
+<p>The policy uses the BIK score on a <strong>400–560</strong> scale (560 = best; values above 560 are capped at 560).</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Code</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>BIK score &lt; <strong>400</strong></td>
+<td>SC_001 → <strong>RS_002</strong></td>
+<td>REJECT (<code>RJ_BIK</code>) — PD above the 12.5 % ceiling</td>
+</tr>
+<tr>
+<td>BIK score outside 0–600 (data error)</td>
+<td>ER_002</td>
+<td>treated as no score + MANUAL REVIEW</td>
+</tr>
+<tr>
+<td>No BIK score (no credit history)</td>
+<td>thin file</td>
+<td>PD from ML only (3.3), segment capped at Alpha low, TR_004 above 5,000 PLN</td>
+</tr>
+</tbody>
+</table>
+<p><strong>PD from BIK</strong> — a logistic curve fixed by two anchors: PD(400) = <strong>12.5 %</strong>, PD(560) = <strong>0.5 %</strong>:</p>
+<pre><code>PD_BIK = 1 / (1 + exp(-(α + β · S)))       S = min(BIK score, 560)
+β = (logit(0.005) − logit(0.125)) / (560 − 400) = −0.020921
+α = logit(0.125) − β · 400                     =  6.422577
+logit(p) = ln(p / (1 − p))
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>BIK score</th>
+<th>400</th>
+<th>430</th>
+<th>460</th>
+<th>490</th>
+<th>520</th>
+<th>540</th>
+<th>560</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PD_BIK</td>
+<td>12.50 %</td>
+<td>7.09 %</td>
+<td>3.91 %</td>
+<td>2.13 %</td>
+<td>1.15 %</td>
+<td>0.76 %</td>
+<td>0.50 %</td>
+</tr>
+</tbody>
+</table>
+<h3>3.2 ML model PD</h3>
+<p>The XGBoost model (153 features, out-of-time validated) gives <strong>PD_ML</strong>. It is the second opinion on the bureau score.</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Code</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PD_ML &gt; <strong>25 %</strong></td>
+<td>SC_002 → <strong>RS_005</strong></td>
+<td>REJECT (<code>RJ_RISK</code>) — model knock-out regardless of BIK</td>
+</tr>
+<tr>
+<td>PD_ML unavailable</td>
+<td>ER_001</td>
+<td>PD from BIK only + MANUAL REVIEW</td>
+</tr>
+<tr>
+<td>|logit(PD_BIK) − logit(PD_ML)| &gt; <strong>2.0</strong> (e.g. PD_BIK 0.5 % vs PD_ML 3.6 %)</td>
+<td>TR_003</td>
+<td>MANUAL REVIEW — the two scores disagree strongly</td>
+</tr>
+</tbody>
+</table>
+<h3>3.3 Internal PD (scorecard)</h3>
+<p>All risk factors are combined in log-odds, so they add up:</p>
+<pre><code>logit(PD_INT) = 0.7 · logit(PD_BIK) + 0.3 · logit(PD_ML) + Σ adjustments
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Factor</th>
+<th>Adjustment (log-odds)</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Income source: UoP / pension</td>
+<td>0 / −0.10</td>
+<td>stable, verifiable</td>
+</tr>
+<tr>
+<td>Mandate contract / company</td>
+<td>+0.15</td>
+<td>income volatility</td>
+</tr>
+<tr>
+<td>Sole trader (JDG) / rental</td>
+<td>+0.20</td>
+<td>income volatility</td>
+</tr>
+<tr>
+<td>Alimony / 800+ benefit</td>
+<td>+0.30</td>
+<td>dependence on third parties, time-limited</td>
+</tr>
+<tr>
+<td>Foreign income</td>
+<td>+0.35</td>
+<td>FX and verification risk</td>
+</tr>
+<tr>
+<td>Tenure &lt; 12 months</td>
+<td>+0.25</td>
+<td>probation / early-employment risk</td>
+</tr>
+<tr>
+<td>Cash salary (UoP)</td>
+<td>+0.30</td>
+<td>weaker verification</td>
+</tr>
+<tr>
+<td>Age &lt; 25 / age ≥ 60</td>
+<td>+0.20 / +0.10</td>
+<td>thin history / income transition</td>
+</tr>
+<tr>
+<td>Existing client, approved before, no rejection</td>
+<td>−0.20</td>
+<td>proven repayment</td>
+</tr>
+<tr>
+<td>Existing DSTI (before the new loan) &gt; 30 %</td>
+<td>+0.20</td>
+<td>already leveraged</td>
+</tr>
+<tr>
+<td>Thin file (no BIK score): ML weight 1.0</td>
+<td>+0.30</td>
+<td>no bureau evidence</td>
+</tr>
+</tbody>
+</table>
+<p>+0.20 log-odds ≈ PD × 1.2 at these PD levels; the adjustments are deliberately small so that the BIK score stays the dominant driver.</p>
+<p><strong>PD ceiling:</strong> PD_INT &gt; <strong>12.5 %</strong> → SC_003 → <strong>RS_001</strong> REJECT (<code>RJ_RISK</code>). No exception, no counter-offer. Only a BYPASS (whitelisted client) can route it to manual review at credit-manager level.</p>
+<h3>3.4 Internal score</h3>
+<p>The internal PD is published as a points score (higher = better), so that analysts and segments use one familiar scale:</p>
+<pre><code>IS = 600 − (40 / ln 2) · (logit(PD_INT) − logit(2 %))      clamped to 300–900
+</code></pre>
+<ul>
+<li><strong>600 points = PD 2 %</strong>; every <strong>40 points doubles the odds</strong> of repaying (PDO = 40).</li>
+<li>Minimum accepted score = the score equivalent of PD 12.5 % = <strong>488</strong>.</li>
+</ul>
+<h3>3.5 Segments and maximum amounts</h3>
+<p>Three segment families, each with <strong>two tiers</strong> — a higher and a lower maximum amount. The tier is chosen by the internal score; the client gets the most the tier <strong>and</strong> affordability allow (3.7).</p>
+<table>
+<thead>
+<tr>
+<th>Segment</th>
+<th>Internal score</th>
+<th>≈ PD_INT</th>
+<th>Max amount</th>
+<th>Max total unsecured exposure¹</th>
+<th>LTI max</th>
+<th>DTI max</th>
+<th>DSTI cap</th>
+<th>STP up to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Sigma high</strong></td>
+<td>≥ 650</td>
+<td>≤ 0.85 %</td>
+<td><strong>250,000</strong></td>
+<td>300,000</td>
+<td>1.5</td>
+<td>2.0</td>
+<td>60 %</td>
+<td>120,000</td>
+</tr>
+<tr>
+<td><strong>Sigma low</strong></td>
+<td>625 – 649</td>
+<td>≤ 1.31 %</td>
+<td><strong>200,000</strong></td>
+<td>250,000</td>
+<td>1.4</td>
+<td>1.8</td>
+<td>60 %</td>
+<td>100,000</td>
+</tr>
+<tr>
+<td><strong>Alpha high</strong></td>
+<td>600 – 624</td>
+<td>≤ 2.00 %</td>
+<td><strong>150,000</strong></td>
+<td>180,000</td>
+<td>1.2</td>
+<td>1.5</td>
+<td>50 %</td>
+<td>70,000</td>
+</tr>
+<tr>
+<td><strong>Alpha low</strong></td>
+<td>570 – 599</td>
+<td>≤ 3.32 %</td>
+<td><strong>100,000</strong></td>
+<td>120,000</td>
+<td>1.0</td>
+<td>1.3</td>
+<td>50 %</td>
+<td>50,000</td>
+</tr>
+<tr>
+<td><strong>Beta high</strong></td>
+<td>530 – 569</td>
+<td>≤ 6.42 %</td>
+<td><strong>50,000</strong></td>
+<td>60,000</td>
+<td>0.8</td>
+<td>1.0</td>
+<td>40 %</td>
+<td>25,000</td>
+</tr>
+<tr>
+<td><strong>Beta low</strong></td>
+<td>488 – 529</td>
+<td>≤ 12.5 %</td>
+<td><strong>25,000</strong></td>
+<td>30,000</td>
+<td>0.5</td>
+<td>0.8</td>
+<td>40 %</td>
+<td>10,000</td>
+</tr>
+<tr>
+<td><em>below Beta low</em></td>
+<td>&lt; 488</td>
+<td>&gt; 12.5 %</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td><strong>REJECT RS_001</strong></td>
+</tr>
+</tbody>
+</table>
+<p>¹ All unsecured debt after the new loan (existing loans + credit limits + new amount). Bank-wide maximum: <strong>300,000 PLN</strong>.
+Amounts in PLN. "STP up to" = the largest amount approved without a human (above it → TR_002).</p>
+<p><strong>Thin file</strong> (no BIK history): best possible segment is <strong>Alpha low</strong>; TR_004 for amounts above 5,000 PLN.</p>
+<p><strong>Product availability by segment</strong></p>
+<table>
+<thead>
+<tr>
+<th>Product</th>
+<th>Amount</th>
+<th>Term</th>
+<th>APR</th>
+<th>Sigma</th>
+<th>Alpha</th>
+<th>Beta</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cash loan</td>
+<td>1,000 – 250,000</td>
+<td>6 – 120 m</td>
+<td>14.9 %</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td>Consolidation loan</td>
+<td>5,000 – 250,000</td>
+<td>12 – 120 m</td>
+<td>12.9 %</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td>Overdraft</td>
+<td>500 – 30,000</td>
+<td>12 m (renewable)</td>
+<td>revolving</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td>Credit card</td>
+<td>500 – 50,000</td>
+<td>12 m (renewable)</td>
+<td>revolving</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td>0 % instalment loan</td>
+<td>300 – 30,000</td>
+<td>3 – 36 m</td>
+<td>0 %</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td>BNPL</td>
+<td>50 – 3,000</td>
+<td>1 – 3 m</td>
+<td>0 %</td>
+<td>✓</td>
+<td>✓</td>
+<td>✗ → RS_004</td>
+</tr>
+</tbody>
+</table>
+<p>Amount or term outside the product range → PR_001 (REJECT, <code>RJ_ELIG</code>). Consolidation without any debt to repay → PR_001.</p>
+<h3>3.6 Affordability formulas</h3>
+<table>
+<thead>
+<tr>
+<th>Symbol</th>
+<th>Definition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>NI</strong></td>
+<td>Net monthly income — verified (6-month window, AIS / documents); the declared figure is used only at pre-screen</td>
+</tr>
+<tr>
+<td><strong>h</strong></td>
+<td>Income haircut: UoP, pension 1.0 · mandate 0.9 · JDG, company, alimony, foreign 0.8 · rental, 800+ 0.7</td>
+</tr>
+<tr>
+<td><strong>NI_adj</strong></td>
+<td>NI × h — the income the bank relies on</td>
+</tr>
+<tr>
+<td><strong>LC</strong></td>
+<td>Living cost = max(declared household cost, 1,300 applicant + 500 per other adult + 700 per child). Other adults are assumed self-supporting; 500 is their share of fixed household costs</td>
+</tr>
+<tr>
+<td><strong>EDS</strong></td>
+<td>Existing debt service = Σ instalments of loans kept + 3 % × Σ credit limits (cards, overdrafts)</td>
+</tr>
+<tr>
+<td><strong>ED</strong></td>
+<td>Existing unsecured debt = Σ balances of loans kept + Σ credit limits</td>
+</tr>
+<tr>
+<td><strong>I(A, n)</strong></td>
+<td>Instalment of the new loan: annuity <code>A · r / (1 − (1 + r)^−n)</code>, r = APR / 12; 0 % products <code>A / n</code>; revolving <code>3 % × A</code></td>
+</tr>
+<tr>
+<td><strong>B</strong></td>
+<td>Residual-income buffer = 300 + 100 per child</td>
+</tr>
+</tbody>
+</table>
+<p>For <strong>consolidation</strong>, debts being repaid are removed from EDS and ED.</p>
+<table>
+<thead>
+<tr>
+<th>Ratio</th>
+<th>Formula</th>
+<th>Limit</th>
+<th>Code</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Payment capacity</strong></td>
+<td>PC = NI_adj − LC − EDS</td>
+<td>informational (shown to analyst)</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>DSTI</strong> (debt service to income)</td>
+<td>(EDS + I) / NI_adj</td>
+<td>min(income band, segment cap); income band: &lt; 3,000 → 40 %, &lt; 6,000 → 50 %, ≥ 6,000 → 60 %</td>
+<td>AF_001</td>
+</tr>
+<tr>
+<td><strong>DTI</strong> (debt to income)</td>
+<td>(ED + A) / (12 · NI_adj)</td>
+<td>segment DTI max</td>
+<td>AF_002</td>
+</tr>
+<tr>
+<td><strong>LTI</strong> (loan to income)</td>
+<td>A / (12 · NI_adj)</td>
+<td>segment LTI max</td>
+<td>AF_003</td>
+</tr>
+<tr>
+<td><strong>Residual income</strong></td>
+<td>NI_adj − LC − EDS − I</td>
+<td>≥ B</td>
+<td>AF_004</td>
+</tr>
+<tr>
+<td><strong>Exposure</strong></td>
+<td>ED + A</td>
+<td>segment exposure cap (≤ 300,000)</td>
+<td>AF_005</td>
+</tr>
+<tr>
+<td><strong>Segment maximum</strong></td>
+<td>A</td>
+<td>segment max amount</td>
+<td>AF_006</td>
+</tr>
+</tbody>
+</table>
+<h3>3.7 Maximum amount (what the client can get)</h3>
+<pre><code>I_max = min( DSTI_limit · NI_adj − EDS ,  NI_adj − LC − EDS − B )
+A_max(n) = floor_100( min( product max,
+                           segment max amount,
+                           segment exposure cap − ED,
+                           LTI_max · 12 · NI_adj,
+                           DTI_max · 12 · NI_adj − ED,
+                           PV(I_max, APR, n) ) )
+PV(I, APR, n) = I · (1 − (1 + r)^−n) / r
+</code></pre>
+<p>The engine computes <strong>A_max at the requested term</strong> and <strong>at the product's maximum term</strong>, and stores both, so the analyst sees which limit binds.</p>
+<p><strong>Decision on the amount (binary):</strong></p>
+<ol>
+<li>All AF_001–AF_006 pass → requested amount and term accepted.</li>
+<li>Otherwise <strong>counter-offer</strong>, in this order:
+   a. same amount, the shortest longer term that passes everything (<code>LONGER_TERM</code>);
+   b. A_max at the requested term, if ≥ product minimum (<code>LOWER_AMOUNT</code>);
+   c. A_max at the maximum term, if ≥ product minimum (<code>LOWER_AMOUNT</code>).</li>
+<li>No counter-offer possible, but the request fits an exception band (4.2) → MANUAL REVIEW with that exception.</li>
+<li>Otherwise REJECT: <strong>RS_006</strong> if 0 &lt; A_max &lt; product minimum, <strong>RS_003</strong> if A_max = 0 (<code>RJ_AFF</code>).</li>
+</ol>
+<p>The client who received a counter-offer may <strong>accept</strong> it (it is re-evaluated; triggers still apply), <strong>decline</strong> it (case closed, no cooling-off) or — when the original request is inside the exception bands — <strong>ask for individual review</strong> (MANUAL REVIEW with those exceptions).</p>
+<h3>3.8 Worked example</h3>
+<p>Cash loan 80,000 PLN / 60 m; UoP 7,000 PLN verified, 36 months tenure; 2 adults + 1 child; one loan (balance 12,000, instalment 450), one card limit 5,000; BIK 540; PD_ML 2 %.</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Calculation</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PD_BIK</td>
+<td>1 / (1 + e^−(6.4226 − 0.020921·540))</td>
+<td>0.76 %</td>
+</tr>
+<tr>
+<td>PD_INT</td>
+<td>logit⁻¹(0.7·logit(0.76 %) + 0.3·logit(2 %))</td>
+<td>1.02 %</td>
+</tr>
+<tr>
+<td>Score</td>
+<td>600 − 57.7·(logit(1.02 %) − logit(2 %))</td>
+<td><strong>640 → Sigma low</strong></td>
+</tr>
+<tr>
+<td>NI_adj, LC, EDS, ED</td>
+<td>7,000 · 1.0; 1,300 + 500 + 700; 450 + 3 % · 5,000; 12,000 + 5,000</td>
+<td>7,000; 2,500; 600; 17,000</td>
+</tr>
+<tr>
+<td>I(80,000; 60)</td>
+<td>annuity at 14.9 %</td>
+<td>1,899</td>
+</tr>
+<tr>
+<td>DSTI / DTI / LTI</td>
+<td>2,499 / 7,000; 97,000 / 84,000; 80,000 / 84,000</td>
+<td>35.7 % ✓ · 1.15 ✓ · 0.95 ✓</td>
+</tr>
+<tr>
+<td>Residual income</td>
+<td>7,000 − 2,500 − 600 − 1,899</td>
+<td>2,001 ≥ 400 ✓</td>
+</tr>
+<tr>
+<td>A_max</td>
+<td>min(250k, 200k, 250k − 17k, 1.4 · 84k, 1.8 · 84k − 17k, PV(3,500; 60))</td>
+<td><strong>117,500</strong> (LTI binds)</td>
+</tr>
+<tr>
+<td>Routing</td>
+<td>80,000 ≤ Sigma low STP 100,000, no trigger</td>
+<td><strong>APPROVE (STP)</strong> — the same request for 110,000 would get TR_002 → MANUAL, level 3</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>Layer 4 — Routing, exceptions &amp; governance</h2>
+<h3>4.1 Trigger codes (MANUAL REVIEW)</h3>
+<p>The engine approves automatically <strong>only</strong> when there is no trigger code. Any trigger sends the case to the public analyst queue.</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Trigger</th>
+<th>Analyst checks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DQ_003</td>
+<td>Applicant geolocated outside Poland</td>
+<td>identity, reason for being abroad</td>
+</tr>
+<tr>
+<td>DQ_005b</td>
+<td>Bureau error on an amount &gt; 10,000 PLN</td>
+<td>manual bureau query</td>
+</tr>
+<tr>
+<td>ER_001</td>
+<td>ML model score unavailable</td>
+<td>decision on BIK-only PD</td>
+</tr>
+<tr>
+<td>ER_002</td>
+<td>BIK score outside the valid scale</td>
+<td>re-pull the report</td>
+</tr>
+<tr>
+<td>RF_001</td>
+<td>Politically exposed person</td>
+<td>source of funds, enhanced due diligence (min. level 2)</td>
+</tr>
+<tr>
+<td>VEL_001</td>
+<td>≥ 3 applications in 30 days or an approval in the last 30 days</td>
+<td>over-borrowing, fraud</td>
+</tr>
+<tr>
+<td>TR_001</td>
+<td>Tenure 3–5 months (UoP, mandate, company, rental, alimony, 800+, foreign)</td>
+<td>ZUS certificate, contract continuity (EX_01)</td>
+</tr>
+<tr>
+<td>TR_002</td>
+<td>Amount above the segment's STP limit</td>
+<td>full underwriting of documents</td>
+</tr>
+<tr>
+<td>TR_003</td>
+<td>BIK and ML scores disagree strongly</td>
+<td>which score is right; recent events</td>
+</tr>
+<tr>
+<td>TR_004</td>
+<td>No BIK history, amount &gt; 5,000 PLN</td>
+<td>income stability, bank statements</td>
+</tr>
+<tr>
+<td>TR_005</td>
+<td>DSTI within the +5 pp exception band</td>
+<td>EX_03</td>
+</tr>
+<tr>
+<td>TR_006</td>
+<td>Cash-paid salary</td>
+<td>ZUS + employer certificate</td>
+</tr>
+<tr>
+<td>TR_007</td>
+<td>Final instalment at age 70–75, amount &gt; 10,000 PLN</td>
+<td>income continuity</td>
+</tr>
+<tr>
+<td>TR_008</td>
+<td>Whitelisted client (BYPASS) — policy would reject</td>
+<td>justification; min. level 3</td>
+</tr>
+<tr>
+<td>TR_009</td>
+<td>Exposure up to 20 % above segment cap</td>
+<td>EX_04</td>
+</tr>
+<tr>
+<td>TR_010</td>
+<td>Residual income between 0 and the buffer</td>
+<td>EX_05</td>
+</tr>
+<tr>
+<td>TR_011</td>
+<td>Amount above segment max, up to the next segment's max</td>
+<td>EX_02</td>
+</tr>
+<tr>
+<td>TR_012</td>
+<td>LTI / DTI up to 20 % above segment limit</td>
+<td>EX_06</td>
+</tr>
+</tbody>
+</table>
+<h3>4.2 Exception catalogue</h3>
+<p>Exceptions are the <strong>only</strong> way an analyst can approve outside the standard limits. Each has a fixed band and a minimum authority level. Approval with an exception requires a written justification (≥ 10 characters, stored in the audit log).</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Exception</th>
+<th>Band</th>
+<th>Min. level</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>EX_01</td>
+<td>Shorter tenure</td>
+<td>3–5 months, with additional documents</td>
+<td>1</td>
+</tr>
+<tr>
+<td>EX_02</td>
+<td>One segment up</td>
+<td>amount above segment max, ≤ next segment's max (not for Sigma high)</td>
+<td>3</td>
+</tr>
+<tr>
+<td>EX_03</td>
+<td>DSTI above limit</td>
+<td>≤ +5 pp</td>
+<td>2</td>
+</tr>
+<tr>
+<td>EX_04</td>
+<td>Exposure above segment cap</td>
+<td>≤ +20 % (never above 300,000)</td>
+<td>3</td>
+</tr>
+<tr>
+<td>EX_05</td>
+<td>Residual-income buffer reduced</td>
+<td>residual income ≥ 0</td>
+<td>2</td>
+</tr>
+<tr>
+<td>EX_06</td>
+<td>LTI / DTI above segment limit</td>
+<td>≤ +20 %</td>
+<td>2</td>
+</tr>
+<tr>
+<td>EX_07</td>
+<td>More than 2 exceptions on one case</td>
+<td>—</td>
+<td>4</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Never exceptionable:</strong> Layer 0–2 rules (data, hard stops, fraud), BIK &lt; 400, PD_INT &gt; 12.5 %, PD_ML &gt; 25 %, product range (PR_001), BNPL in Beta (RS_004). Rules that cannot be excepted can be overridden only by BYPASS (whitelist), and only for RS_001–RS_006, HS_003, HS_004, HS_007, HS_010 — never for fraud, sanctions, bankruptcy or the blacklist.</p>
+<h3>4.3 Delegation of authority (DoA)</h3>
+<p>Required level = max(level by total exposure after the loan, level of every exception, PEP → 2, BYPASS → 3).</p>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Role</th>
+<th>Total exposure up to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Analyst</td>
+<td>50,000</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Senior analyst</td>
+<td>100,000</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Credit manager</td>
+<td>250,000</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Credit committee / CRO</td>
+<td>above 250,000</td>
+</tr>
+</tbody>
+</table>
+<p>An analyst below the required level cannot approve (the system blocks it) and must <strong>escalate</strong>. Approval also requires all required documents to be <code>VERIFIED</code>. Rejection requires a note (≥ 10 characters).</p>
+<h3>4.4 Rejection codes (complete list)</h3>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Layer</th>
+<th>Reason</th>
+<th>Client reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DQ_005</td>
+<td>0</td>
+<td>Bureau error, amount ≤ 10,000 (AUTO_CLOSE)</td>
+<td>RJ_TECH</td>
+</tr>
+<tr>
+<td>HS_001</td>
+<td>1</td>
+<td>Age</td>
+<td>RJ_ELIG</td>
+</tr>
+<tr>
+<td>HS_002</td>
+<td>1</td>
+<td>Residency</td>
+<td>RJ_ELIG</td>
+</tr>
+<tr>
+<td>HS_003</td>
+<td>1</td>
+<td>Current BIK arrears</td>
+<td>RJ_BIK</td>
+</tr>
+<tr>
+<td>HS_004</td>
+<td>1</td>
+<td>Chronic arrears (36 m)</td>
+<td>RJ_BIK</td>
+</tr>
+<tr>
+<td>HS_005</td>
+<td>1</td>
+<td>Collection / debt sale / litigation</td>
+<td>RJ_BIK</td>
+</tr>
+<tr>
+<td>HS_006</td>
+<td>1</td>
+<td>Consumer bankruptcy (5 y)</td>
+<td>RJ_BIK</td>
+</tr>
+<tr>
+<td>HS_007</td>
+<td>1</td>
+<td>BIG / KRD negative entry</td>
+<td>RJ_BIG</td>
+</tr>
+<tr>
+<td>HS_008</td>
+<td>1</td>
+<td>Sanctions / AML</td>
+<td>RJ_GEN</td>
+</tr>
+<tr>
+<td>HS_009</td>
+<td>1</td>
+<td>Income source / payment channel</td>
+<td>RJ_ELIG</td>
+</tr>
+<tr>
+<td>HS_010</td>
+<td>1</td>
+<td>Tenure below minimum</td>
+<td>RJ_ELIG</td>
+</tr>
+<tr>
+<td>CP_001–CP_004</td>
+<td>1</td>
+<td>Cooling-off period</td>
+<td>RJ_COOL</td>
+</tr>
+<tr>
+<td>CP_005</td>
+<td>1</td>
+<td>Blacklisted client</td>
+<td>RJ_GEN</td>
+</tr>
+<tr>
+<td>FR_001–FR_003</td>
+<td>2</td>
+<td>Document tampering, data mismatch, VPN</td>
+<td>RJ_GEN</td>
+</tr>
+<tr>
+<td>RS_001</td>
+<td>3</td>
+<td>Internal PD &gt; 12.5 % (below Beta low)</td>
+<td>RJ_RISK</td>
+</tr>
+<tr>
+<td>RS_002</td>
+<td>3</td>
+<td>BIK score &lt; 400</td>
+<td>RJ_BIK</td>
+</tr>
+<tr>
+<td>RS_003</td>
+<td>3</td>
+<td>No payment capacity</td>
+<td>RJ_AFF</td>
+</tr>
+<tr>
+<td>RS_004</td>
+<td>3</td>
+<td>Product not available for the segment</td>
+<td>RJ_RISK</td>
+</tr>
+<tr>
+<td>RS_005</td>
+<td>3</td>
+<td>ML model PD &gt; 25 %</td>
+<td>RJ_RISK</td>
+</tr>
+<tr>
+<td>RS_006</td>
+<td>3</td>
+<td>Maximum amount below the product minimum</td>
+<td>RJ_AFF</td>
+</tr>
+<tr>
+<td>PR_001</td>
+<td>3</td>
+<td>Amount / term outside product range</td>
+<td>RJ_ELIG</td>
+</tr>
+</tbody>
+</table>
+<p>HOLD codes (fixable, no rejection): DQ_001, DQ_002, DQ_004.</p>
+<h3>4.5 Client messages</h3>
+<p>Client messages comply with the Consumer Credit Act (art. 9 — information about the database check that caused the refusal) and GDPR art. 22 (automated decision: right to human intervention, to express a view and to contest).</p>
+<table>
+<thead>
+<tr>
+<th>Reason code</th>
+<th>Message to the client</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RJ_BIK</td>
+<td>"We cannot grant the credit based on information from the Credit Information Bureau (BIK). You can obtain your BIK report free of charge."</td>
+</tr>
+<tr>
+<td>RJ_BIG</td>
+<td>"We cannot grant the credit based on information from an economic information bureau (BIG/KRD). You may request the data from the bureau."</td>
+</tr>
+<tr>
+<td>RJ_AFF</td>
+<td>"Your current income and obligations do not allow us to grant the requested credit safely."</td>
+</tr>
+<tr>
+<td>RJ_RISK</td>
+<td>"Your application does not meet our credit risk criteria."</td>
+</tr>
+<tr>
+<td>RJ_ELIG</td>
+<td>"Your application does not meet the eligibility criteria (age, residency, income source or employment period)."</td>
+</tr>
+<tr>
+<td>RJ_COOL</td>
+<td>"A new application can be submitted after {date}."</td>
+</tr>
+<tr>
+<td>RJ_GEN</td>
+<td>"We are unable to grant the credit."</td>
+</tr>
+<tr>
+<td>RJ_TECH</td>
+<td>"A technical error occurred and we are already working on it. Please submit a new application tomorrow."</td>
+</tr>
+</tbody>
+</table>
+<p>Every automated refusal also carries: <em>"This decision was made automatically. You have the right to obtain human intervention, to express your point of view and to contest the decision — reply in the application chat."</em></p>
+<hr />
+<h2>Appendix A — Every situation and the engine's answer</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Situation</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Missing field or consent</td>
+<td>HOLD DQ_001</td>
+</tr>
+<tr>
+<td>2</td>
+<td>PESEL ≠ birth date / sex</td>
+<td>HOLD DQ_002</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Income window stale</td>
+<td>HOLD DQ_004</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Bureau down, ≤ 10,000 PLN</td>
+<td>AUTO_CLOSE DQ_005, retry tomorrow</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Bureau down, &gt; 10,000 PLN</td>
+<td>MANUAL DQ_005b</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Any Layer 1 hard stop</td>
+<td>REJECT (HS_xxx), 30-day cooling-off</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Inside cooling-off / blacklisted</td>
+<td>REJECT CP_xxx</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Fraud signal</td>
+<td>REJECT FR_xxx, no detail disclosed</td>
+</tr>
+<tr>
+<td>9</td>
+<td>BIK &lt; 400</td>
+<td>REJECT RS_002</td>
+</tr>
+<tr>
+<td>10</td>
+<td>BIK score corrupted</td>
+<td>MANUAL ER_002 (thin-file rules)</td>
+</tr>
+<tr>
+<td>11</td>
+<td>No BIK history</td>
+<td>ML-only PD + 0.30, max Alpha low, MANUAL TR_004 above 5,000</td>
+</tr>
+<tr>
+<td>12</td>
+<td>ML unavailable</td>
+<td>BIK-only PD, MANUAL ER_001</td>
+</tr>
+<tr>
+<td>13</td>
+<td>ML PD &gt; 25 %</td>
+<td>REJECT RS_005</td>
+</tr>
+<tr>
+<td>14</td>
+<td>BIK and ML disagree</td>
+<td>MANUAL TR_003</td>
+</tr>
+<tr>
+<td>15</td>
+<td>PD_INT &gt; 12.5 %</td>
+<td>REJECT RS_001</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Product not offered in segment</td>
+<td>REJECT RS_004</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Amount / term outside product</td>
+<td>REJECT PR_001</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Everything passes, amount ≤ segment STP limit, no trigger</td>
+<td><strong>APPROVE (STP)</strong></td>
+</tr>
+<tr>
+<td>19</td>
+<td>Everything passes, amount &gt; STP limit</td>
+<td>MANUAL TR_002</td>
+</tr>
+<tr>
+<td>20</td>
+<td>A limit fails but a longer term fits</td>
+<td>COUNTER_OFFER (longer term)</td>
+</tr>
+<tr>
+<td>21</td>
+<td>A limit fails, a lower amount fits</td>
+<td>COUNTER_OFFER (A_max)</td>
+</tr>
+<tr>
+<td>22</td>
+<td>No counter-offer, request inside exception bands</td>
+<td>MANUAL with EX_02–EX_06</td>
+</tr>
+<tr>
+<td>23</td>
+<td>No capacity at all</td>
+<td>REJECT RS_003</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Capacity below product minimum</td>
+<td>REJECT RS_006</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Client accepts counter-offer</td>
+<td>re-evaluated → APPROVE or MANUAL</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Client declines counter-offer</td>
+<td>WITHDRAWN, no cooling-off</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Client asks for individual review</td>
+<td>MANUAL with exceptions (if bands allow)</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Whitelisted client would be rejected (bypassable code)</td>
+<td>MANUAL TR_008, level ≥ 3</td>
+</tr>
+<tr>
+<td>29</td>
+<td>PEP</td>
+<td>MANUAL RF_001, level ≥ 2</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Final instalment at 70–75</td>
+<td>≤ 10,000 PLN: normal rules · above: MANUAL TR_007</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Tenure 3–5 months</td>
+<td>MANUAL TR_001 + EX_01</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Cash salary (UoP)</td>
+<td>MANUAL TR_006</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Velocity</td>
+<td>MANUAL VEL_001</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Analyst below required authority</td>
+<td>approval blocked → ESCALATE</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Documents not verified</td>
+<td>approval blocked</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Analyst needs more documents</td>
+<td>WAITING_FOR_ADDITIONAL_DOCUMENTS + chat</td>
+</tr>
+<tr>
+<td>37</td>
+<td>More than 2 exceptions</td>
+<td>EX_07, committee</td>
+</tr>
+</tbody>
+</table>
+<h2>Appendix B — Calibration and routing test</h2>
+<p><code>scripts/routing_test.py</code> runs a synthetic applicant population (bureau events, income, debt and product mix; BIK correlated with the real ML score) through the real model and engine. Results and the full breakdown: Part III.</p>
+<p>Calibration decisions taken from the test (v2.0 final):
+- BIK weight 0.7 / ML 0.3 and Sigma cut-offs 650 / 625 — with 0.6 / 0.4 and 660 / 630 Sigma high was unreachable, because the ML model rarely gives PD below 2 %.
+- TR_003 disagreement threshold 2.0 (was 1.5, which sent 1 in 4 analyst cases on noise).
+- Other adults' living cost 500 PLN (self-supporting), TR_007 only above 10,000 PLN.
+- STP limits raised to the values in 3.5 — analyst share fell from 26 % to about 17 %, without loosening any risk or affordability limit.</p>
+<h2>Appendix C — Change control</h2>
+<p>Policy parameters change only via <code>policy_config.py</code> with a new <code>POLICY_VERSION</code>. The version is stored with every decision, so each decision can be replayed against the rules in force at the time.</p>
+<h2>Appendix D — Sandbox (demo environment only)</h2>
+<p>The demo has no real bureau or AIS connection. <code>backend/simulation.py</code> provides:
+- a deterministic, mostly clean bureau report per PESEL (BIK score 470–560, loans, limits);
+- <strong>25 named scenarios</strong> (e.g. <code>CLEAN_PRIME</code>, <code>BETA_SEGMENT</code>, <code>SEGMENT_STEP_UP</code>, <code>BIK_BELOW_MIN</code>, <code>HIGH_PD</code>, <code>SCORE_CONFLICT</code>, <code>PEP</code>, <code>VPN</code>) that force a specific policy path;
+- model inputs drawn from a pool of <strong>real out-of-time feature vectors</strong> (<code>ml/artifacts/sample_feature_pool.json</code>), so the ML PD is genuine model output.</p>
+<p><code>POST /admin/sample-data</code> (button <em>Generate sample data</em> in the analyst panel) creates synthetic applications through the real engine; all are flagged <strong>SAMPLE</strong>.</p><h1>Part III — Routing test (how many cases reach an analyst)</h1>
+<p>Policy <code>retail-2.0</code> · 5,000 synthetic applications · seed 42 · generated by <code>scripts/routing_test.py</code>.
+Real ML model and real policy engine; the population (bureau events, income and product mix) is synthetic.
+Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evaluated.</p>
+<h2>Headline</h2>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Decided without an analyst</strong></td>
+<td><strong>4,140 (82.8 %)</strong></td>
+</tr>
+<tr>
+<td><strong>Sent to an analyst</strong></td>
+<td><strong>860 (17.2 %)</strong></td>
+</tr>
+<tr>
+<td>Approved straight-through (incl. accepted counter-offers)</td>
+<td>2,284 (45.7 %)</td>
+</tr>
+<tr>
+<td>Rejected automatically</td>
+<td>1,526 (30.5 %)</td>
+</tr>
+</tbody>
+</table>
+<h2>First engine outcome</h2>
+<table>
+<thead>
+<tr>
+<th>Outcome</th>
+<th>Count</th>
+<th>Share</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>APPROVE</td>
+<td>2,102</td>
+<td>42.0 %</td>
+</tr>
+<tr>
+<td>REJECT</td>
+<td>1,523</td>
+<td>30.5 %</td>
+</tr>
+<tr>
+<td>MANUAL_REVIEW</td>
+<td>660</td>
+<td>13.2 %</td>
+</tr>
+<tr>
+<td>COUNTER_OFFER</td>
+<td>651</td>
+<td>13.0 %</td>
+</tr>
+<tr>
+<td>HOLD</td>
+<td>57</td>
+<td>1.1 %</td>
+</tr>
+<tr>
+<td>AUTO_CLOSE</td>
+<td>7</td>
+<td>0.1 %</td>
+</tr>
+</tbody>
+</table>
+<h2>Final outcome (after client response to counter-offers)</h2>
+<table>
+<thead>
+<tr>
+<th>Outcome</th>
+<th>Count</th>
+<th>Share</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>APPROVE</td>
+<td>2,102</td>
+<td>42.0 %</td>
+</tr>
+<tr>
+<td>REJECT</td>
+<td>1,526</td>
+<td>30.5 %</td>
+</tr>
+<tr>
+<td>MANUAL_REVIEW</td>
+<td>860</td>
+<td>17.2 %</td>
+</tr>
+<tr>
+<td>OFFER_DECLINED</td>
+<td>266</td>
+<td>5.3 %</td>
+</tr>
+<tr>
+<td>APPROVE_AFTER_OFFER</td>
+<td>182</td>
+<td>3.6 %</td>
+</tr>
+<tr>
+<td>HOLD</td>
+<td>57</td>
+<td>1.1 %</td>
+</tr>
+<tr>
+<td>AUTO_CLOSE</td>
+<td>7</td>
+<td>0.1 %</td>
+</tr>
+</tbody>
+</table>
+<h2>Why cases go to an analyst (a case may carry several triggers)</h2>
+<table>
+<thead>
+<tr>
+<th>Trigger</th>
+<th>Meaning</th>
+<th>Cases</th>
+<th>Share of analyst cases</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TR_002</td>
+<td>Amount above the segment's STP limit</td>
+<td>312</td>
+<td>36.3 %</td>
+</tr>
+<tr>
+<td>TR_007</td>
+<td>Final instalment at age 70-75</td>
+<td>159</td>
+<td>18.5 %</td>
+</tr>
+<tr>
+<td>TR_004</td>
+<td>Thin BIK file on a larger amount</td>
+<td>141</td>
+<td>16.4 %</td>
+</tr>
+<tr>
+<td>VEL_001</td>
+<td>Application velocity</td>
+<td>128</td>
+<td>14.9 %</td>
+</tr>
+<tr>
+<td>TR_001</td>
+<td>Tenure 3-5 months - additional documents required</td>
+<td>88</td>
+<td>10.2 %</td>
+</tr>
+<tr>
+<td>TR_006</td>
+<td>Cash-paid employment income</td>
+<td>51</td>
+<td>5.9 %</td>
+</tr>
+<tr>
+<td>DQ_003</td>
+<td>Applicant geolocated outside Poland</td>
+<td>46</td>
+<td>5.3 %</td>
+</tr>
+<tr>
+<td>TR_010</td>
+<td>Residual-income buffer within exception band</td>
+<td>39</td>
+<td>4.5 %</td>
+</tr>
+<tr>
+<td>RF_001</td>
+<td>Politically exposed person (PEP)</td>
+<td>20</td>
+<td>2.3 %</td>
+</tr>
+<tr>
+<td>TR_003</td>
+<td>BIK and ML model scores disagree strongly</td>
+<td>17</td>
+<td>2.0 %</td>
+</tr>
+<tr>
+<td>DQ_005b</td>
+<td>External database error on a larger amount</td>
+<td>12</td>
+<td>1.4 %</td>
+</tr>
+<tr>
+<td>TR_009</td>
+<td>Exposure within exception band above grade cap</td>
+<td>3</td>
+<td>0.3 %</td>
+</tr>
+<tr>
+<td>TR_005</td>
+<td>DSTI within exception band</td>
+<td>1</td>
+<td>0.1 %</td>
+</tr>
+</tbody>
+</table>
+<h2>Segments (cases that reached scoring)</h2>
+<table>
+<thead>
+<tr>
+<th>Segment</th>
+<th>Cases</th>
+<th>Auto-approved</th>
+<th>To analyst</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sigma high</td>
+<td>333</td>
+<td>245</td>
+<td>41</td>
+</tr>
+<tr>
+<td>Sigma low</td>
+<td>656</td>
+<td>447</td>
+<td>108</td>
+</tr>
+<tr>
+<td>Alpha high</td>
+<td>778</td>
+<td>545</td>
+<td>114</td>
+</tr>
+<tr>
+<td>Alpha low</td>
+<td>981</td>
+<td>616</td>
+<td>210</td>
+</tr>
+<tr>
+<td>Beta high</td>
+<td>878</td>
+<td>364</td>
+<td>269</td>
+</tr>
+<tr>
+<td>Beta low</td>
+<td>302</td>
+<td>67</td>
+<td>118</td>
+</tr>
+</tbody>
+</table>
+<h2>Automatic rejections by code</h2>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Count</th>
+<th>Share of all applications</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RS_003</td>
+<td>416</td>
+<td>8.3 %</td>
+</tr>
+<tr>
+<td>HS_003</td>
+<td>291</td>
+<td>5.8 %</td>
+</tr>
+<tr>
+<td>HS_007</td>
+<td>167</td>
+<td>3.3 %</td>
+</tr>
+<tr>
+<td>HS_004</td>
+<td>139</td>
+<td>2.8 %</td>
+</tr>
+<tr>
+<td>HS_005</td>
+<td>87</td>
+<td>1.7 %</td>
+</tr>
+<tr>
+<td>RS_004</td>
+<td>65</td>
+<td>1.3 %</td>
+</tr>
+<tr>
+<td>HS_010</td>
+<td>64</td>
+<td>1.3 %</td>
+</tr>
+<tr>
+<td>HS_001</td>
+<td>63</td>
+<td>1.3 %</td>
+</tr>
+<tr>
+<td>FR_003</td>
+<td>48</td>
+<td>1.0 %</td>
+</tr>
+<tr>
+<td>RS_001</td>
+<td>35</td>
+<td>0.7 %</td>
+</tr>
+<tr>
+<td>FR_002</td>
+<td>33</td>
+<td>0.7 %</td>
+</tr>
+<tr>
+<td>RS_002</td>
+<td>29</td>
+<td>0.6 %</td>
+</tr>
+<tr>
+<td>HS_002</td>
+<td>27</td>
+<td>0.5 %</td>
+</tr>
+<tr>
+<td>HS_006</td>
+<td>25</td>
+<td>0.5 %</td>
+</tr>
+<tr>
+<td>PR_001</td>
+<td>24</td>
+<td>0.5 %</td>
+</tr>
+<tr>
+<td>RS_006</td>
+<td>10</td>
+<td>0.2 %</td>
+</tr>
+<tr>
+<td>HS_008</td>
+<td>3</td>
+<td>0.1 %</td>
+</tr>
+</tbody>
+</table></body></html>

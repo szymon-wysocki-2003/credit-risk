@@ -153,32 +153,98 @@ def amount_for_instalment(inst: float, term: int, apr: Optional[float]) -> float
     return inst * (1 - (1 + r) ** -term) / r
 
 
-def dsti_limit(income: float) -> float:
-    for upper, lim in C.DSTI_BANDS:
-        if income < upper:
-            return lim
-    return C.DSTI_BANDS[-1][1]
+import math
+
+_BIK_LOGIT_MIN = math.log(C.BIK_PD_AT_MIN / (1 - C.BIK_PD_AT_MIN))
+_BIK_LOGIT_MAX = math.log(C.BIK_PD_AT_MAX / (1 - C.BIK_PD_AT_MAX))
+BIK_BETA = (_BIK_LOGIT_MAX - _BIK_LOGIT_MIN) / (C.BIK_MAX - C.BIK_MIN_ACCEPTED)
+BIK_ALPHA = _BIK_LOGIT_MIN - BIK_BETA * C.BIK_MIN_ACCEPTED
+SCORE_FACTOR = C.PDO / math.log(2)
 
 
-def risk_grade(pd: Optional[float], bik: Optional[int]) -> Tuple[str, str, str]:
-    pd_grade = "F"
-    if pd is not None:
-        for g, upper in C.PD_GRADE_UPPER:
-            if pd < upper:
-                pd_grade = g
-                break
+def logit(p: float) -> float:
+    p = min(max(p, 1e-6), 1 - 1e-6)
+    return math.log(p / (1 - p))
+
+
+def inv_logit(x: float) -> float:
+    return 1 / (1 + math.exp(-x))
+
+
+def pd_from_bik(score: float) -> float:
+    """PD_BIK = 1 / (1 + exp(-(alpha + beta * S))), S capped at BIK_MAX."""
+    return inv_logit(BIK_ALPHA + BIK_BETA * min(float(score), C.BIK_MAX))
+
+
+def score_from_pd(pd: float) -> int:
+    raw = C.SCORE_ANCHOR - SCORE_FACTOR * (logit(pd) - logit(C.PD_ANCHOR))
+    return int(round(min(max(raw, C.SCORE_RANGE[0]), C.SCORE_RANGE[1])))
+
+
+def pd_from_score(score: float) -> float:
+    return inv_logit(logit(C.PD_ANCHOR) - (score - C.SCORE_ANCHOR) / SCORE_FACTOR)
+
+
+# Segment floors: BETA_LOW starts at the score equivalent of the PD ceiling
+MIN_ACCEPTED_SCORE = int(math.ceil(C.SCORE_ANCHOR - SCORE_FACTOR * (logit(C.PD_MAX_ACCEPTED) - logit(C.PD_ANCHOR))))
+SEGMENTS = {row[0]: dict(zip(("code", "family", "min_score", "max_amount", "max_exposure", "lti", "dti",
+                              "dsti_cap", "stp_max"), row)) for row in C.SEGMENTS}
+SEGMENTS["BETA_LOW"]["min_score"] = MIN_ACCEPTED_SCORE
+SEGMENT_ORDER = [row[0] for row in C.SEGMENTS]
+
+
+def segment_for_score(score: int) -> Optional[str]:
+    for code in SEGMENT_ORDER:
+        if score >= SEGMENTS[code]["min_score"]:
+            return code
+    return None
+
+
+def internal_pd(d: Dict[str, Any], on: Optional[date] = None) -> Dict[str, Any]:
+    """Internal PD and score from BIK score, ML PD and application adjustments (all in log-odds)."""
+    on = on or date.today()
+    b, inc, a, h = d.get("bureau", {}), d.get("income", {}), d.get("applicant", {}), d.get("history", {})
+    bik = b.get("bik_score") if b.get("available", True) else None
+    pd_ml = d.get("pd")
+    pd_bik = pd_from_bik(bik) if bik is not None else None
+    parts: List[Tuple[str, float]] = []
+    if pd_bik is not None and pd_ml is not None:
+        base = C.W_BIK * logit(pd_bik) + C.W_ML * logit(pd_ml)
+        basis = f"{C.W_BIK:.1f} x BIK + {C.W_ML:.1f} x ML"
+    elif pd_bik is not None:
+        base, basis = logit(pd_bik), "BIK only (ML unavailable)"
+    elif pd_ml is not None:
+        base, basis = logit(pd_ml), "ML only (thin BIK file)"
+        parts.append(("Thin BIK file", C.THIN_FILE_PENALTY))
     else:
-        pd_grade = "C"
-    if bik is None:
-        bik_grade = C.THIN_FILE_GRADE
-    else:
-        bik_grade = "F"
-        for g, lower in C.BIK_GRADE_LOWER:
-            if bik >= lower:
-                bik_grade = g
-                break
-    final = max(pd_grade, bik_grade, key=C.GRADES.index)
-    return final, pd_grade, bik_grade
+        base, basis = logit(C.PD_MAX_ACCEPTED), "no score - PD ceiling assumed"
+    src = (inc.get("source") or "").upper()
+    if C.ADJ_INCOME_SOURCE.get(src):
+        parts.append((f"Income source {src}", C.ADJ_INCOME_SOURCE[src]))
+    if (inc.get("tenure_months") or 0) < 12:
+        parts.append(("Tenure under 12 months", C.ADJ_TENURE_UNDER_12M))
+    if src == "UOP" and not inc.get("paid_to_account", True):
+        parts.append(("Cash salary", C.ADJ_CASH_SALARY))
+    if a.get("birth_date"):
+        age = _age(datetime.strptime(a["birth_date"], "%Y-%m-%d").date(), on)
+        if age < 25:
+            parts.append(("Age under 25", C.ADJ_AGE_UNDER_25))
+        elif age >= 60:
+            parts.append(("Age 60+", C.ADJ_AGE_60_PLUS))
+    past = [e.get("type") for e in h.get("past", [])]
+    if "APPROVED" in past and not any(t in ("HARD_STOP", "ANALYST_REJECT") for t in past):
+        parts.append(("Existing client, clean history", C.ADJ_GOOD_CLIENT))
+    income = float(inc.get("verified_net") if inc.get("verified_net") is not None else inc.get("declared_net") or 0)
+    eds = sum(float(l.get("instalment", 0)) for l in b.get("loans", []) or []) + \
+        C.REVOLVING_INSTALMENT_RATE * sum(b.get("revolving_limits", []) or [])
+    if income > 0 and eds / income > 0.30:
+        parts.append(("Existing DSTI above 30 %", C.ADJ_DSTI_BEFORE_OVER_30))
+    x = base + sum(v for _, v in parts)
+    pdi = inv_logit(x)
+    return {"bik_score": bik, "pd_bik": pd_bik, "pd_ml": pd_ml, "basis": basis,
+            "adjustments": [{"factor": k, "logit": v} for k, v in parts],
+            "pd_internal": pdi, "internal_score": score_from_pd(pdi),
+            "disagreement": abs(logit(pd_bik) - logit(pd_ml)) if pd_bik is not None and pd_ml is not None else None}
 
 
 def authority_for_amount(exposure: float) -> int:
@@ -260,7 +326,7 @@ def _layer1(d, ctx: Ctx, on: date):
         ctx.fail(L, "HS_001", "Age", f"Age {age_now:.1f} now, {age_end:.1f} at maturity")
         return
     ctx.add(L, "HS_001", "Age", "PASS", f"Age {age_now:.0f}, {age_end:.0f} at maturity")
-    if age_end > C.OLDER_AGE_TRIGGER:
+    if age_end > C.OLDER_AGE_TRIGGER and float(p["amount"]) > C.OLDER_AGE_TRIGGER_AMOUNT:
         ctx.add(L, "TR_007", "Age at maturity", "TRIGGER", f"{age_end:.1f} years at final instalment")
 
     if a.get("residency", "PL") not in C.ELIGIBLE_RESIDENCY:
@@ -362,22 +428,68 @@ def _layer2(d, ctx: Ctx, mode: str):
         ctx.add(L, "VEL_001", "Velocity", "PASS", f"{h.get('applications_30d', 0)} applications in 30 days")
 
 
-def _grade(d, ctx: Ctx) -> str:
+def _pct(x: Optional[float]) -> str:
+    return "n/a" if x is None else f"{x * 100:.2f} %"
+
+
+def _segment(d, ctx: Ctx, on: date) -> Tuple[Optional[str], Dict[str, Any]]:
     L = "L3_RISK_AFFORDABILITY"
     b = d.get("bureau", {})
     bik = b.get("bik_score") if b.get("available", True) else None
-    g, pdg, bg = risk_grade(d.get("pd"), bik)
-    pd_txt = f"{d['pd'] * 100:.2f} %" if d.get("pd") is not None else "n/a"
-    ctx.add(L, "GRADE", "Risk grade", "INFO",
-            f"Grade {g} (model PD {pd_txt} -> {pdg}; BIK {bik if bik is not None else 'thin file'} -> {bg})")
-    if g == "F":
-        ctx.fail(L, "RS_002", "Risk grade", f"Grade F")
-    elif d["product"]["type"] in C.PRODUCTS and g not in C.PRODUCTS[d["product"]["type"]][6]:
-        ctx.fail(L, "RS_004", "Product eligibility", f"{d['product']['type']} not available for grade {g}")
-    return g
+    if bik is not None and not (C.BIK_VALID_RANGE[0] <= bik <= C.BIK_VALID_RANGE[1]):
+        ctx.add(L, "ER_002", C.TRIGGERS["ER_002"], "TRIGGER", f"BIK score {bik}")
+        d = {**d, "bureau": {**b, "bik_score": None}}
+        bik = None
+    sc = internal_pd(d, on)
+    if bik is not None:
+        if bik < C.BIK_MIN_ACCEPTED:
+            ctx.add(L, "SC_001", "BIK score", "FAIL", f"BIK {bik} < {C.BIK_MIN_ACCEPTED} (PD_BIK {_pct(sc['pd_bik'])})")
+            ctx.fail(L, "RS_002", "BIK score below minimum", f"BIK {bik}, minimum {C.BIK_MIN_ACCEPTED}")
+            return None, sc
+        ctx.add(L, "SC_001", "BIK score", "PASS", f"BIK {bik} (min {C.BIK_MIN_ACCEPTED}) -> PD_BIK {_pct(sc['pd_bik'])}")
+    else:
+        ctx.add(L, "SC_001", "BIK score", "INFO", "No BIK score (thin file or bureau error)")
+    if sc["pd_ml"] is None:
+        ctx.add(L, "ER_001", C.TRIGGERS["ER_001"], "TRIGGER", "Model PD missing")
+    elif sc["pd_ml"] > C.ML_PD_KNOCKOUT:
+        ctx.fail(L, "RS_005", "ML model knock-out", f"Model PD {_pct(sc['pd_ml'])} > {_pct(C.ML_PD_KNOCKOUT)}")
+        return None, sc
+    else:
+        ctx.add(L, "SC_002", "ML model PD", "PASS", f"Model PD {_pct(sc['pd_ml'])} (knock-out {_pct(C.ML_PD_KNOCKOUT)})")
+    adj = ", ".join(f"{x['factor']} {x['logit']:+.2f}" for x in sc["adjustments"]) or "none"
+    ok = sc["pd_internal"] <= C.PD_MAX_ACCEPTED
+    ctx.add(L, "SC_003", "Internal PD / score", "PASS" if ok else "FAIL",
+            f"PD {_pct(sc['pd_internal'])} (max {_pct(C.PD_MAX_ACCEPTED)}), score {sc['internal_score']} "
+            f"[{sc['basis']}; adjustments: {adj}]")
+    if not ok:
+        ctx.fail(L, "RS_001", "Below lowest segment", f"Internal PD {_pct(sc['pd_internal'])} above {_pct(C.PD_MAX_ACCEPTED)}")
+        return None, sc
+    seg = segment_for_score(sc["internal_score"])
+    if bik is None and SEGMENT_ORDER.index(seg) < SEGMENT_ORDER.index(C.THIN_FILE_MAX_SEGMENT):
+        seg = C.THIN_FILE_MAX_SEGMENT
+    S = SEGMENTS[seg]
+    ctx.add(L, "SEG", "Segment", "INFO",
+            f"{C.SEGMENT_LABELS[seg]} (score {sc['internal_score']} >= {S['min_score']}): max {S['max_amount']:,} PLN, "
+            f"LTI {S['lti']}, DTI {S['dti']}, DSTI cap {S['dsti_cap'] * 100:.0f} %")
+    if sc["disagreement"] is not None and sc["disagreement"] > C.SCORE_DISAGREEMENT_LOGIT:
+        ctx.add(L, "TR_003", C.TRIGGERS["TR_003"], "TRIGGER",
+                f"PD_BIK {_pct(sc['pd_bik'])} vs PD_ML {_pct(sc['pd_ml'])}")
+    ptype = d["product"]["type"]
+    if ptype in C.PRODUCTS and S["family"] not in C.PRODUCTS[ptype][6]:
+        ctx.fail(L, "RS_004", "Product eligibility", f"{C.PRODUCTS[ptype][0]} not available for {C.SEGMENT_LABELS[seg]}")
+    return seg, sc
 
 
-def _affordability(d, ctx: Ctx, grade: str) -> Dict[str, Any]:
+def dsti_limit(income: float, seg: Optional[str] = None) -> float:
+    lim = C.DSTI_BANDS[-1][1]
+    for upper, l in C.DSTI_BANDS:
+        if income < upper:
+            lim = l
+            break
+    return min(lim, SEGMENTS[seg]["dsti_cap"]) if seg else lim
+
+
+def _affordability(d, ctx: Ctx, seg: str) -> Dict[str, Any]:
     L = "L3_RISK_AFFORDABILITY"
     p, inc, a, b = d["product"], d.get("income", {}), d["applicant"], d.get("bureau", {})
     ptype = p["type"]
@@ -388,7 +500,11 @@ def _affordability(d, ctx: Ctx, grade: str) -> Dict[str, Any]:
         return {}
     ctx.add(L, "PR_001", "Product parameters", "PASS", f"{label} {amount:,.0f} PLN / {term} m")
 
-    income = float(inc.get("verified_net") if inc.get("verified_net") is not None else inc.get("declared_net") or 0)
+    S = SEGMENTS[seg]
+    src = (inc.get("source") or "").upper()
+    ni = float(inc.get("verified_net") if inc.get("verified_net") is not None else inc.get("declared_net") or 0)
+    haircut = C.INCOME_HAIRCUT.get(src, 1.0)
+    income = ni * haircut                                   # NI_adj
     consolidating = ptype == "CONSOLIDATION"
     loans = b.get("loans", []) or []
     if consolidating and not any(l.get("consolidate") for l in loans):
@@ -396,93 +512,104 @@ def _affordability(d, ctx: Ctx, grade: str) -> Dict[str, Any]:
         return {}
     keep = [l for l in loans if not (consolidating and l.get("consolidate"))]
     limits = b.get("revolving_limits", []) or []
-    existing_inst = sum(float(l.get("instalment", 0)) for l in keep) + C.REVOLVING_INSTALMENT_RATE * sum(limits)
+    eds = sum(float(l.get("instalment", 0)) for l in keep) + C.REVOLVING_INSTALMENT_RATE * sum(limits)
     existing_exp = sum(float(l.get("balance", 0)) for l in keep) + sum(limits)
-
+    children = int(a.get("children", 0))
     standard_living = (C.LIVING_COST["applicant"] + C.LIVING_COST["adult"] * max(0, int(a.get("adults", 1)) - 1)
-                       + C.LIVING_COST["child"] * int(a.get("children", 0)))
+                       + C.LIVING_COST["child"] * children)
     living = max(standard_living, float(a.get("household_cost") or 0))
-    lim = dsti_limit(income)
-    cap_grade = "E" if grade == "E" else grade
-    abs_cap, mult = C.GRADE_CAPS[cap_grade]
-    cap = min(abs_cap, mult * income, C.BANK_MAX_EXPOSURE)
+    buffer = C.DISPOSABLE_BUFFER + C.BUFFER_PER_CHILD * children
+    lim = dsti_limit(income, seg)
+    annual = 12 * income
+    exp_cap = min(S["max_exposure"], C.BANK_MAX_EXPOSURE)
 
     def metrics(amt: float, t: int):
         inst = instalment(amt, t, apr)
+        return {"instalment": round(inst, 2),
+                "dsti": (eds + inst) / income if income > 0 else 9.99,
+                "dti": (existing_exp + amt) / annual if annual > 0 else 9.99,
+                "lti": amt / annual if annual > 0 else 9.99,
+                "exposure_after": existing_exp + amt,
+                "disposable": income - living - eds - inst}
+
+    def checks(m, amt, x_dsti=0.0, x_exp=0.0, x_ratio=0.0, x_buf=None, x_seg=False):
+        seg_max = S["max_amount"]
+        if x_seg:
+            i = SEGMENT_ORDER.index(seg)
+            seg_max = SEGMENTS[SEGMENT_ORDER[i - 1]]["max_amount"] if i > 0 else seg_max
         return {
-            "instalment": round(inst, 2),
-            "dsti": (existing_inst + inst) / income if income > 0 else 9.99,
-            "exposure_after": existing_exp + amt,
-            "disposable": income - living - existing_inst - inst,
+            "AF_001": m["dsti"] <= lim + x_dsti + 1e-9,
+            "AF_002": m["dti"] <= S["dti"] * (1 + x_ratio) + 1e-9,
+            "AF_003": m["lti"] <= S["lti"] * (1 + x_ratio) + 1e-9,
+            "AF_004": m["disposable"] >= (buffer if x_buf is None else x_buf) - 1e-6,
+            "AF_005": m["exposure_after"] <= min(exp_cap * (1 + x_exp), C.BANK_MAX_EXPOSURE) + 1e-6,
+            "AF_006": amt <= seg_max + 1e-6,
         }
 
-    def fits(m, dsti_extra=0.0, cap_extra=0.0, buffer=C.DISPOSABLE_BUFFER):
-        return (m["dsti"] <= lim + dsti_extra + 1e-9
-                and m["exposure_after"] <= min(cap * (1 + cap_extra), C.BANK_MAX_EXPOSURE) + 1e-6
-                and m["disposable"] >= buffer)
+    max_inst = min(lim * income - eds, income - living - eds - buffer)
 
-    # max amount at a given term (standard rules)
     def max_amount(t: int) -> float:
-        inst_room = min(lim * income - existing_inst, income - living - existing_inst - C.DISPOSABLE_BUFFER)
-        by_afford = amount_for_instalment(inst_room, t, apr)
-        return max(0.0, min(pmax, cap - existing_exp, by_afford))
+        return max(0.0, min(pmax, S["max_amount"], exp_cap - existing_exp, S["lti"] * annual,
+                            S["dti"] * annual - existing_exp, amount_for_instalment(max_inst, t, apr)))
 
     req = metrics(amount, term)
+    res = checks(req, amount)
+    max_req_term = _round_down(max_amount(term))
     max_at_max_term = _round_down(max_amount(tmax))
     info = {
-        "product": ptype, "product_label": label, "requested_amount": amount, "requested_term": term,
-        "apr": apr, "income_used": income, "income_verified": inc.get("verified_net") is not None,
-        "dsti_limit": lim, "living_cost": living, "existing_instalments": round(existing_inst, 2),
-        "existing_exposure": round(existing_exp, 2), "exposure_cap": round(cap, 2), "grade": grade,
+        "product": ptype, "product_label": label, "requested_amount": amount, "requested_term": term, "apr": apr,
+        "segment": seg, "segment_label": C.SEGMENT_LABELS[seg], "segment_max_amount": S["max_amount"],
+        "net_income": ni, "income_haircut": haircut, "income_used": round(income, 2),
+        "income_verified": inc.get("verified_net") is not None,
+        "dsti_limit": lim, "dti_limit": S["dti"], "lti_limit": S["lti"], "living_cost": living, "buffer": buffer,
+        "existing_instalments": round(eds, 2), "existing_exposure": round(existing_exp, 2), "exposure_cap": exp_cap,
+        "payment_capacity": round(income - living - eds, 2), "max_instalment": round(max(0.0, max_inst), 2),
         "requested": {k: round(v, 4) if isinstance(v, float) else v for k, v in req.items()},
-        "max_amount": max_at_max_term,
+        "max_amount_requested_term": max_req_term, "max_amount": max_at_max_term,
     }
-    ctx.add(L, "DSTI", "Affordability (DSTI)", "PASS" if req["dsti"] <= lim else "FAIL",
-            f"DSTI {req['dsti'] * 100:.1f} % (limit {lim * 100:.0f} %), instalment {req['instalment']:,.0f} PLN")
-    ctx.add(L, "EXPOSURE", "Exposure cap", "PASS" if req["exposure_after"] <= cap else "FAIL",
-            f"Exposure after {req['exposure_after']:,.0f} PLN (cap {cap:,.0f} PLN, grade {grade})")
-    ctx.add(L, "LIVING", "Cost of living", "PASS" if req["disposable"] >= C.DISPOSABLE_BUFFER else "FAIL",
-            f"Disposable after instalments {req['disposable']:,.0f} PLN (living cost {living:,.0f} PLN)")
+    names = {"AF_001": ("Affordability (DSTI)", f"DSTI {req['dsti'] * 100:.1f} % (limit {lim * 100:.0f} %), instalment {req['instalment']:,.0f} PLN"),
+             "AF_002": ("Debt-to-income (DTI)", f"DTI {req['dti']:.2f} (limit {S['dti']}) - all unsecured debt / annual income"),
+             "AF_003": ("Loan-to-income (LTI)", f"LTI {req['lti']:.2f} (limit {S['lti']}) - new loan / annual income"),
+             "AF_004": ("Residual income", f"{req['disposable']:,.0f} PLN after living cost {living:,.0f} and instalments (min {buffer:,.0f})"),
+             "AF_005": ("Exposure cap", f"Exposure after {req['exposure_after']:,.0f} PLN (cap {exp_cap:,.0f} PLN)"),
+             "AF_006": ("Segment maximum", f"{amount:,.0f} PLN (segment max {S['max_amount']:,} PLN)")}
+    for code, ok in res.items():
+        ctx.add(L, code, names[code][0], "PASS" if ok else "FAIL", names[code][1])
+    ctx.add(L, "CAP", "Maximum amount", "INFO",
+            f"{max_req_term:,} PLN at {term} m, {max_at_max_term:,} PLN at {tmax} m (max instalment {max(0, max_inst):,.0f} PLN)")
 
-    if grade != "E" and fits(req):
+    if all(res.values()):
         info["decision_basis"] = "REQUESTED_FITS"
         info["offer"] = {"amount": amount, "term": term, "instalment": req["instalment"]}
         return info
 
-    # Grade E: exception route only for small amounts that are affordable
-    if grade == "E":
-        if amount <= C.GRADE_E_EXCEPTION_MAX and fits(req):
-            ctx.add(L, "RS_001", "Risk grade E", "TRIGGER", "Grade E small amount - exception EX_02 required")
-            if "TR_003" not in ctx.triggers:
-                ctx.triggers.append("TR_003")
-            ctx.exceptions.append("EX_02")
-            info["decision_basis"] = "EXCEPTION_ROUTE"
-            info["offer"] = {"amount": amount, "term": term, "instalment": req["instalment"]}
-            return info
-        ctx.fail(L, "RS_001", "Risk grade E", "Grade E above the exception amount or not affordable")
-        return info
-
-    # Counter-offer: same amount longer term, else max amount at max term
+    # counter-offer: same amount longer term, else max amount at requested term, else at max term
     offer = None
     for t in range(term + 1, tmax + 1):
         m = metrics(amount, t)
-        if fits(m):
+        if all(checks(m, amount).values()):
             offer = {"amount": amount, "term": t, "instalment": m["instalment"], "type": "LONGER_TERM"}
             break
-    if offer is None and max_at_max_term >= pmin:
-        m = metrics(max_at_max_term, tmax)
-        offer = {"amount": float(max_at_max_term), "term": tmax, "instalment": m["instalment"], "type": "LOWER_AMOUNT"}
+    if offer is None:
+        for t, mx in ((term, max_req_term), (tmax, max_at_max_term)):
+            if mx >= pmin and mx < amount:
+                offer = {"amount": float(mx), "term": t, "instalment": metrics(mx, t)["instalment"], "type": "LOWER_AMOUNT"}
+                break
 
-    # Exception route for the original request
-    exc_needed = []
-    if req["dsti"] > lim:
-        exc_needed.append("EX_03" if req["dsti"] <= lim + C.DSTI_EXCEPTION_PP else None)
-    if req["exposure_after"] > cap:
-        exc_needed.append("EX_04" if req["exposure_after"] <= min(cap * (1 + C.EXPOSURE_EXCEPTION_PCT), C.BANK_MAX_EXPOSURE) else None)
-    if req["disposable"] < C.DISPOSABLE_BUFFER:
-        exc_needed.append("EX_05" if req["disposable"] >= 0 else None)
-    exception_route = bool(exc_needed) and None not in exc_needed and amount <= pmax
-    info["exception_route"] = sorted(set(e for e in exc_needed if e)) if exception_route else []
+    # exception route for the original request
+    exc = {}
+    if not res["AF_001"]:
+        exc["EX_03"] = req["dsti"] <= lim + C.DSTI_EXCEPTION_PP
+    if not res["AF_002"] or not res["AF_003"]:
+        exc["EX_06"] = all(checks(req, amount, x_ratio=C.RATIO_EXCEPTION_PCT)[k] for k in ("AF_002", "AF_003"))
+    if not res["AF_004"]:
+        exc["EX_05"] = req["disposable"] >= 0
+    if not res["AF_005"]:
+        exc["EX_04"] = checks(req, amount, x_exp=C.EXPOSURE_EXCEPTION_PCT)["AF_005"]
+    if not res["AF_006"]:
+        exc["EX_02"] = SEGMENT_ORDER.index(seg) > 0 and checks(req, amount, x_seg=True)["AF_006"]
+    route = bool(exc) and all(exc.values())
+    info["exception_route"] = sorted(exc) if route else []
 
     if offer:
         info["decision_basis"] = "COUNTER_OFFER"
@@ -490,29 +617,33 @@ def _affordability(d, ctx: Ctx, grade: str) -> Dict[str, Any]:
         ctx.add(L, "OFFER", "Counter-offer", "INFO",
                 f"{offer['amount']:,.0f} PLN / {offer['term']} m, instalment {offer['instalment']:,.0f} PLN")
         return info
-    if exception_route:
-        trig = {"EX_03": "TR_005", "EX_04": "TR_009", "EX_05": "TR_010"}
+    if route:
+        trig = {"EX_02": "TR_011", "EX_03": "TR_005", "EX_04": "TR_009", "EX_05": "TR_010", "EX_06": "TR_012"}
         for e in info["exception_route"]:
             ctx.add(L, trig[e], C.TRIGGERS[trig[e]], "TRIGGER", C.EXCEPTIONS[e][0])
             ctx.exceptions.append(e)
         info["decision_basis"] = "EXCEPTION_ROUTE"
         info["offer"] = {"amount": amount, "term": term, "instalment": req["instalment"]}
         return info
-    ctx.fail(L, "RS_003", "Affordability", f"No affordable offer (max {max_at_max_term:,.0f} PLN)")
+    if 0 < max_at_max_term < pmin:
+        ctx.fail(L, "RS_006", "Below product minimum", f"Maximum {max_at_max_term:,} PLN below product minimum {pmin:,} PLN")
+    else:
+        ctx.fail(L, "RS_003", "Affordability", f"No affordable offer (max {max_at_max_term:,} PLN)")
     return info
 
 
 # --------------------------------------------------------------------------------------
 # Public API
 # --------------------------------------------------------------------------------------
-BYPASSABLE = {"RS_001", "RS_002", "RS_003", "RS_004", "HS_003", "HS_004", "HS_007", "HS_010"}
+BYPASSABLE = {"RS_001", "RS_002", "RS_003", "RS_004", "RS_005", "RS_006", "HS_003", "HS_004", "HS_007", "HS_010"}
 
 
 def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] = None) -> Dict[str, Any]:
-    """mode: PRESCREEN (Layers 0-2 + grade) or FULL (all layers)."""
+    """mode: PRESCREEN (Layers 0-2 + scoring/segment) or FULL (all layers)."""
     on = _today(today)
     ctx = Ctx()
     grade = None
+    scores: Dict[str, Any] = {}
     offer_info: Dict[str, Any] = {}
 
     _layer0(dossier, ctx, mode, on)
@@ -521,7 +652,7 @@ def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] 
     if ctx.stop is None:
         _layer2(dossier, ctx, mode)
     if ctx.stop is None:
-        grade = _grade(dossier, ctx)
+        grade, scores = _segment(dossier, ctx, on)
     if ctx.stop is None and mode == "FULL":
         offer_info = _affordability(dossier, ctx, grade)
 
@@ -546,12 +677,9 @@ def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] 
         outcome, code, layer = "PASS", None, None
     else:
         basis = offer_info.get("decision_basis")
-        if grade == "D" and "TR_003" not in trig:
-            ctx.add(L, "TR_003", C.TRIGGERS["TR_003"], "TRIGGER", "Grade D")
-        if grade == "C" and amount > C.GRADE_C_STP_MAX and "TR_003" not in trig:
-            ctx.add(L, "TR_003", C.TRIGGERS["TR_003"], "TRIGGER", f"Grade C above {C.GRADE_C_STP_MAX:,} PLN")
-        if amount > C.STP_MAX_AMOUNT:
-            ctx.add(L, "TR_002", C.TRIGGERS["TR_002"], "TRIGGER", f"Amount above {C.STP_MAX_AMOUNT:,} PLN")
+        stp = SEGMENTS[grade]["stp_max"] if grade else 0
+        if amount > stp:
+            ctx.add(L, "TR_002", C.TRIGGERS["TR_002"], "TRIGGER", f"Amount above {stp:,} PLN ({C.SEGMENT_LABELS.get(grade, grade)})")
         thin = dossier.get("bureau", {}).get("bik_score") is None and dossier.get("bureau", {}).get("available", True)
         if thin and amount > C.THIN_FILE_TRIGGER_AMOUNT:
             ctx.add(L, "TR_004", C.TRIGGERS["TR_004"], "TRIGGER", f"No BIK history, amount above {C.THIN_FILE_TRIGGER_AMOUNT:,} PLN")
@@ -570,7 +698,7 @@ def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] 
     for e in exc:
         level = max(level, C.EXCEPTIONS[e][1])
     if len(exc) > 2:
-        exc.append("EX_06")
+        exc.append("EX_07")
         level = 4
     if "RF_001" in ctx.triggers:
         level = max(level, 2)
@@ -601,6 +729,9 @@ def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] 
         "bypass_applied": bypass_applied,
         "bypassed_code": stop_code,
         "risk_grade": grade,
+        "segment": grade,
+        "segment_label": C.SEGMENT_LABELS.get(grade) if grade else None,
+        "scores": scores,
         "trigger_codes": list(dict.fromkeys(ctx.triggers)),
         "trigger_labels": {t: C.TRIGGERS.get(t, t) for t in dict.fromkeys(ctx.triggers)},
         "exceptions_required": exc,

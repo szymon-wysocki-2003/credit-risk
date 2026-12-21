@@ -16,7 +16,7 @@ def base(**over):
         "product": {"type": "CASH_LOAN", "amount": 20000, "term_months": 48},
         "income": {"source": "UOP", "declared_net": 7000, "verified_net": 7000, "paid_to_account": True,
                    "tenure_months": 36, "window_end": expected_income_window_end(TODAY), "ais_ok": True},
-        "bureau": {"available": True, "report_type": "CONSENT", "report_age_days": 0, "bik_score": 85,
+        "bureau": {"available": True, "report_type": "CONSENT", "report_age_days": 0, "bik_score": 540,
                    "loans": [], "revolving_limits": []},
         "fraud": {}, "history": {"applications_30d": 0, "approvals_30d": 0, "past": []}, "flags": {},
         "pd": 0.02,
@@ -37,7 +37,8 @@ def ev(**over):
 def test_stp_approve():
     r = ev()
     assert r["outcome"] == "APPROVE", r
-    assert r["risk_grade"] == "A" and r["required_authority"] == 1
+    assert r["segment"].startswith("SIGMA") and r["required_authority"] == 1
+    assert r["scores"]["internal_score"] >= 630 and r["scores"]["pd_internal"] < 0.02
 
 
 def test_hold_and_identity():
@@ -64,36 +65,59 @@ def test_fraud_and_velocity():
 
 
 def test_triggers_and_authority():
-    r = ev(**{"product.amount": 60000, "product.term_months": 96, "income.declared_net": 12000, "income.verified_net": 12000})
-    assert r["outcome"] == "MANUAL_REVIEW" and "TR_002" in r["trigger_codes"] and r["required_authority"] == 2
+    r = ev(**{"product.amount": 130000, "product.term_months": 120, "income.declared_net": 12000, "income.verified_net": 12000})
+    assert r["outcome"] == "MANUAL_REVIEW" and "TR_002" in r["trigger_codes"] and r["required_authority"] == 3
     r = ev(**{"applicant.pep": True})
     assert "RF_001" in r["trigger_codes"] and r["required_authority"] >= 2
     r = ev(**{"income.tenure_months": 4})
     assert "TR_001" in r["trigger_codes"] and "EX_01" in r["exceptions_required"]
 
 
-def test_grades():
-    assert ev(pd=0.06)["outcome"] == "MANUAL_REVIEW"            # grade D
-    assert ev(pd=0.12)["decisive_code"] == "RS_002"              # grade F
-    assert ev(**{"bureau.bik_score": 35})["decisive_code"] == "RS_002"
-    r = ev(pd=0.08, **{"product.amount": 8000})                 # grade E small -> exception route
-    assert r["outcome"] == "MANUAL_REVIEW" and "EX_02" in r["exceptions_required"] and r["required_authority"] == 2
-    assert ev(pd=0.08, **{"product.amount": 30000})["decisive_code"] == "RS_001"
+def test_scores_and_segments():
+    from backend import policy as P
+    assert abs(P.pd_from_bik(400) - 0.125) < 1e-9 and abs(P.pd_from_bik(560) - 0.005) < 1e-9
+    assert P.segment_for_score(P.MIN_ACCEPTED_SCORE) == "BETA_LOW" and P.segment_for_score(P.MIN_ACCEPTED_SCORE - 1) is None
+    r = ev(**{"bureau.bik_score": 385})
+    assert r["decisive_code"] == "RS_002" and r["reason_code"] == "RJ_BIK"
+    assert ev(pd=0.30)["decisive_code"] == "RS_005"
+    assert ev(pd=0.20, **{"bureau.bik_score": 405})["decisive_code"] == "RS_001"
+    r = ev(pd=0.06, **{"bureau.bik_score": 440, "product.amount": 30000})   # Beta, above Beta STP limit
+    assert r["segment"].startswith("BETA") and r["outcome"] == "MANUAL_REVIEW" and "TR_002" in r["trigger_codes"]
+    r = ev(pd=0.06, **{"bureau.bik_score": 440, "product.amount": 4000, "product.term_months": 24})
+    assert r["outcome"] == "APPROVE"                              # small ticket STP
+    assert "TR_003" in ev(pd=0.09, **{"bureau.bik_score": 560})["trigger_codes"]
+    r = ev(**{"bureau.bik_score": None})
+    assert P.SEGMENT_ORDER.index(r["segment"]) >= P.SEGMENT_ORDER.index("ALPHA_LOW")
+    assert ev(**{"product.type": "BNPL", "product.amount": 1000, "product.term_months": 3,
+                 "bureau.bik_score": 430, "pd": 0.06})["decisive_code"] == "RS_004"
+
+
+def test_segment_maximum_exception():
+    r = ev(pd=0.05, **{"bureau.bik_score": 470, "product.amount": 60000, "product.term_months": 120,
+                       "income.declared_net": 13000, "income.verified_net": 13000})
+    assert r["segment"] == "BETA_HIGH" and r["outcome"] == "COUNTER_OFFER"
+    assert r["affordability"]["offer"]["amount"] == 50000 and "EX_02" in r["affordability"]["exception_route"]
+
+
+def test_ratios():
+    r = ev(**{"product.amount": 110000, "product.term_months": 60, "income.declared_net": 5000, "income.verified_net": 5000})
+    rules = {x["code"]: x["result"] for x in r["rules"]}
+    assert rules["AF_003"] == "FAIL" and r["outcome"] == "COUNTER_OFFER"
+    assert r["affordability"]["offer"]["amount"] <= 90000
 
 
 def test_counter_offer_and_affordability():
     r = ev(**{"product.amount": 60000, "product.term_months": 24, "income.declared_net": 5000, "income.verified_net": 5000})
     assert r["outcome"] == "COUNTER_OFFER" and r["affordability"]["offer"]["type"] == "LONGER_TERM"
-    r = ev(**{"product.amount": 90000, "product.term_months": 60, "income.declared_net": 5000, "income.verified_net": 5000})
+    r = ev(**{"product.amount": 110000, "product.term_months": 60, "income.declared_net": 5000, "income.verified_net": 5000})
     assert r["outcome"] == "COUNTER_OFFER" and r["affordability"]["offer"]["type"] == "LOWER_AMOUNT"
-    assert r["affordability"]["offer"]["amount"] <= 75000
     r = ev(**{"income.declared_net": 2500, "income.verified_net": 2500, "product.amount": 5000,
               "bureau.loans": [{"balance": 20000, "instalment": 1100}]})
     assert r["decisive_code"] == "RS_003"
 
 
 def test_bypass_and_blacklist_and_cooling():
-    assert ev(pd=0.12, **{"flags.bypass": True})["outcome"] == "MANUAL_REVIEW"
+    assert ev(**{"bureau.bik_score": 385, "flags.bypass": True})["outcome"] == "MANUAL_REVIEW"
     assert ev(**{"applicant.vpn": True, "flags.bypass": True})["outcome"] == "REJECT"   # fraud not bypassable
     assert ev(**{"flags.blacklisted": True})["decisive_code"] == "CP_005"
     r = ev(**{"history.past": [{"type": "HARD_STOP", "date": "2026-12-10"}]})

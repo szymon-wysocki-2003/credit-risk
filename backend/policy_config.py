@@ -1,6 +1,6 @@
 """All credit policy parameters (single source of truth, mirrored in docs/POLICY.md)."""
 
-POLICY_VERSION = "retail-1.0"
+POLICY_VERSION = "retail-2.0"
 
 # ---- Layer 0 ----
 REQUIRED_CONSENTS = ["GDPR", "AML", "KYC", "BIK", "BIG", "KRD", "CRIF", "TRUTHFULNESS"]
@@ -13,6 +13,7 @@ BIK_TTL_DAYS = {"CONSENT": 7, "AFTER_REJECTION": 30}
 MIN_AGE = 18
 MAX_AGE_AT_MATURITY = 75
 OLDER_AGE_TRIGGER = 70             # TR_007
+OLDER_AGE_TRIGGER_AMOUNT = 10_000   # TR_007 only above this amount
 ARREARS_7D_MAX = 50
 ARREARS_30D_MAX = 100
 BIG_KRD_MAX = 200
@@ -40,55 +41,86 @@ INCOME_MISMATCH_FRAUD = 0.20       # declared > verified by more than 20 %
 VELOCITY_MAX_APPS_30D = 3
 VELOCITY_MAX_APPROVALS = 1
 
-# ---- Layer 3 ----
-GRADES = ["A", "B", "C", "D", "E", "F"]
-PD_GRADE_UPPER = [("A", 0.025), ("B", 0.040), ("C", 0.055), ("D", 0.070), ("E", 0.100)]  # else F
-BIK_GRADE_LOWER = [("A", 80), ("B", 70), ("C", 60), ("D", 50), ("E", 40)]                # else F
-THIN_FILE_GRADE = "C"
+# ---- Layer 3: scores ----
+# BIK score scale used by the policy: 400 (worst acceptable) .. 560 (best). Below 400 = reject.
+BIK_MIN_ACCEPTED = 400
+BIK_MAX = 560
+BIK_VALID_RANGE = (0, 600)          # outside -> ER_002 (data error)
+# PD from BIK: logistic curve through PD(400) = 12.5 % and PD(560) = 0.5 %
+BIK_PD_AT_MIN = 0.125
+BIK_PD_AT_MAX = 0.005
+PD_MAX_ACCEPTED = 0.125             # internal PD ceiling (hard, no exception)
+ML_PD_KNOCKOUT = 0.25               # RS_005: ML model alone above 25 %
+SCORE_DISAGREEMENT_LOGIT = 2.0      # TR_003: |logit(PD_BIK) - logit(PD_ML)| above this
+
+# Internal PD: logit(PD_INT) = W_BIK*logit(PD_BIK) + W_ML*logit(PD_ML) + sum(adjustments)
+W_BIK, W_ML = 0.7, 0.3
+THIN_FILE_PENALTY = 0.30            # no BIK score: W_BIK = 0, W_ML = 1, + penalty
+ADJ_INCOME_SOURCE = {"UOP": 0.0, "PENSION": -0.10, "MANDATE": 0.15, "JDG": 0.20, "COMPANY": 0.15,
+                     "RENTAL": 0.20, "ALIMONY": 0.30, "BENEFIT_800": 0.30, "FOREIGN": 0.35}
+ADJ_TENURE_UNDER_12M = 0.25
+ADJ_CASH_SALARY = 0.30
+ADJ_AGE_UNDER_25 = 0.20
+ADJ_AGE_60_PLUS = 0.10
+ADJ_GOOD_CLIENT = -0.20             # earlier approval, no rejection
+ADJ_DSTI_BEFORE_OVER_30 = 0.20      # existing debt service > 30 % of income
+
+# Internal score: IS = SCORE_ANCHOR - PDO/ln2 * (logit(PD_INT) - logit(PD_ANCHOR)), clamped
+SCORE_ANCHOR, PD_ANCHOR, PDO = 600, 0.02, 40
+SCORE_RANGE = (300, 900)
+
+# ---- Layer 3: segments (two tiers each; maximum loan amount per tier) ----
+SEGMENTS = [
+    # code, family, min internal score, max amount, max total unsecured exposure, LTI, DTI, DSTI cap, STP max
+    ("SIGMA_HIGH", "SIGMA", 650, 250_000, 300_000, 1.5, 2.0, 0.60, 120_000),
+    ("SIGMA_LOW", "SIGMA", 625, 200_000, 250_000, 1.4, 1.8, 0.60, 100_000),
+    ("ALPHA_HIGH", "ALPHA", 600, 150_000, 180_000, 1.2, 1.5, 0.50, 70_000),
+    ("ALPHA_LOW", "ALPHA", 570, 100_000, 120_000, 1.0, 1.3, 0.50, 50_000),
+    ("BETA_HIGH", "BETA", 530, 50_000, 60_000, 0.8, 1.0, 0.40, 25_000),
+    ("BETA_LOW", "BETA", 0, 25_000, 30_000, 0.5, 0.8, 0.40, 10_000),   # floor = PD ceiling 12.5 %
+]
+SEGMENT_LABELS = {"SIGMA_HIGH": "Sigma high", "SIGMA_LOW": "Sigma low", "ALPHA_HIGH": "Alpha high",
+                  "ALPHA_LOW": "Alpha low", "BETA_HIGH": "Beta high", "BETA_LOW": "Beta low"}
+THIN_FILE_MAX_SEGMENT = "ALPHA_LOW"   # no BIK history: best possible segment
 THIN_FILE_TRIGGER_AMOUNT = 5_000
+BANK_MAX_EXPOSURE = 300_000
 
-GRADE_CAPS = {  # absolute cap, income multiple
-    "A": (200_000, 15),
-    "B": (150_000, 12),
-    "C": (80_000, 9),
-    "D": (40_000, 6),
-    "E": (10_000, 3),
-}
-BANK_MAX_EXPOSURE = 200_000
-
+# ---- Layer 3: affordability ----
+INCOME_HAIRCUT = {"UOP": 1.0, "PENSION": 1.0, "MANDATE": 0.9, "JDG": 0.8, "COMPANY": 0.8,
+                  "RENTAL": 0.7, "ALIMONY": 0.8, "BENEFIT_800": 0.7, "FOREIGN": 0.8}
 DSTI_BANDS = [(3_000, 0.40), (6_000, 0.50), (float("inf"), 0.60)]  # (income upper bound, max DSTI)
 REVOLVING_INSTALMENT_RATE = 0.03
-LIVING_COST = {"applicant": 1_300, "adult": 900, "child": 700}
+LIVING_COST = {"applicant": 1_300, "adult": 500, "child": 700}   # other adults: share of fixed costs (self-supporting)
 DISPOSABLE_BUFFER = 300
+BUFFER_PER_CHILD = 100
 
 PRODUCTS = {
-    # code: label, min, max, term_min, term_max, apr (None = revolving 3 %), allowed grades
-    "CASH_LOAN": ("Cash loan", 1_000, 150_000, 6, 120, 0.149, "ABCDE"),
-    "CONSOLIDATION": ("Consolidation loan", 5_000, 200_000, 12, 120, 0.129, "ABCDE"),
-    "OVERDRAFT": ("Overdraft", 500, 30_000, 12, 12, None, "ABCDE"),
-    "CREDIT_CARD": ("Credit card", 500, 50_000, 12, 12, None, "ABCDE"),
-    "INSTALMENT_0": ("0% instalment loan", 300, 30_000, 3, 36, 0.0, "ABCDE"),
-    "BNPL": ("Buy now, pay later", 50, 3_000, 1, 3, 0.0, "ABC"),
+    # code: label, min, max, term_min, term_max, apr (None = revolving 3 %), allowed segment families
+    "CASH_LOAN": ("Cash loan", 1_000, 250_000, 6, 120, 0.149, ("SIGMA", "ALPHA", "BETA")),
+    "CONSOLIDATION": ("Consolidation loan", 5_000, 250_000, 12, 120, 0.129, ("SIGMA", "ALPHA", "BETA")),
+    "OVERDRAFT": ("Overdraft", 500, 30_000, 12, 12, None, ("SIGMA", "ALPHA", "BETA")),
+    "CREDIT_CARD": ("Credit card", 500, 50_000, 12, 12, None, ("SIGMA", "ALPHA", "BETA")),
+    "INSTALMENT_0": ("0% instalment loan", 300, 30_000, 3, 36, 0.0, ("SIGMA", "ALPHA", "BETA")),
+    "BNPL": ("Buy now, pay later", 50, 3_000, 1, 3, 0.0, ("SIGMA", "ALPHA")),
 }
-
-STP_MAX_AMOUNT = 50_000            # TR_002
-GRADE_C_STP_MAX = 20_000           # TR_003
+SMALL_TICKET_MAX = 5_000           # BETA_LOW STP limit is the small-ticket limit
 
 # ---- Layer 4 ----
 EXCEPTIONS = {
     "EX_01": ("Shorter tenure (3-5 months) with additional documents", 1),
-    "EX_02": ("Risk grade E, amount <= 10,000 PLN", 2),
+    "EX_02": ("Amount above segment maximum, up to the next segment's maximum", 3),
     "EX_03": ("DSTI above limit by up to 5 pp", 2),
-    "EX_04": ("Exposure above grade cap by up to 20 %", 3),
-    "EX_05": ("Living-cost buffer reduced (down to 0 PLN)", 2),
-    "EX_06": ("More than 2 exceptions on one case", 4),
+    "EX_04": ("Total exposure above segment cap by up to 20 %", 3),
+    "EX_05": ("Residual-income buffer reduced (down to 0 PLN)", 2),
+    "EX_06": ("LTI or DTI above segment limit by up to 20 %", 2),
+    "EX_07": ("More than 2 exceptions on one case", 4),
 }
 DSTI_EXCEPTION_PP = 0.05
 EXPOSURE_EXCEPTION_PCT = 0.20
-GRADE_E_EXCEPTION_MAX = 10_000
+RATIO_EXCEPTION_PCT = 0.20
 
 AUTHORITY_LEVELS = {1: ("Analyst", 50_000), 2: ("Senior analyst", 100_000),
-                    3: ("Credit manager", 200_000), 4: ("Credit committee / CRO", float("inf"))}
+                    3: ("Credit manager", 250_000), 4: ("Credit committee / CRO", float("inf"))}
 USERS = {"analyst_1": 1, "senior_1": 2, "manager_1": 3, "committee_1": 4}
 
 TRIGGERS = {
@@ -97,15 +129,19 @@ TRIGGERS = {
     "DQ_005b": "External database error on a larger amount",
     "VEL_001": "Application velocity",
     "TR_001": "Tenure 3-5 months - additional documents required",
-    "TR_002": "Amount above STP threshold",
-    "TR_003": "Risk grade requires manual underwriting",
+    "TR_002": "Amount above the segment's STP limit",
+    "TR_003": "BIK and ML model scores disagree strongly",
     "TR_004": "Thin BIK file on a larger amount",
     "TR_005": "DSTI within exception band",
     "TR_006": "Cash-paid employment income",
     "TR_007": "Final instalment at age 70-75",
     "TR_008": "Whitelisted client (BYPASS) - policy would reject",
     "TR_009": "Exposure within exception band above grade cap",
-    "TR_010": "Living-cost buffer within exception band",
+    "TR_010": "Residual-income buffer within exception band",
+    "TR_011": "Amount above segment maximum (one segment up)",
+    "TR_012": "LTI / DTI within exception band",
+    "ER_001": "ML model score unavailable - BIK-only PD used",
+    "ER_002": "BIK score outside the valid scale - manual bureau check",
 }
 
 REASON_MESSAGES = {
@@ -120,10 +156,10 @@ REASON_MESSAGES = {
 }
 REASON_BY_CODE = {
     "HS_003": "RJ_BIK", "HS_004": "RJ_BIK", "HS_005": "RJ_BIK", "HS_006": "RJ_BIK",
-    "HS_007": "RJ_BIG", "RS_003": "RJ_AFF", "RS_001": "RJ_RISK", "RS_002": "RJ_RISK", "RS_004": "RJ_RISK",
+    "HS_007": "RJ_BIG", "RS_003": "RJ_AFF", "RS_001": "RJ_RISK", "RS_002": "RJ_BIK", "RS_004": "RJ_RISK",
     "HS_001": "RJ_ELIG", "HS_002": "RJ_ELIG", "HS_009": "RJ_ELIG", "HS_010": "RJ_ELIG", "PR_001": "RJ_ELIG",
     "CP_001": "RJ_COOL", "CP_002": "RJ_COOL", "CP_003": "RJ_COOL", "CP_004": "RJ_COOL",
-    "HS_008": "RJ_GEN", "FR_001": "RJ_GEN", "FR_002": "RJ_GEN", "FR_003": "RJ_GEN", "CP_005": "RJ_GEN",
+    "RS_005": "RJ_RISK", "RS_006": "RJ_AFF", "HS_008": "RJ_GEN", "FR_001": "RJ_GEN", "FR_002": "RJ_GEN", "FR_003": "RJ_GEN", "CP_005": "RJ_GEN",
     "DQ_005": "RJ_TECH",
 }
 AUTOMATED_DECISION_NOTE = ("This decision was made automatically. You have the right to obtain human intervention, "

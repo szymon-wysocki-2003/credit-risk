@@ -194,7 +194,7 @@
                   <th style="width:20%">Case</th>
                   <th style="width:24%">Request · triggers</th>
                   <th style="width:9%;text-align:right">PD</th>
-                  <th style="width:15%">Grade · authority</th>
+                  <th style="width:15%">Segment · authority</th>
                   <th style="width:16%">Documents</th>
                   <th style="width:8%">Arrived</th>
                   <th style="width:8%;text-align:right"><span class="sr-only">Action</span></th>
@@ -218,7 +218,7 @@
                   <th style="width:18%">Case</th>
                   <th style="width:18%">Request · triggers</th>
                   <th style="width:8%;text-align:right">PD</th>
-                  <th style="width:12%">Grade · authority</th>
+                  <th style="width:12%">Segment · authority</th>
                   <th style="width:14%">Documents</th>
                   <th style="width:14%">Status</th>
                   <th style="width:16%;text-align:right"><span class="sr-only">Actions</span></th>
@@ -348,7 +348,8 @@ function gradeCell(d) {
   const lvl = d.required_authority || p.required_authority;
   if (!p.risk_grade && !lvl) { const m = DM[d.decision] || { label: d.decision, cls: '' }; return `<span class="badge ${m.cls}">${m.label}</span>`; }
   const over = lvl && lvl > MY_LEVEL;
-  return `<span class="badge" style="border:1px solid var(--line)">Grade ${esc(p.risk_grade || '?')}</span>
+  const SEG = { SIGMA_HIGH: 'Sigma high', SIGMA_LOW: 'Sigma low', ALPHA_HIGH: 'Alpha high', ALPHA_LOW: 'Alpha low', BETA_HIGH: 'Beta high', BETA_LOW: 'Beta low' };
+  return `<span class="badge" style="border:1px solid var(--line)">${esc(SEG[p.risk_grade] || p.risk_grade || '?')}</span>${p.scores && p.scores.internal_score ? `<span class="mut" style="font-size:11px"> ${p.scores.internal_score} pts</span>` : ''}
     <div class="docs-cell ${over ? '' : 'mut'}" style="${over ? 'color:#b91c1c' : ''}">L${lvl || 1} ${over ? '· above you' : ''}</div>`;
 }
 function sampleBadge(d) { return d.is_sample ? '<span class="flag" style="border:1px dashed var(--line)" title="Synthetic data from the internal generator">SAMPLE</span>' : ''; }

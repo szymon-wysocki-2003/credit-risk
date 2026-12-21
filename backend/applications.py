@@ -319,7 +319,7 @@ def respond_to_offer(decision_id: int, payload: OfferAction):
             route = aff.get("exception_route") or []
             if not route:
                 raise HTTPException(status_code=409, detail="Individual review is not available for this request.")
-            trig = {"EX_03": "TR_005", "EX_04": "TR_009", "EX_05": "TR_010"}
+            trig = {"EX_02": "TR_011", "EX_03": "TR_005", "EX_04": "TR_009", "EX_05": "TR_010", "EX_06": "TR_012"}
             prev["outcome"] = "MANUAL_REVIEW"
             prev["exceptions_required"] = sorted(set(prev.get("exceptions_required", []) + route))
             prev["exception_labels"] = {e: C.EXCEPTIONS[e][0] for e in prev["exceptions_required"]}

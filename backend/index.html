@@ -380,6 +380,7 @@ function renderPolicyStages(cur) {
     const a = pol.affordability || {};
     const req = a.requested || {};
     const offer = a.offer;
+    const sc = pol.scores || {};
     const userLvl = USERS[ANALYST][0];
     const need = pol.required_authority || 1;
     const chips = (obj, cls) => Object.entries(obj || {}).map(([k, v]) => `<span class="badge ${cls}" title="${esc(v)}" style="margin:0 6px 4px 0">${esc(k)}</span><span class="mut" style="font-size:12px;margin-right:10px">${esc(v)}</span>`).join('');
@@ -397,12 +398,15 @@ function renderPolicyStages(cur) {
         <div><div class="mut">Product</div><div>${esc(a.product_label)}</div></div>
         <div><div class="mut">Requested</div><div>${pln(a.requested_amount)} / ${a.requested_term} m</div></div>
         <div><div class="mut">Instalment</div><div>${pln(req.instalment)}</div></div>
-        <div><div class="mut">Income used</div><div>${pln(a.income_used)} ${a.income_verified ? '<span class="mut">(verified)</span>' : '<span class="mut">(declared)</span>'}</div></div>
+        <div><div class="mut">Income used</div><div>${pln(a.income_used)} ${a.income_haircut && a.income_haircut < 1 ? `<span class="mut">(${Math.round(a.income_haircut * 100)} % of ${pln(a.net_income)})</span>` : (a.income_verified ? '<span class="mut">(verified)</span>' : '<span class="mut">(declared)</span>')}</div></div>
+        <div><div class="mut">Payment capacity</div><div>${pln(a.payment_capacity)} <span class="mut">/ max instalment ${pln(a.max_instalment)}</span></div></div>
+        <div><div class="mut">DTI / LTI</div><div>${(req.dti ?? 0).toFixed(2)} <span class="mut">/ ${a.dti_limit}</span> · ${(req.lti ?? 0).toFixed(2)} <span class="mut">/ ${a.lti_limit}</span></div></div>
         <div><div class="mut">DSTI</div><div>${(req.dsti * 100).toFixed(1)} % <span class="mut">/ limit ${(a.dsti_limit * 100).toFixed(0)} %</span></div></div>
         <div><div class="mut">Exposure after</div><div>${pln(req.exposure_after)} <span class="mut">/ cap ${pln(a.exposure_cap)}</span></div></div>
         <div><div class="mut">Living cost</div><div>${pln(a.living_cost)}</div></div>
         <div><div class="mut">Disposable after</div><div>${pln(req.disposable)}</div></div>
-        <div><div class="mut">Max amount (max term)</div><div>${pln(a.max_amount)}</div></div>
+        <div><div class="mut">Max amount (requested / max term)</div><div>${pln(a.max_amount_requested_term)} · ${pln(a.max_amount)}</div></div>
+        <div><div class="mut">Segment maximum</div><div>${pln(a.segment_max_amount)}</div></div>
         ${offer ? `<div><div class="mut">Offer</div><div style="font-weight:600">${pln(offer.amount)} / ${offer.term} m · ${pln(offer.instalment)}</div></div>` : ''}
       </div>` : '';
     return `
@@ -410,10 +414,17 @@ function renderPolicyStages(cur) {
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px">
           <h2>Policy decision</h2>
           <span class="badge ${OUT_BADGE[pol.outcome] || ''}">${esc(pol.outcome)}</span>
-          ${pol.risk_grade ? `<span class="badge" style="border:1px solid var(--line)">Grade ${esc(pol.risk_grade)}</span>` : ''}
+          ${pol.risk_grade ? `<span class="badge" style="border:1px solid var(--line)">${esc(pol.segment_label || pol.risk_grade)}</span>` : ''}
           ${pol.bypass_applied ? `<span class="badge b-APPROVE">BYPASS (would reject: ${esc(pol.bypassed_code)})</span>` : ''}
           <span class="mut">${esc(pol.policy_version)} · ${esc(pol.mode)} · ${esc(pol.evaluated_on)}</span>
         </div>
+        ${sc && sc.pd_internal !== undefined ? `<div class="aff-grid">
+          <div><div class="mut">BIK score → PD_BIK</div><div>${sc.bik_score ?? 'thin file'} → ${sc.pd_bik != null ? (sc.pd_bik * 100).toFixed(2) + ' %' : '—'}</div></div>
+          <div><div class="mut">ML model PD</div><div>${sc.pd_ml != null ? (sc.pd_ml * 100).toFixed(2) + ' %' : '—'}</div></div>
+          <div><div class="mut">Internal PD (max 12.5 %)</div><div style="font-weight:600">${(sc.pd_internal * 100).toFixed(2)} %</div></div>
+          <div><div class="mut">Internal score</div><div style="font-weight:600">${sc.internal_score}</div></div>
+          <div style="grid-column:1/-1"><div class="mut">Score adjustments</div><div>${(sc.adjustments || []).map((x) => `${esc(x.factor)} ${x.logit > 0 ? '+' : ''}${x.logit.toFixed(2)}`).join(' · ') || 'none'} <span class="mut">(${esc(sc.basis)})</span></div></div>
+        </div>` : ''}
         ${pol.decisive_code ? `<div>Decisive rule: <b>${esc(pol.decisive_code)}</b>${pol.reason_code ? ` → client reason <b>${esc(pol.reason_code)}</b>` : ''}</div>` : ''}
         ${pol.trigger_codes && pol.trigger_codes.length ? `<div><div class="mut" style="margin-bottom:4px">Trigger codes (why a human is needed)</div>${chips(pol.trigger_labels, 'b-MANUAL_REVIEW')}</div>` : ''}
         ${pol.exceptions_required && pol.exceptions_required.length ? `<div><div class="mut" style="margin-bottom:4px">Exceptions required for approval</div>${chips(pol.exception_labels, 'b-REJECT')}</div>` : ''}
