@@ -109,6 +109,32 @@
   .act-pop button { text-align: left; border: 0; background: transparent; color: inherit; font: inherit; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
   .act-pop button:hover { background: var(--sel, #f3f4f6); }
   .act-pop .danger { color: #b91c1c; }
+  @media (max-width: 760px) {
+    html, body { overflow-x: hidden; }
+    *, *::before, *::after { box-sizing: border-box; }
+    .app, .shell, main, .wrap, .layout, .main-col, .side-col { max-width: 100vw; min-width: 0; }
+    .shap-row { display: flex; flex-wrap: wrap; justify-content: space-between; }
+    .shap-row > div { min-width: 0; flex: 1 1 200px; }
+    .t tr { max-width: 100%; }
+    .sec-hdr > button, .sec-hdr .btn { width: 100%; }
+    [role=group] { flex-wrap: wrap; }
+    .wrap { padding: 0 12px; }
+    header .wrap > div { gap: 8px 12px !important; }
+    .layout { display: block; }
+    .main-col { padding: 0 0 16px; }
+    .side-col { max-width: none; border-left: 0; border-top: 1px solid var(--line); padding: 0 0 24px; }
+    .sec-hdr { flex-wrap: wrap; gap: 8px; }
+    .t { min-width: 0; }
+    .t thead { display: none; }
+    .t, .t tbody, .t tr, .t td { display: block; width: 100%; }
+    .t tr { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-bottom: 10px; }
+    .t td { border: 0; padding: 3px 0 !important; text-align: left !important; }
+    .t td:last-child { padding-top: 8px !important; }
+    .t td:last-child .btn, .t td:last-child button { width: 100%; height: 40px; }
+    .btn { min-height: 36px; }
+    select, input, textarea { font-size: 16px !important; }
+    .req-types { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>

@@ -15,7 +15,8 @@
   .mut { color: var(--mut); }
   section { border:1px solid var(--line); border-radius:6px; padding:16px; margin-top:16px; }
   .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:10px 16px; }
-  label.f { display:flex; flex-direction:column; gap:4px; font-weight:500; }
+  label.f { display:flex; flex-direction:column; gap:4px; font-weight:500; min-width:0; }
+  select { max-width:100%; min-width:0; }
   input, select, textarea { height:32px; padding:0 8px; border:1px solid var(--line); border-radius:4px; background:var(--inp); font:inherit; color:inherit; }
   input[type=file] { height:auto; padding:4px; } input[type=checkbox] { height:auto; }
   .hint { font-weight:400; font-size:11px; color:var(--mut); }
@@ -38,6 +39,16 @@
   .r-ok { background:var(--okbg); color:var(--ok); } .r-w { background:var(--wbg); color:var(--w); } .r-b { background:var(--bbg); color:var(--b); } .r-n { background:var(--sel); }
   .offer { display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:8px; margin:10px 0; }
   .offer div b { display:block; font-size:16px; color:var(--fg); }
+  @media (max-width: 600px) {
+    .wrap { padding: 0 12px 40px; }
+    section { padding: 12px; }
+    .grid, .consents { grid-template-columns: 1fr; }
+    input, select, textarea { height: 40px; font-size: 16px; }
+    .btn { height: 42px; flex: 1 1 auto; }
+    #req-body td:nth-child(3) input { max-width: 150px; }
+    table { display: block; overflow-x: auto; }
+    .offer { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
