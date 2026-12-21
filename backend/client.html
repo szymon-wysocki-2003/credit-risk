@@ -73,7 +73,7 @@
   <div class="mut">Credit Risk Decision Engine — sandbox. All identities, bureau reports and documents are synthetic.</div>
 </div></header>
 <div class="wrap">
-  <div class="banner">Demo environment: use <b>Fill personal data with sample identity</b> (generated, not real people), enter the rest yourself and optionally pick a <b>sandbox scenario</b> to see a specific policy path — e.g. straight-through approval, counter-offer, analyst review or a hard-stop rejection.</div>
+  <div class="banner">Demo environment: use <b>Fill personal and employer data (sample)</b> (generated, not real people), enter the rest yourself and optionally pick a <b>sandbox scenario</b> to see a specific policy path — e.g. straight-through approval, counter-offer, analyst review or a hard-stop rejection.</div>
 
   <div class="steps" id="steps">
     <div class="step" data-st="1"><b>1 · Application</b><span>your data, product, employer</span></div>
@@ -86,8 +86,8 @@
   <section id="sec-new">
     <h2>Stage 1 · Application</h2>
     <div class="gen-box">
-      <button class="btn pri" id="b-gen" type="button">Fill personal data with sample identity</button>
-      <span class="mut">Demo: fills name, PESEL, ID card, e-mail and phone with a generated (not real) identity. Enter the product, income, employer and household data yourself.</span>
+      <button class="btn pri" id="b-gen" type="button">Fill personal and employer data (sample)</button>
+      <span class="mut">Demo: fills name, PESEL, ID card, e-mail, phone and the employer / own business name and NIP with generated (not real) data. Enter the product, income and household data yourself.</span>
     </div>
     <h3>Applicant</h3>
     <div class="grid">
@@ -314,6 +314,11 @@ $('b-gen').onclick = async () => {
   $('f-pesel').value = g.pesel; $('f-idn').value = g.id_number;
   $('f-email').value = `${g.first_name}.${g.last_name}${r(1, 99)}@example.com`.toLowerCase();
   $('f-phone').value = '5' + r(10, 99) + r(100000, 999999);
+  // employer / own business (sent only for UoP, mandate, JDG, company - hidden for pension, rental, etc.)
+  const firms = ['Logistics', 'Software', 'Trade', 'Construction', 'Services'];
+  $('f-emp').value = ['JDG', 'COMPANY'].includes($('f-src').value)
+    ? `${g.first_name} ${g.last_name} ${firms[r(0, 4)]}` : `${firms[r(0, 4)]} Polska Sp. z o.o.`;
+  $('f-nip').value = genNip();
   generated = true;
 };
 
