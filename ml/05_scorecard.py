@@ -1,7 +1,7 @@
 """Challenger model: points scorecard (WoE + logistic regression) vs the XGBoost champion.
 
 Same data, same features pre-processing and the same out-of-time split as 03_train_and_explain.py.
-Steps: binning (deciles, missing as its own bin, categories with >= 2 % share) -> WoE / IV per feature ->
+Steps: coarse classing (monotone WoE, 2-6 bins of >= 5 %, missing as its own bin) -> WoE / IV per feature ->
 selection (IV >= 0.02, |corr of WoE| < 0.6, top 15 by IV) -> logistic regression on WoE ->
 points (600 points at odds 1:50 bad:good... see PDO) -> out-of-time comparison with XGBoost
 (Gini, KS, calibration by decile, PSI) -> artifacts/scorecard.json + docs/MODEL_COMPARISON.md.
@@ -51,13 +51,41 @@ print(f"   train {train.sum():,} (bad {y[train].mean():.2%}) | out-of-time {val.
 
 
 # ---------------------------------------------------------------------------------------------
+MAX_BINS, MIN_BIN_SHARE = 6, 0.05
+
+
+def _woe_of(bad, n, tb, tg):
+    return np.log(((bad + EPS) / (tb + EPS)) / ((n - bad + EPS) / (tg + EPS)))
+
+
 def make_bins(s: pd.Series, t: np.ndarray):
-    """Return a bin spec: numeric -> decile edges; categorical -> categories with >= 2 % share, rest 'OTHER'."""
+    """Coarse classing. Categorical: up to MAX_BINS categories with >= 5 % share, rest 'OTHER'.
+    Numeric: start from deciles, merge adjacent bins until WoE is monotone, every bin has >= 5 % of the
+    non-missing cases and there are at most MAX_BINS bins. Missing values always get their own bin."""
     if isinstance(s.dtype, pd.CategoricalDtype):
         share = s.value_counts(normalize=True)
-        return {"type": "cat", "keep": [str(c) for c in share[share >= 0.02].index]}
-    edges = np.unique(np.nanquantile(s.dropna(), np.linspace(0, 1, 11))) if s.notna().any() else np.array([])
-    return {"type": "num", "edges": [float(e) for e in edges[1:-1]]}
+        return {"type": "cat", "keep": [str(c) for c in share[share >= MIN_BIN_SHARE].index[:MAX_BINS]]}
+    ok = s.notna().to_numpy()
+    if not ok.any():
+        return {"type": "num", "edges": []}
+    v, tt = s.to_numpy(dtype="float64")[ok], t[ok]
+    edges = list(np.unique(np.quantile(v, np.linspace(0, 1, 11)))[1:-1])
+    tb, tg = t.sum(), len(t) - t.sum()
+    while edges:
+        idx = np.searchsorted(edges, v, side="right")
+        n = np.bincount(idx, minlength=len(edges) + 1).astype(float)
+        bad = np.bincount(idx, weights=tt, minlength=len(edges) + 1)
+        w = _woe_of(bad, n, tb, tg)
+        d = np.diff(w)
+        trend = np.sign(np.corrcoef(np.arange(len(w)), w)[0, 1]) if len(w) > 2 else np.sign(d.sum()) or 1
+        small = n / n.sum() < MIN_BIN_SHARE
+        bad_pairs = [i for i in range(len(d)) if np.sign(d[i]) != trend or small[i] or small[i + 1]]
+        if not bad_pairs and len(edges) + 1 <= MAX_BINS:
+            break
+        cand = bad_pairs or list(range(len(d)))
+        i = min(cand, key=lambda j: abs(d[j]))          # merge the most similar neighbours
+        edges.pop(i)
+    return {"type": "num", "edges": [float(e) for e in edges]}
 
 
 def assign(s: pd.Series, spec) -> np.ndarray:
@@ -112,9 +140,21 @@ def stab_psi(col):
     return float(((pa - pb) * np.log(pa / pb)).sum())
 
 
-unstable = []
+last4 = train & (wk >= wk[train].max() - 3)               # last 4 training weeks
+rest = train & ~last4
+
+
+def availability_jump(col):
+    """Data-availability check: share of missing values in the last 4 training weeks vs earlier training weeks."""
+    return float(X.loc[last4, col].isna().mean() - X.loc[rest, col].isna().mean())
+
+
+unstable, unavailable = [], []
 chosen, W = [], {}
 for col in iv_rank[iv_rank >= MIN_IV].index:
+    if availability_jump(col) >= 0.20:
+        unavailable.append(col)
+        continue
     if stab_psi(col) >= 0.25:
         unstable.append(col)
         continue
@@ -125,6 +165,7 @@ for col in iv_rank[iv_rank >= MIN_IV].index:
     W[col] = w
     if len(chosen) == MAX_FEATURES:
         break
+print(f"   source stopped (missing share +20 pp in the last 4 training weeks), excluded: {unavailable}")
 print(f"   unstable (PSI >= 0.25 within training), excluded: {unstable}")
 for c in chosen:
     print(f"   {c:28s} IV {ivs[c]:.3f}  {desc.get(c, '')[:60]}")

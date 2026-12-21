@@ -560,11 +560,16 @@ In this project: model version and policy version are stored on every decision; 
 | | Champion: XGBoost | Challenger: points scorecard |
 |---|---|---|
 | Role | Model PD used by the policy (30 % weight in the internal PD) | Benchmark shown to the analyst; does not drive decisions |
-| Build | Gradient-boosted trees, 168 features, SHAP reason codes | WoE binning, IV ≥ 0.02, stability and correlation filters, logistic regression, 14 features; points: 600 = odds 50:1, 20 points double the odds |
-| Out-of-time Gini (same split) | 0.581 | 0.453 |
-| Score PSI train → out-of-time | 0.062 (stable) | 0.204 (amber: one bureau feature, `pmtssum_45A`, shifted — PSI 9.0) |
+| Build | Gradient-boosted trees, 168 features, SHAP reason codes | Coarse classing (monotone WoE, 2–6 bins of ≥ 5 % + missing bin), IV ≥ 0.02, data-availability and stability filters, WoE correlation < 0.6, logistic regression, 14 features; points: 600 = odds 50:1, 20 points double the odds |
+| Out-of-time Gini (same split) | 0.581 | 0.472 |
+| Score PSI train → out-of-time | 0.062 (stable) | 0.009 (stable) |
+| Riskiest 10 %: predicted vs actual bad rate | 13.1 % vs 14.4 % | 9.9 % vs 11.8 % |
 
 The scorecard is fully explainable (each bin's points can be read off a table) and serves as the fallback model and the reference for validating the champion. Full report: `docs/MODEL_COMPARISON.md`; build: `ml/05_scorecard.py`.
+
+**Feature exclusions (decided on training data only).** `pmtssum_45A` and `birthdate_574D`: the source stopped delivering them — missing share jumps from about 22 % to 99 % from week 40 (data-availability rule: missing share in the last 4 training weeks more than 20 pp above earlier weeks). With `pmtssum_45A` the challenger's score PSI was 0.36 (feature PSI 9.0); without it 0.009.
+
+**Calibration.** In the out-of-time period the bad rate rose from 2.93 % to 3.60 %; both models under-predict the riskiest deciles. Calibration is not adjusted on validation data. Procedure: monthly monitoring of observed vs expected default rate per segment (thresholds above); on a red signal the intercept is recalibrated on the latest matured period and approved as a model change (Appendix C).
 
 **Data finding (resolved 2026-12-21).** The local training data holds only the first chunk of the static application table: 523k of 1.53m applications (the later ones) have none of its fields. The first champion was validated on that later period, so its validation was misleading (Gini 0.336). The champion was retrained on the 1.0m covered applications with a time split inside them (training weeks < 42, out-of-time weeks ≥ 42, 204k applications): Gini 0.581, 168 features, fixed 200 trees (the out-of-time set is not used for early stopping). Routing test after retraining: 17.9 % to analysts (17.3 % before). With the full static table the champion should be retrained again.
 

@@ -2141,21 +2141,28 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 <tr>
 <td>Build</td>
 <td>Gradient-boosted trees, 168 features, SHAP reason codes</td>
-<td>WoE binning, IV ≥ 0.02, stability and correlation filters, logistic regression, 14 features; points: 600 = odds 50:1, 20 points double the odds</td>
+<td>Coarse classing (monotone WoE, 2–6 bins of ≥ 5 % + missing bin), IV ≥ 0.02, data-availability and stability filters, WoE correlation &lt; 0.6, logistic regression, 14 features; points: 600 = odds 50:1, 20 points double the odds</td>
 </tr>
 <tr>
 <td>Out-of-time Gini (same split)</td>
 <td>0.581</td>
-<td>0.453</td>
+<td>0.472</td>
 </tr>
 <tr>
 <td>Score PSI train → out-of-time</td>
 <td>0.062 (stable)</td>
-<td>0.204 (amber: one bureau feature, <code>pmtssum_45A</code>, shifted — PSI 9.0)</td>
+<td>0.009 (stable)</td>
+</tr>
+<tr>
+<td>Riskiest 10 %: predicted vs actual bad rate</td>
+<td>13.1 % vs 14.4 %</td>
+<td>9.9 % vs 11.8 %</td>
 </tr>
 </tbody>
 </table>
 <p>The scorecard is fully explainable (each bin's points can be read off a table) and serves as the fallback model and the reference for validating the champion. Full report: <code>docs/MODEL_COMPARISON.md</code>; build: <code>ml/05_scorecard.py</code>.</p>
+<p><strong>Feature exclusions (decided on training data only).</strong> <code>pmtssum_45A</code> and <code>birthdate_574D</code>: the source stopped delivering them — missing share jumps from about 22 % to 99 % from week 40 (data-availability rule: missing share in the last 4 training weeks more than 20 pp above earlier weeks). With <code>pmtssum_45A</code> the challenger's score PSI was 0.36 (feature PSI 9.0); without it 0.009.</p>
+<p><strong>Calibration.</strong> In the out-of-time period the bad rate rose from 2.93 % to 3.60 %; both models under-predict the riskiest deciles. Calibration is not adjusted on validation data. Procedure: monthly monitoring of observed vs expected default rate per segment (thresholds above); on a red signal the intercept is recalibrated on the latest matured period and approved as a model change (Appendix C).</p>
 <p><strong>Data finding (resolved 2026-12-21).</strong> The local training data holds only the first chunk of the static application table: 523k of 1.53m applications (the later ones) have none of its fields. The first champion was validated on that later period, so its validation was misleading (Gini 0.336). The champion was retrained on the 1.0m covered applications with a time split inside them (training weeks &lt; 42, out-of-time weeks ≥ 42, 204k applications): Gini 0.581, 168 features, fixed 200 trees (the out-of-time set is not used for early stopping). Routing test after retraining: 17.9 % to analysts (17.3 % before). With the full static table the champion should be retrained again.</p>
 <h2>Appendix B — Calibration and routing test</h2>
 <p><code>scripts/routing_test.py</code> runs a synthetic applicant population (bureau events, income, debt and product mix; BIK correlated with the real ML score) through the real model and engine. Results and the full breakdown: Part III.</p>
