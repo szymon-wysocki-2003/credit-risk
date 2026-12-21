@@ -17,7 +17,8 @@ meta = json.loads((ART / "metadata.json").read_text(encoding="utf-8"))
 FEATURES, CATS = meta["features"], set(meta["categorical_features"])
 
 base = pd.read_parquet(DATA / "train_base.parquet")
-base = base[base["WEEK_NUM"] >= meta["cutoff_week"]].sample(n=40000, random_state=7)
+covered = pd.read_parquet(DATA / "train_static_0_0.parquet", columns=["case_id"])["case_id"]
+base = base[(base["WEEK_NUM"] >= meta["cutoff_week"]) & base["case_id"].isin(covered)].sample(n=40000, random_state=7)
 df = (base.merge(pd.read_parquet(DATA / "train_static_0_0.parquet"), on="case_id", how="left")
           .merge(pd.read_parquet(DATA / "train_static_cb_0.parquet"), on="case_id", how="left"))
 dec = pd.to_datetime(df["date_decision"], errors="coerce")

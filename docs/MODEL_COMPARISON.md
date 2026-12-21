@@ -6,28 +6,28 @@ Out-of-time validation: weeks ≥ 42 (203,929 applications, bad rate 3.60%); tra
 
 | Metric | XGBoost (champion) | Scorecard (challenger) | What it means |
 |---|---|---|---|
-| Gini | 0.580 | 0.453 | Ranking power: 0 = random, 1 = perfect |
-| KS | 0.433 | 0.340 | Max separation of goods and bads |
-| PSI (train → out-of-time) | 0.069 | 0.204 | Stability: < 0.10 stable, 0.10–0.25 watch, > 0.25 shift |
-| Bad rate, safest 10 % | 0.22% | 0.74% | Defaults among the best-scored applications |
-| Bad rate, riskiest 10 % | 14.34% | 11.73% | Defaults among the worst-scored applications |
+| Gini | 0.581 | 0.453 | Ranking power: 0 = random, 1 = perfect |
+| KS | 0.432 | 0.340 | Max separation of goods and bads |
+| PSI (train → out-of-time) | 0.062 | 0.204 | Stability: < 0.10 stable, 0.10–0.25 watch, > 0.25 shift |
+| Bad rate, safest 10 % | 0.23% | 0.74% | Defaults among the best-scored applications |
+| Bad rate, riskiest 10 % | 14.36% | 11.73% | Defaults among the worst-scored applications |
 | Mean calibration gap by decile | 0.47% | 1.24% | Average |predicted PD − actual default rate| |
-| Features used | 153 | 14 | Fewer = easier to explain and to monitor |
+| Features used | 168 | 14 | Fewer = easier to explain and to monitor |
 
 ## Calibration by decile (out-of-time)
 
 | Decile | XGBoost predicted | XGBoost actual | Scorecard predicted | Scorecard actual |
 |---|---|---|---|---|
-| 1 | 0.42% | 0.22% | 0.77% | 0.74% |
-| 2 | 0.76% | 0.48% | 1.02% | 1.12% |
-| 3 | 1.12% | 0.91% | 1.21% | 1.83% |
-| 4 | 1.50% | 1.32% | 1.28% | 1.73% |
-| 5 | 1.89% | 1.74% | 1.45% | 2.01% |
-| 6 | 2.33% | 2.27% | 1.69% | 2.80% |
-| 7 | 2.94% | 3.28% | 1.98% | 3.21% |
-| 8 | 3.79% | 4.32% | 2.58% | 4.37% |
-| 9 | 5.63% | 7.10% | 3.72% | 6.43% |
-| 10 | 13.02% | 14.34% | 7.99% | 11.73% |
+| 1 | 0.41% | 0.23% | 0.77% | 0.74% |
+| 2 | 0.74% | 0.44% | 1.02% | 1.12% |
+| 3 | 1.09% | 0.94% | 1.21% | 1.83% |
+| 4 | 1.46% | 1.27% | 1.28% | 1.73% |
+| 5 | 1.83% | 1.74% | 1.45% | 2.01% |
+| 6 | 2.27% | 2.43% | 1.69% | 2.80% |
+| 7 | 2.86% | 3.21% | 1.98% | 3.21% |
+| 8 | 3.75% | 4.38% | 2.58% | 4.37% |
+| 9 | 5.56% | 6.97% | 3.72% | 6.43% |
+| 10 | 13.14% | 14.36% | 7.99% | 11.73% |
 
 ## The scorecard
 

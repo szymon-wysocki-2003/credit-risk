@@ -78,4 +78,4 @@ tests/test_policy.py::test_bureau_error_paths PASSED
 tests/test_policy.py::test_prescreen_and_documents PASSED
 tests/test_policy.py::test_exposure_cap_is_never_exceeded PASSED
 tests/test_policy.py::test_bureau_fault_names_source PASSED
-============================= 80 passed in 52.65s =============================
+============================= 80 passed in 53.66s =============================

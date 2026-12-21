@@ -10,12 +10,17 @@ DATA_DIR = ROOT_DIR / "data"
 ARTIFACTS_DIR = Path(__file__).resolve().parent / "artifacts"
 ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
 
-print("1. Wczytywanie danych...")
+print("1. Loading data...")
 feat_defs = pd.read_csv(DATA_DIR / "feature_definitions.csv")
 desc_map = dict(zip(feat_defs["Variable"], feat_defs["Description"]))
 
 base = pd.read_parquet(DATA_DIR / "train_base.parquet")
 static_0 = pd.read_parquet(DATA_DIR / "train_static_0_0.parquet")
+# The local copy holds only the first chunk of the static table: keep the applications it covers,
+# otherwise the later (out-of-time) weeks would have all of its fields missing.
+n_all = len(base)
+base = base[base["case_id"].isin(static_0["case_id"])]
+print(f"   covered by the static table: {len(base):,} of {n_all:,} applications")
 static_cb = pd.read_parquet(DATA_DIR / "train_static_cb_0.parquet")
 
 df = (
@@ -24,7 +29,7 @@ df = (
 )
 del static_0, static_cb
 
-print("2. Przygotowanie cech...")
+print("2. Preparing features...")
 meta_cols = ["case_id", "date_decision", "MONTH", "WEEK_NUM", "target"]
 missing_pct = df.isna().mean()
 keep_cols = [c for c in df.columns if c not in meta_cols and missing_pct[c] <= 0.80]
@@ -63,7 +68,7 @@ X_train, y_train = X[train_mask], y[train_mask]
 X_val, y_val = X[val_mask], y[val_mask]
 val_case_ids = case_ids[val_mask].reset_index(drop=True)
 
-print("3. Trenowanie modelu XGBoost...")
+print("3. Training XGBoost...")
 model = xgb.XGBClassifier(
     n_estimators=200,
     max_depth=5,
@@ -75,11 +80,10 @@ model = xgb.XGBClassifier(
     eval_metric="auc",
     random_state=42,
     n_jobs=-1,
-    early_stopping_rounds=20,
 )
-model.fit(X_train, y_train, eval_set=[(X_val, y_val)], verbose=50)
+model.fit(X_train, y_train)          # fixed 200 trees: the out-of-time set is not used for early stopping
 
-# Zapis modelu i metadanych
+# Save model and metadata
 model_path = ARTIFACTS_DIR / "xgb_model.json"
 model.save_model(model_path)
 
@@ -88,6 +92,7 @@ meta = {
     "categorical_features": cat_cols,
     "categories": cat_categories,
     "cutoff_week": cutoff_week,
+    "training_population": f"{len(base):,} applications covered by train_static_0_0 (of {n_all:,})",
     "thresholds": {
         "approve_max_pd": 0.03,
         "manual_review_max_pd": 0.07,
@@ -97,12 +102,16 @@ meta = {
 with open(ARTIFACTS_DIR / "metadata.json", "w", encoding="utf-8") as f:
     json.dump(meta, f, ensure_ascii=False, indent=2)
 
-print(f"\n   Zapisano model: {model_path}")
+print(f"\n   Saved model: {model_path}")
 
-print("\n4. Symulacja polityki decyzyjnej (Out-of-Time):")
+print("\n4. Decision policy simulation (out-of-time):")
 preds = model.predict_proba(X_val)[:, 1]
 auc = roc_auc_score(y_val, preds)
 print(f"   ROC-AUC: {auc:.4f} | Gini: {2 * auc - 1:.4f}")
+meta["validation"] = {"oot_auc": round(float(auc), 4), "oot_gini": round(float(2 * auc - 1), 4),
+                      "oot_applications": int(len(y_val)), "oot_bad_rate": round(float(y_val.mean()), 4)}
+with open(ARTIFACTS_DIR / "metadata.json", "w", encoding="utf-8") as f:
+    json.dump(meta, f, ensure_ascii=False, indent=2)
 
 approve_t = meta["thresholds"]["approve_max_pd"]
 review_t = meta["thresholds"]["manual_review_max_pd"]
@@ -130,7 +139,7 @@ summary = (
 )
 print(summary.round(2))
 
-print("\n5. Przykładowe Reason Codes (SHAP) dla wniosku REJECT:")
+print("\n5. Example SHAP reason codes for a REJECT case:")
 reject_idx = val_results[val_results["decision"] == "REJECT"].index[0]
 sample_row = X_val.iloc[[reject_idx]]
 sample_pd = val_results.loc[reject_idx, "pd"]
@@ -141,8 +150,8 @@ dmatrix = xgb.DMatrix(sample_row, enable_categorical=True)
 contribs = model.get_booster().predict(dmatrix, pred_contribs=True)[0, :-1]
 shap_series = pd.Series(contribs, index=keep_cols).sort_values(ascending=False)
 
-print(f"   case_id: {sample_case} | PD: {sample_pd:.2%} | Rzeczywisty target: {sample_actual}")
-print("   Top 5 czynników zwiększających ryzyko (w stronę REJECT):")
+print(f"   case_id: {sample_case} | PD: {sample_pd:.2%} | Actual target: {sample_actual}")
+print("   Top 5 factors increasing risk:")
 for feat, val in shap_series.head(5).items():
     raw_val = sample_row[feat].iloc[0]
-    print(f"   + {feat:32s} = {str(raw_val):15s} | SHAP: +{val:.3f} | {desc_map.get(feat, 'brak opisu')}")
+    print(f"   + {feat:32s} = {str(raw_val):15s} | SHAP: +{val:.3f} | {desc_map.get(feat, 'no description')}")

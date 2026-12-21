@@ -170,7 +170,7 @@ logit(p) = ln(p / (1 − p))
 
 ### 3.2 ML model PD
 
-The XGBoost model (153 features, out-of-time validated) gives **PD_ML**. It is the second opinion on the bureau score.
+The XGBoost model (168 features, out-of-time Gini 0.581) gives **PD_ML**. It is the second opinion on the bureau score.
 
 | Rule | Code | Result |
 |---|---|---|
@@ -540,7 +540,7 @@ Review of policy `retail-2.0` against Polish law and KNF Recommendation T. **Sta
 
 ## Appendix F — Model risk management (KNF Recommendation W)
 
-Applies to every model used in a decision: **M1** ML default model (XGBoost, 153 features), **M2** PD_BIK curve, **M3** internal scorecard (PD_INT, score, segment cut-offs), **M4** affordability parameters (haircuts, living costs, DSTI bands).
+Applies to every model used in a decision: **M1** ML default model (XGBoost, 168 features), **M2** PD_BIK curve, **M3** internal scorecard (PD_INT, score, segment cut-offs), **M4** affordability parameters (haircuts, living costs, DSTI bands).
 
 | Area | Rule |
 |---|---|
@@ -560,13 +560,13 @@ In this project: model version and policy version are stored on every decision; 
 | | Champion: XGBoost | Challenger: points scorecard |
 |---|---|---|
 | Role | Model PD used by the policy (30 % weight in the internal PD) | Benchmark shown to the analyst; does not drive decisions |
-| Build | Gradient-boosted trees, 153 features, SHAP reason codes | WoE binning, IV ≥ 0.02, stability and correlation filters, logistic regression, 14 features; points: 600 = odds 50:1, 20 points double the odds |
-| Out-of-time Gini (same split) | 0.580 | 0.453 |
-| Score PSI train → out-of-time | 0.069 (stable) | 0.204 (amber: one bureau feature, `pmtssum_45A`, shifted — PSI 9.0) |
+| Build | Gradient-boosted trees, 168 features, SHAP reason codes | WoE binning, IV ≥ 0.02, stability and correlation filters, logistic regression, 14 features; points: 600 = odds 50:1, 20 points double the odds |
+| Out-of-time Gini (same split) | 0.581 | 0.453 |
+| Score PSI train → out-of-time | 0.062 (stable) | 0.204 (amber: one bureau feature, `pmtssum_45A`, shifted — PSI 9.0) |
 
 The scorecard is fully explainable (each bin's points can be read off a table) and serves as the fallback model and the reference for validating the champion. Full report: `docs/MODEL_COMPARISON.md`; build: `ml/05_scorecard.py`.
 
-**Data finding.** The local training data holds only the first chunk of the static application table: 523k of 1.53m applications (the later ones) have none of its fields. The production model was validated on that later period, so its validation understated performance; the comparison above uses only covered applications. Action: retrain and revalidate the champion on the full data before production use.
+**Data finding (resolved 2026-12-21).** The local training data holds only the first chunk of the static application table: 523k of 1.53m applications (the later ones) have none of its fields. The first champion was validated on that later period, so its validation was misleading (Gini 0.336). The champion was retrained on the 1.0m covered applications with a time split inside them (training weeks < 42, out-of-time weeks ≥ 42, 204k applications): Gini 0.581, 168 features, fixed 200 trees (the out-of-time set is not used for early stopping). Routing test after retraining: 17.9 % to analysts (17.3 % before). With the full static table the champion should be retrained again.
 
 ## Appendix B — Calibration and routing test
 

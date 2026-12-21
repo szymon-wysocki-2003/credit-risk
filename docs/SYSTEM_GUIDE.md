@@ -21,7 +21,7 @@ Every step is recorded in an append-only audit log.
 | **Application flow** | `backend/applications.py` | Pre-screen on submission → documents → full evaluation → status, chat message to the client, audit entry. Handles counter-offer responses. |
 | **Policy engine** | `backend/policy.py` | Pure function: application dossier in, decision out. Implements Layers 0–4 described in Part II. No database, no side effects — every decision can be replayed. |
 | **Policy parameters** | `backend/policy_config.py` | Every threshold, limit, segment, exception and message. Changing policy = changing this file + version number. |
-| **ML model** | `ml/artifacts` + `backend/main.py` | XGBoost model, 153 features, gives PD_ML and SHAP reason codes ("why is the risk high"). |
+| **ML model** | `ml/artifacts` + `backend/main.py` | XGBoost model, 168 features, gives PD_ML and SHAP reason codes ("why is the risk high"). |
 | **Bureau simulation** | `backend/simulation.py` | Simulated BIK / BIG / KRD report and 25 test scenarios (sandbox only — no real bureau connection). |
 | **Sample generator** | `backend/sample_generator.py` | Creates synthetic applications end-to-end through the real engine; every record flagged SAMPLE. |
 | **Documents** | `backend/documents.py` | Client uploads only; metadata immutable after upload; analyst verifies or rejects; required set comes from the policy (income source, product, AIS result). |

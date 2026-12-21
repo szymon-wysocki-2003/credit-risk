@@ -12,10 +12,12 @@
     "applicationscnt_867L",
     "avgdbddpdlast24m_3658932P",
     "avgdbddpdlast3m_4187120P",
+    "avgdbdtollast24m_4525197P",
     "avgdpdtolclosure24_3658938P",
     "avginstallast24m_3658937A",
     "avgmaxdpdlast9m_3716943P",
     "avgoutstandbalancel6m_4187114A",
+    "bankacctype_710L",
     "clientscnt12m_3712952L",
     "clientscnt3m_3712950L",
     "clientscnt6m_3712949L",
@@ -45,6 +47,7 @@
     "disbursedcredamount_1113A",
     "disbursementtype_67L",
     "downpmt_116A",
+    "dtlastpmtallstes_4499206D",
     "eir_270L",
     "firstclxcampaign_1125D",
     "firstdatedue_489D",
@@ -87,6 +90,7 @@
     "maxinstallast24m_3658928A",
     "maxoutstandbalancel12m_4187113A",
     "mindbddpdlast24m_3658935P",
+    "mindbdtollast24m_4525191P",
     "mobilephncnt_593L",
     "monthsannuity_845L",
     "numactivecreds_622L",
@@ -100,14 +104,23 @@
     "numinstlswithdpd10_728L",
     "numinstlswithdpd5_4187116L",
     "numinstlswithoutdpd_562L",
+    "numinstmatpaidtearly2d_4499204L",
+    "numinstpaid_4499208L",
     "numinstpaidearly3d_3546850L",
+    "numinstpaidearly3dest_4493216L",
     "numinstpaidearly5d_1087L",
+    "numinstpaidearly5dest_4493211L",
+    "numinstpaidearly5dobd_4499205L",
     "numinstpaidearly_338L",
+    "numinstpaidearlyest_4493214L",
     "numinstpaidlastcontr_4325080L",
     "numinstpaidlate1d_3546852L",
     "numinstregularpaid_973L",
+    "numinstregularpaidest_4493210L",
     "numinsttopaygr_769L",
+    "numinsttopaygrest_4493213L",
     "numinstunpaidmax_3546851L",
+    "numinstunpaidmaxest_4493212L",
     "numnotactivated_1143L",
     "numpmtchanneldd_318L",
     "numrejects9m_859L",
@@ -128,9 +141,11 @@
     "sellerplacecnt_915L",
     "sellerplacescnt_216L",
     "sumoutstandtotal_3546847A",
+    "sumoutstandtotalest_4493215A",
     "totaldebt_9A",
     "totalsettled_863A",
     "twobodfilling_608L",
+    "typesuite_864L",
     "birthdate_574D",
     "dateofbirth_337D",
     "days120_123L",
@@ -155,10 +170,10 @@
     "thirdquarter_1082L"
   ],
   "categorical_features": [
+    "bankacctype_710L",
     "credtype_322L",
     "disbursementtype_67L",
     "inittransactioncode_186L",
-    "isbidproduct_1095L",
     "lastapprcommoditycat_1041M",
     "lastapprcommoditytypec_5251766M",
     "lastcancelreason_561M",
@@ -172,6 +187,7 @@
     "paytype_783L",
     "previouscontdistrict_112M",
     "twobodfilling_608L",
+    "typesuite_864L",
     "description_5085714M",
     "education_1103M",
     "education_88M",
@@ -180,6 +196,9 @@
     "requesttype_4525192L"
   ],
   "categories": {
+    "bankacctype_710L": [
+      "CA"
+    ],
     "credtype_322L": [
       "CAL",
       "COL",
@@ -194,10 +213,6 @@
       "CASH",
       "NDF",
       "POS"
-    ],
-    "isbidproduct_1095L": [
-      "False",
-      "True"
     ],
     "lastapprcommoditycat_1041M": [
       "P100_96_175",
@@ -626,8 +641,10 @@
       "BO",
       "FO"
     ],
+    "typesuite_864L": [
+      "AL"
+    ],
     "description_5085714M": [
-      "2fc785b2",
       "a55475b1"
     ],
     "education_1103M": [
@@ -666,7 +683,8 @@
       "SOCIAL_6"
     ]
   },
-  "cutoff_week": 60,
+  "cutoff_week": 42,
+  "training_population": "1,003,757 applications covered by train_static_0_0 (of 1,526,659)",
   "thresholds": {
     "approve_max_pd": 0.03,
     "manual_review_max_pd": 0.07
@@ -684,10 +702,12 @@
     "applicationscnt_867L": "Number of applications associated with the same mobile phone.",
     "avgdbddpdlast24m_3658932P": "Average days past or before due of payment during the last 24 months.",
     "avgdbddpdlast3m_4187120P": "Average days past or before due of payment during the last 3 months.",
+    "avgdbdtollast24m_4525197P": "Average days of payment before due date within the last 24 months (with tolerance).",
     "avgdpdtolclosure24_3658938P": "Average DPD (days past due) with tolerance within the past 24 months from the maximum closure date, assuming that the contract is finished. If the contract is ongoing, the calculation is based on the current date.",
     "avginstallast24m_3658937A": "Average instalments paid by the client over the past 24 months.",
     "avgmaxdpdlast9m_3716943P": "Average Days Past Due (DPD) of the client in last 9 months.",
     "avgoutstandbalancel6m_4187114A": "Average outstanding balance of applicant for the last 6 months.",
+    "bankacctype_710L": "Type of applicant's bank account.",
     "clientscnt12m_3712952L": "Number of clients that have used the same mobile phone as the applicant in the past 12 months.",
     "clientscnt3m_3712950L": "Number of clients who have the same mobile phone number in the last 3 months.",
     "clientscnt6m_3712949L": "Total number of clients who have used the same mobile number in the last 6 months.",
@@ -717,6 +737,7 @@
     "disbursedcredamount_1113A": "Disbursed credit amount after consolidation.",
     "disbursementtype_67L": "Type of disbursement.",
     "downpmt_116A": "Amount of downpayment.",
+    "dtlastpmtallstes_4499206D": "Date of last payment made by the applicant.",
     "eir_270L": "Interest rate.",
     "firstclxcampaign_1125D": "Date of the client's first campaign.",
     "firstdatedue_489D": "Date of the first due date.",
@@ -759,6 +780,7 @@
     "maxinstallast24m_3658928A": "Maximum instalment in the last 24 months",
     "maxoutstandbalancel12m_4187113A": "Maximum outstanding balance in the last 12 months.",
     "mindbddpdlast24m_3658935P": "Minimum days past due (or days before due) in last 24 months.",
+    "mindbdtollast24m_4525191P": "Minimum days before due in last 24 months.",
     "mobilephncnt_593L": "Number of persons with the same mobile phone number.",
     "monthsannuity_845L": "Monthly annuity amount for the applicant.",
     "numactivecreds_622L": "Number of active credits.",
@@ -772,14 +794,23 @@
     "numinstlswithdpd10_728L": "Number of instalments that were overdue for 10 or more days.",
     "numinstlswithdpd5_4187116L": "Number of instalments that were overdue by at least 5 days.",
     "numinstlswithoutdpd_562L": "Number of instalments that were not past due date.",
+    "numinstmatpaidtearly2d_4499204L": "Number of instalments that have been paid more than 2 days before their due date.",
+    "numinstpaid_4499208L": "Number of paid instalments.",
     "numinstpaidearly3d_3546850L": "Number of instalments paid more than three days before the due date.",
+    "numinstpaidearly3dest_4493216L": "Number of instalments that have been paid more than 3 days in advance of the due date.",
     "numinstpaidearly5d_1087L": "Number of instalments paid more than 5 days prior to the due date.",
+    "numinstpaidearly5dest_4493211L": "Number of instalments that were paid more than 5 days before the due date.",
+    "numinstpaidearly5dobd_4499205L": "Number of installments paid more than 5 days prior to the due date.",
     "numinstpaidearly_338L": "Number of installments paid prior to the due date.",
+    "numinstpaidearlyest_4493214L": "Number of instalments paid before the due date.",
     "numinstpaidlastcontr_4325080L": "Number of paid installments from the client's last contract.",
     "numinstpaidlate1d_3546852L": "Number of instalments paid more than 1 day past their due date.",
     "numinstregularpaid_973L": "Number of fully paid regular installments in the client's previous contracts.",
+    "numinstregularpaidest_4493210L": "Number of fully paid regular installments on clients' previous contracts.",
     "numinsttopaygr_769L": "Number of unpaid instalments.",
+    "numinsttopaygrest_4493213L": "Number of unpaid instalments.",
     "numinstunpaidmax_3546851L": "Maximum number of unpaid instalments.",
+    "numinstunpaidmaxest_4493212L": "Maximum number of unpaid instalments.",
     "numnotactivated_1143L": "Number of non-activated credits.",
     "numpmtchanneldd_318L": "Number of previous loan contracts for the applicant that had direct debit as payment channel.",
     "numrejects9m_859L": "Number of credit applications that were rejected in the last 9 months.",
@@ -800,9 +831,11 @@
     "sellerplacecnt_915L": "Number of sellerplaces where the same client's document was used.",
     "sellerplacescnt_216L": "Number of sellerplaces where the same client's mobile phone was used.",
     "sumoutstandtotal_3546847A": "Sum of total outstanding amount.",
+    "sumoutstandtotalest_4493215A": "Sum of total outstanding amount.",
     "totaldebt_9A": "Total amount of debt.",
     "totalsettled_863A": "Sum of all payments made by the client.",
     "twobodfilling_608L": "Type of application process.",
+    "typesuite_864L": "Persons accompanying the client during the loan application process.",
     "birthdate_574D": "Client's date of birth (credit bureau data).",
     "dateofbirth_337D": "Client's date of birth.",
     "days120_123L": "Number of credit bureau queries for the last 120 days.",
@@ -825,5 +858,11 @@
     "responsedate_4527233D": "Tax authority's response date.",
     "secondquarter_766L": "Number of results in second quarter.",
     "thirdquarter_1082L": "Number of results in third quarter."
+  },
+  "validation": {
+    "oot_auc": 0.7906,
+    "oot_gini": 0.5812,
+    "oot_applications": 203929,
+    "oot_bad_rate": 0.036
   }
 }
