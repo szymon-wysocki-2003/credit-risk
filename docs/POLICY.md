@@ -112,7 +112,7 @@ The grade is the **worse** of two independent views:
 | B | 2.5 – 4.0 % | 70 – 79 | STP |
 | C | 4.0 – 5.5 % | 60 – 69 | STP up to 20,000 PLN, above → TR_003 |
 | D | 5.5 – 7.0 % | 50 – 59 | MANUAL REVIEW (TR_003) |
-| E | 7.0 – 10.0 % | 40 – 49 | REJECT (RS_001) — exception EX_02 possible for ≤ 10,000 PLN |
+| E | 7.0 – 10.0 % | 40 – 49 | REJECT (RS_001); amount ≤ 10,000 PLN and affordable → MANUAL REVIEW with exception EX_02 (senior analyst) |
 | F | ≥ 10.0 % | < 40 | REJECT (RS_002) — no exception |
 
 No BIK history (thin file): BIK view = grade **C**; amounts above 5,000 PLN → TR_004.
@@ -166,6 +166,7 @@ Disposable income after all instalments and living cost must stay **≥ 300 PLN*
 2. Requested amount ≤ max amount at the requested term → **APPROVE** (or MANUAL REVIEW if a trigger is present).
 3. Otherwise the engine tries the **same amount with a longer term** (up to the product maximum), then the **maximum amount** at the maximum term. If that is ≥ the product minimum → **COUNTER_OFFER**; otherwise **REJECT RS_003**.
 4. Counter-offers below **50 %** of the requested amount are still made; the client decides.
+5. The client may **accept** (the offer is re-evaluated; Layer 4 triggers such as TR_002 still apply), **decline** (case closed, no cooling-off), or — only when the original request is within the exception bands EX_03 / EX_04 / EX_05 — **ask for individual review** (MANUAL REVIEW with those exceptions and the matching authority level).
 
 ### 3.6 STP thresholds
 
@@ -247,3 +248,14 @@ Every automated refusal also carries: *"This decision was made automatically. Yo
 ## Change control
 
 Policy parameters change only via `policy_config.py` with a new `POLICY_VERSION`. The version is stored with every decision, so each decision can be replayed against the rules in force at the time.
+
+---
+
+## Sandbox (demo environment only)
+
+The demo has no real bureau or AIS connection. `backend/simulation.py` provides:
+- a deterministic, mostly clean bureau report per PESEL (BIK score, loans, limits);
+- **22 named scenarios** (e.g. `CLEAN_PRIME`, `AFFORDABILITY_TIGHT`, `PEP`, `VPN`, `BIK_ARREARS`, `BUREAU_ERROR_SMALL`) that force a specific policy path;
+- model inputs drawn from a pool of **real out-of-time feature vectors** (`ml/artifacts/sample_feature_pool.json`, built by `ml/04_build_sample_pool.py`), so the ML PD is genuine model output.
+
+`POST /admin/sample-data` (button *Generate sample data* in the analyst panel) creates synthetic applications through the real engine; all are flagged **SAMPLE**.

@@ -47,6 +47,7 @@
   .theme-btn.on { background: var(--sel); font-weight: 600; }
   .tabs { display: flex; flex-wrap: wrap; gap: 0 24px; }
   .tab { height: 36px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--mut); font: inherit; font-weight: 500; cursor: pointer; }
+  .aff-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 16px; padding: 8px 0; }
   .doc-tbl { border-collapse: collapse; }
   .doc-tbl td, .doc-tbl th { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
   .doc-tbl th { color: var(--mut); font-weight: 500; }
@@ -111,7 +112,14 @@
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px">
           <button class="btn btn-sm" type="button" id="open-new-modal">+ New application</button>
           <a class="lnk" href="/panel">Analyst panel</a>
-          <div role="group" aria-label="Theme" class="theme-grp" id="theme-grp"></div>
+          <label class="mut" style="display:inline-flex;align-items:center;gap:6px;font-size:12px">User
+            <select id="user-sel" style="height:28px;border:1px solid var(--line);border-radius:4px;background:transparent;color:inherit;font:inherit">
+              <option value="analyst_1">analyst_1 · Analyst (L1)</option>
+              <option value="senior_1">senior_1 · Senior analyst (L2)</option>
+              <option value="manager_1">manager_1 · Credit manager (L3)</option>
+              <option value="committee_1">committee_1 · Committee (L4)</option>
+            </select></label>
+                    <div role="group" aria-label="Theme" class="theme-grp" id="theme-grp"></div>
         </div>
       </div>
       <div role="group" aria-label="View mode" class="tabs" id="mode-tabs"></div>
@@ -149,7 +157,9 @@
 </div>
 
 <script>
-const ANALYST = 'analyst_1';
+const USERS = { analyst_1: [1, 'Analyst'], senior_1: [2, 'Senior analyst'], manager_1: [3, 'Credit manager'], committee_1: [4, 'Credit committee'] };
+let ANALYST = 'analyst_1';
+try { const u = localStorage.getItem('cr-user'); if (u && USERS[u]) ANALYST = u; } catch (e) {}
 const AV = 'avgdpdtolclosure24_3658938P';
 const FEATS = [
   { k: 'dateofbirth_337D', label: 'Age' },
@@ -336,47 +346,69 @@ async function resolveCase(action) {
   renderAll();
 }
 
+const OUT_BADGE = { APPROVE: 'b-APPROVE', COUNTER_OFFER: 'b-MANUAL_REVIEW', MANUAL_REVIEW: 'b-MANUAL_REVIEW', REJECT: 'b-REJECT', HOLD: 'b-MANUAL_REVIEW', AUTO_CLOSE: 'b-REJECT', PASS: 'b-APPROVE' };
+const RES_BADGE = { PASS: 'b-APPROVE', FAIL: 'b-REJECT', TRIGGER: 'b-MANUAL_REVIEW', HOLD: 'b-MANUAL_REVIEW', INFO: '', SKIP: '' };
+const LAYER_LBL = { L0_DATA_QUALITY: 'Layer 0 · Data quality', L1_HARD_STOPS: 'Layer 1 · Hard stops', L2_FRAUD_VELOCITY: 'Layer 2 · Fraud & velocity', L3_RISK_AFFORDABILITY: 'Layer 3 · Risk & affordability', L4_ROUTING: 'Layer 4 · Routing' };
+const pln = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' PLN');
+
 function renderPolicyStages(cur) {
   const pol = cur.policy;
-  if (!pol || !Array.isArray(pol.stages) || !pol.stages.length) {
+  if (pol && Array.isArray(pol.rules)) {
+    const a = pol.affordability || {};
+    const req = a.requested || {};
+    const offer = a.offer;
+    const userLvl = USERS[ANALYST][0];
+    const need = pol.required_authority || 1;
+    const chips = (obj, cls) => Object.entries(obj || {}).map(([k, v]) => `<span class="badge ${cls}" title="${esc(v)}" style="margin:0 6px 4px 0">${esc(k)}</span><span class="mut" style="font-size:12px;margin-right:10px">${esc(v)}</span>`).join('');
+    const layers = {};
+    pol.rules.forEach((r) => { (layers[r.layer] = layers[r.layer] || []).push(r); });
+    const layerHtml = Object.entries(layers).map(([ly, rules]) => `
+      <details ${ly.startsWith('L3') || rules.some((r) => r.result !== 'PASS') ? 'open' : ''} style="border-top:1px solid var(--line);padding-top:6px">
+        <summary style="cursor:pointer;font-weight:500">${LAYER_LBL[ly] || ly} <span class="mut" style="font-weight:400">· ${rules.length} rules</span></summary>
+        ${rules.map((r) => `<div class="shap-row"><div><div style="font-weight:500">${esc(r.name)} <span class="mut">(${esc(r.code)})</span></div>
+          <div class="mut" style="font-size:12px">${esc((r.detail || '').split('|')[0])}</div></div>
+          <span class="badge ${RES_BADGE[r.result] || ''}">${esc(r.result)}</span></div>`).join('')}
+      </details>`).join('');
+    const affHtml = a.product ? `
+      <div class="aff-grid">
+        <div><div class="mut">Product</div><div>${esc(a.product_label)}</div></div>
+        <div><div class="mut">Requested</div><div>${pln(a.requested_amount)} / ${a.requested_term} m</div></div>
+        <div><div class="mut">Instalment</div><div>${pln(req.instalment)}</div></div>
+        <div><div class="mut">Income used</div><div>${pln(a.income_used)} ${a.income_verified ? '<span class="mut">(verified)</span>' : '<span class="mut">(declared)</span>'}</div></div>
+        <div><div class="mut">DSTI</div><div>${(req.dsti * 100).toFixed(1)} % <span class="mut">/ limit ${(a.dsti_limit * 100).toFixed(0)} %</span></div></div>
+        <div><div class="mut">Exposure after</div><div>${pln(req.exposure_after)} <span class="mut">/ cap ${pln(a.exposure_cap)}</span></div></div>
+        <div><div class="mut">Living cost</div><div>${pln(a.living_cost)}</div></div>
+        <div><div class="mut">Disposable after</div><div>${pln(req.disposable)}</div></div>
+        <div><div class="mut">Max amount (max term)</div><div>${pln(a.max_amount)}</div></div>
+        ${offer ? `<div><div class="mut">Offer</div><div style="font-weight:600">${pln(offer.amount)} / ${offer.term} m · ${pln(offer.instalment)}</div></div>` : ''}
+      </div>` : '';
     return `
-      <section class="sec">
-        <h2>Policy stages</h2>
-        <p class="mut" style="margin:0">No stored policy evaluation for this application.</p>
-      </section>
-    `;
-  }
-
-  const rows = pol.stages.map((s) => {
-    const ok = Boolean(s.passed);
-    const badgeCls = ok ? 'b-APPROVE' : 'b-REJECT';
-    const lbl = ok ? 'PASS' : 'FAIL';
-    return `
-      <div class="shap-row">
-        <div>
-          <div style="font-weight:500">${s.stage} <span class="mut">(${s.code})</span></div>
-          <div class="mut" style="font-size:12px">${s.detail || ''}</div>
+      <section class="sec" style="gap:10px">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px">
+          <h2>Policy decision</h2>
+          <span class="badge ${OUT_BADGE[pol.outcome] || ''}">${esc(pol.outcome)}</span>
+          ${pol.risk_grade ? `<span class="badge" style="border:1px solid var(--line)">Grade ${esc(pol.risk_grade)}</span>` : ''}
+          ${pol.bypass_applied ? `<span class="badge b-APPROVE">BYPASS (would reject: ${esc(pol.bypassed_code)})</span>` : ''}
+          <span class="mut">${esc(pol.policy_version)} · ${esc(pol.mode)} · ${esc(pol.evaluated_on)}</span>
         </div>
-        <span class="badge ${badgeCls}">${lbl}</span>
-      </div>
-    `;
-  }).join('');
-
-  const metaLine = [
-    `Version: ${pol.policy_version || '—'}`,
-    `Panel eligible: ${pol.panel_eligible ? 'yes' : 'no'}`,
-    pol.rejected_at_stage ? `Rejected at: ${pol.rejected_at_stage}` : null
-  ].filter(Boolean).join(' · ');
-
+        ${pol.decisive_code ? `<div>Decisive rule: <b>${esc(pol.decisive_code)}</b>${pol.reason_code ? ` → client reason <b>${esc(pol.reason_code)}</b>` : ''}</div>` : ''}
+        ${pol.trigger_codes && pol.trigger_codes.length ? `<div><div class="mut" style="margin-bottom:4px">Trigger codes (why a human is needed)</div>${chips(pol.trigger_labels, 'b-MANUAL_REVIEW')}</div>` : ''}
+        ${pol.exceptions_required && pol.exceptions_required.length ? `<div><div class="mut" style="margin-bottom:4px">Exceptions required for approval</div>${chips(pol.exception_labels, 'b-REJECT')}</div>` : ''}
+        <div>Required authority: <b>${esc(pol.required_authority_label || '—')}</b> (level ${need}) · you: <b>${esc(USERS[ANALYST][1])}</b> (level ${userLvl})
+          ${userLvl < need ? '<span class="badge b-REJECT" style="margin-left:6px">Escalation needed to approve</span>' : '<span class="badge b-APPROVE" style="margin-left:6px">Within your authority</span>'}</div>
+        ${pol.client_message ? `<div class="mut" style="font-size:12px">Client message: “${esc(pol.client_message)}”</div>` : ''}
+        ${affHtml}
+        ${layerHtml}
+      </section>`;
+  }
+  if (pol && pol.mode === 'MODEL_ONLY') {
+    return `<section class="sec"><h2>Policy decision</h2><p class="mut" style="margin:0">${esc(pol.note)}</p></section>`;
+  }
   return `
-    <section class="sec" style="gap:10px">
-      <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px">
-        <h2>Policy stages</h2>
-        <span class="mut">${metaLine}</span>
-      </div>
-      ${rows}
-    </section>
-  `;
+      <section class="sec">
+        <h2>Policy decision</h2>
+        <p class="mut" style="margin:0">No stored policy evaluation for this application (legacy case).</p>
+      </section>`;
 }
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -552,10 +584,13 @@ function renderMain() {
       <section class="sec" style="gap:12px">
         <h2>Analyst decision</h2>
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px">
-          <button class="btn btn-pri" type="button" id="act-accept">Accept model decision</button>
-          <button class="btn btn-sec" type="button" id="act-escalate">Escalate to senior</button>
+          <button class="btn btn-pri" type="button" id="act-approve">Approve</button>
+          <button class="btn btn-sec" type="button" id="act-reject">Reject</button>
+          <button class="btn btn-sec" type="button" id="act-escalate">Escalate</button>
           <button class="btn btn-lnk" type="button" id="act-go-ov">Override decision…</button>
         </div>
+        <label class="mut" for="just-s" style="font-size:12px">Justification (required for reject and for approvals with exceptions, min 10 characters)</label>
+        <textarea id="just-s" rows="2" style="width:100%">${esc(state.just)}</textarea>
         ${state.msg ? `<p role="status" class="mut" style="margin:0">${state.msg}</p>` : ''}
       </section>
     `;
@@ -696,8 +731,12 @@ function renderMain() {
   const fj = document.getElementById('flag-jump');
   if (fj) fj.onclick = () => { state.mode = 'adv'; state.focus = cur.top_risk_reason || ''; renderModeTabs(); renderMain(); };
 
-  const aa = document.getElementById('act-accept');
-  if (aa) aa.onclick = () => resolveCase('ACCEPT');
+  const js = document.getElementById('just-s');
+  if (js) js.oninput = (e) => { state.just = e.target.value; };
+  const apBtn = document.getElementById('act-approve');
+  if (apBtn) apBtn.onclick = () => resolveCase('APPROVE');
+  const ar = document.getElementById('act-reject');
+  if (ar) ar.onclick = () => resolveCase('REJECT');
   const ae = document.getElementById('act-escalate');
   if (ae) ae.onclick = () => resolveCase('ESCALATE');
   const goOv = document.getElementById('act-go-ov');
@@ -779,6 +818,13 @@ document.getElementById('submit-new-app').onclick = async () => {
 };
 
 init();
+
+(function () {
+  const us = document.getElementById('user-sel');
+  if (!us) return;
+  us.value = ANALYST;
+  us.onchange = () => { try { localStorage.setItem('cr-user', us.value); } catch (e) {} location.reload(); };
+})();
 </script>
 </body>
 </html>

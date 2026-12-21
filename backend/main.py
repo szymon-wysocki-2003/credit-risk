@@ -376,6 +376,8 @@ def list_decisions(
                 "uploaded": len(docs),
             }
             item["client_flags"] = client_flag_state(conn, r["client_id"])
+            cl = get_client(conn, r["client_id"])
+            item["client_name"] = f"{cl['first_name']} {cl['last_name']}" if cl else None
             results.append(item)
     return {"count": len(results), "items": results}
 

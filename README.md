@@ -15,27 +15,33 @@ End-to-end credit risk scoring and underwriting workflow system built with **XGB
 - **Clients & documents** (`backend/identity.py`, `backend/documents.py`): PESEL + ID card validation and de-duplication, immutable document metadata, append-only analyst reviews.
 - **Workflow** (`backend/workflow.py`): client BLACKLIST / BYPASS flags, requests for additional documents, applicant chat.
 - **Audit** (`audit_log` table): append-only trail of every state-changing action, shown in the case view.
-- **Policy** (`backend/policy.py`): staged credit policy and required documents per income type (separate from ML scoring).
+- **Credit policy engine** (`backend/policy.py`, parameters in `backend/policy_config.py`, specification in [`docs/POLICY.md`](docs/POLICY.md)): Layers 0–4 — data quality, hard stops, anti-fraud & velocity, risk grade (ML PD × BIK) with exposure caps and DSTI affordability, automatic counter-offers, trigger codes, exception catalogue, delegation of authority and client reason codes.
+- **Application flow** (`backend/applications.py`): pre-screen at submission, full evaluation after documents, straight-through approval / counter-offer / analyst queue / rejection.
+- **Sandbox** (`backend/simulation.py`, `backend/sample_generator.py`): simulated bureau, 22 policy scenarios and a sample-data generator (records flagged SAMPLE).
 
 ## Application lifecycle
 
 ```
-Client portal ──POST /client/applications──▶ AWAITING_DOCUMENTS   (ML score stored, not in queue)
-      │ upload documents (client only)
-      └──POST /client/applications/{id}/submit──▶ policy ──▶ NEW (public queue) | AUTO_REJECTED
-                                                              (BLACKLIST ⇒ AUTO_REJECTED, BYPASS ⇒ NEW)
-Analyst: claim ──▶ IN_REVIEW (my inbox) ──request documents──▶ WAITING_FOR_ADDITIONAL_DOCUMENTS
-                                         ◀──client re-submits── (back to the same analyst)
-         resolve ──▶ DECIDED | ESCALATED
+Client / advisor ──POST /client/applications──▶ PRE-SCREEN (Layers 0-2 + risk grade)
+   │  hard stop / fraud / grade F ─▶ AUTO_REJECTED      bureau error (small) ─▶ AUTO_CLOSED
+   └─ pass ─▶ AWAITING_DOCUMENTS ──documents──▶ FULL EVALUATION (Layers 0-4)
+        ├─ APPROVE (STP) ──────────────▶ DECIDED by ENGINE
+        ├─ COUNTER_OFFER ─▶ OFFER_PENDING ─ accept ▶ re-evaluated · decline ▶ WITHDRAWN · review ▶ NEW
+        ├─ MANUAL_REVIEW (trigger codes) ▶ NEW ─claim▶ IN_REVIEW ─▶ DECIDED | ESCALATED (senior+)
+        │                                    └─request documents▶ WAITING_FOR_ADDITIONAL_DOCUMENTS
+        └─ REJECT ─────────────────────▶ AUTO_REJECTED (reason code + GDPR art. 22 notice)
 ```
 
-Required documents per income type (configured in `policy.py`):
+Analyst approval requires delegated authority ≥ the policy's required level (analyst 50k, senior 100k, manager 200k) and every required document `VERIFIED`.
+
+Required documents (configured in `policy.py`; bank statements are not required when PSD2/AIS succeeds; ZUS certificate added for cash salary or short tenure; debt statement for consolidation):
 
 | Income type | Required documents |
 |---|---|
 | UOP (employment contract) | Employment contract, proof of income, bank statement |
 | JDG (sole trader) | Tax return (PIT/KPiR), CEIDG extract, bank statement |
 | COMPANY | Financial statements, KRS extract, bank statement |
+| MANDATE / RENTAL / ALIMONY / 800+ / FOREIGN / PENSION | Contract or decision for the income, bank statement |
 
 ## Quick Start
 
@@ -51,6 +57,8 @@ python -m venv .venv
 - API docs: http://localhost:8000/docs
 
 The sandbox uses synthetic identities only: `GET /identity/generate` returns a checksum-valid PESEL and ID card number.
+
+**Try it in 2 minutes:** open the analyst panel → *Generate sample data*; then open the client portal → *Fill with sample data* → pick a scenario (e.g. `AFFORDABILITY_TIGHT`) → *Submit* → *Upload sample documents* → *Send documents for assessment*. Switch the *User* selector (analyst / senior / manager) to see delegated-authority rules.
 
 ## Tests
 

@@ -120,6 +120,15 @@
         <span class="mut" id="hdr-date"></span>
       </div>
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px">
+        <button class="btn btn-sec" type="button" id="btn-sample" title="Creates synthetic applications through the real engine, flagged SAMPLE">Generate sample data</button>
+        <label class="mut" style="display:inline-flex;align-items:center;gap:6px;font-size:12px">User
+          <select id="user-sel" style="height:28px;border:1px solid var(--line);border-radius:4px;background:transparent;color:inherit;font:inherit">
+            <option value="analyst_1">analyst_1 · Analyst (L1)</option>
+            <option value="senior_1">senior_1 · Senior analyst (L2)</option>
+            <option value="manager_1">manager_1 · Credit manager (L3)</option>
+            <option value="committee_1">committee_1 · Committee (L4)</option>
+          </select></label>
+        <a class="lnk" href="/client" target="_blank" rel="noopener">Client portal</a>
         <a class="lnk" href="/">Case review</a>
         <div role="group" aria-label="Theme" class="theme-grp" id="theme-grp"></div>
       </div>
@@ -157,9 +166,9 @@
               <thead>
                 <tr>
                   <th style="width:20%">Case</th>
-                  <th style="width:24%">Top red flag</th>
+                  <th style="width:24%">Request · triggers</th>
                   <th style="width:9%;text-align:right">PD</th>
-                  <th style="width:15%">Model decision</th>
+                  <th style="width:15%">Grade · authority</th>
                   <th style="width:16%">Documents</th>
                   <th style="width:8%">Arrived</th>
                   <th style="width:8%;text-align:right"><span class="sr-only">Action</span></th>
@@ -181,9 +190,9 @@
               <thead>
                 <tr>
                   <th style="width:18%">Case</th>
-                  <th style="width:18%">Top red flag</th>
+                  <th style="width:18%">Request · triggers</th>
                   <th style="width:8%;text-align:right">PD</th>
-                  <th style="width:12%">Model decision</th>
+                  <th style="width:12%">Grade · authority</th>
                   <th style="width:14%">Documents</th>
                   <th style="width:14%">Status</th>
                   <th style="width:16%;text-align:right"><span class="sr-only">Actions</span></th>
@@ -246,7 +255,10 @@
 </div>
 
 <script>
-const ANALYST = 'analyst_1';
+const USERS = { analyst_1: [1, 'Analyst', 50000], senior_1: [2, 'Senior analyst', 100000], manager_1: [3, 'Credit manager', 200000], committee_1: [4, 'Credit committee', Infinity] };
+let ANALYST = 'analyst_1';
+try { const u = localStorage.getItem('cr-user'); if (u && USERS[u]) ANALYST = u; } catch (e) {}
+const MY_LEVEL = USERS[ANALYST][0];
 const STATUSES = [
   { k: 'avail', label: 'Available', color: '#16a34a' },
   { k: 'break', label: 'Break', color: '#d97706' },
@@ -266,7 +278,7 @@ const FLAGS = {
 
 let state = {
   theme: 'light',
-  filter: 'MANUAL_REVIEW',
+  filter: 'ALL',
   side: 'chat',
   items: [],
   statusEvents: [],
@@ -297,6 +309,23 @@ const fmtDur = (ms) => {
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const WAITING = 'WAITING_FOR_ADDITIONAL_DOCUMENTS';
 let DOC_TYPES = {};
+
+const PROD = { CASH_LOAN: 'Cash loan', CONSOLIDATION: 'Consolidation', OVERDRAFT: 'Overdraft', CREDIT_CARD: 'Credit card', INSTALMENT_0: '0% instalments', BNPL: 'BNPL' };
+function requestCell(d) {
+  const p = d.policy || {};
+  const head = d.product_type ? `${PROD[d.product_type] || d.product_type} · ${Number(d.amount || 0).toLocaleString('en-US')} PLN${d.term_months ? ' / ' + d.term_months + ' m' : ''}` : `<span class="mut">Model-only case</span>`;
+  const trig = (p.trigger_codes || []).map((t) => `<span class="badge b-MANUAL_REVIEW" title="${esc((p.trigger_labels || {})[t] || t)}" style="margin:2px 4px 0 0;font-size:11px">${esc(t)}</span>`).join('');
+  return `<div>${head}</div><div>${trig}</div>`;
+}
+function gradeCell(d) {
+  const p = d.policy || {};
+  const lvl = d.required_authority || p.required_authority;
+  if (!p.risk_grade && !lvl) { const m = DM[d.decision] || { label: d.decision, cls: '' }; return `<span class="badge ${m.cls}">${m.label}</span>`; }
+  const over = lvl && lvl > MY_LEVEL;
+  return `<span class="badge" style="border:1px solid var(--line)">Grade ${esc(p.risk_grade || '?')}</span>
+    <div class="docs-cell ${over ? '' : 'mut'}" style="${over ? 'color:#b91c1c' : ''}">L${lvl || 1} ${over ? '· above you' : ''}</div>`;
+}
+function sampleBadge(d) { return d.is_sample ? '<span class="flag" style="border:1px dashed var(--line)" title="Synthetic data from the internal generator">SAMPLE</span>' : ''; }
 
 function flagBadges(d) {
   const f = d.client_flags || {};
@@ -453,12 +482,15 @@ function renderStatus() {
 function renderTables() {
   const getClient = clientMap(state.items);
   const canTake = state.curStatus === 'avail';
-  const free = state.items.filter((d) => d.status === 'NEW').sort((a, b) => a.id - b.id);
-  const countOf = (f) => free.filter((d) => f === 'ALL' || d.decision === f).length;
+  const free = state.items.filter((d) => d.status === 'NEW' || (d.status === 'ESCALATED' && MY_LEVEL >= 2)).sort((a, b) => a.id - b.id);
+  const lvlOf = (d) => d.required_authority || (d.policy || {}).required_authority || 1;
+  const FILTERS = { ALL: () => true, MINE: (d) => lvlOf(d) <= MY_LEVEL, ESCALATED: (d) => d.status === 'ESCALATED', SAMPLE: (d) => d.is_sample };
+  if (!FILTERS[state.filter]) state.filter = 'ALL';
+  const countOf = (f) => free.filter(FILTERS[f]).length;
 
   const ft = document.getElementById('filter-tabs');
   ft.innerHTML = '';
-  [['MANUAL_REVIEW', 'Manual review'], ['REJECT', 'Reject'], ['APPROVE', 'Approve'], ['ALL', 'All']].forEach(([k, lbl]) => {
+  [['ALL', 'All'], ['MINE', 'Within my authority'], ['ESCALATED', 'Escalated'], ['SAMPLE', 'Sample data']].forEach(([k, lbl]) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'tab' + (state.filter === k ? ' on' : '');
@@ -467,7 +499,7 @@ function renderTables() {
     ft.appendChild(b);
   });
 
-  const poolAll = free.filter((d) => state.filter === 'ALL' || d.decision === state.filter);
+  const poolAll = free.filter(FILTERS[state.filter]);
   document.getElementById('inbox-hint').textContent = canTake
     ? 'Claim a case to start underwriting.'
     : 'Claiming disabled: set status to Available.';
@@ -484,10 +516,10 @@ function renderTables() {
       const m = DM[d.decision] || { label: d.decision, cls: '' };
       const flag = FLAGS[d.top_risk_reason] || d.top_risk_reason || '—';
       return `<tr>
-        <td><span style="font-weight:500">#${d.id}</span> <span class="mut">${getClient(d)}</span>${flagBadges(d)}</td>
-        <td><div>${flag}</div><div class="mut" style="font-size:12px">${d.top_risk_reason || ''}</div></td>
+        <td><span style="font-weight:500">#${d.id}</span> <span class="mut">${esc(d.client_name || getClient(d))}</span>${flagBadges(d)}${sampleBadge(d)}${d.status === 'ESCALATED' ? '<div><span class="badge b-REJECT" style="font-size:11px">ESCALATED</span></div>' : ''}</td>
+        <td>${requestCell(d)}</td>
         <td style="text-align:right;white-space:nowrap">${fmtPct(d.pd_percent)}</td>
-        <td><span class="badge ${m.cls}">${m.label}</span></td>
+        <td>${gradeCell(d)}</td>
         <td>${docsCell(d)}</td>
         <td class="mut">${fmtTime(d.created_at)}</td>
         <td style="text-align:right"><button class="btn btn-sec" type="button" ${!canTake ? 'disabled' : ''} onclick="claimOne(${d.id})">Claim</button></td>
@@ -508,10 +540,10 @@ function renderTables() {
     const m = DM[d.decision] || { label: d.decision, cls: '' };
     const flag = FLAGS[d.top_risk_reason] || d.top_risk_reason || '—';
     return `<tr>
-      <td><span style="font-weight:500">#${d.id}</span> <span class="mut">${getClient(d)}</span>${flagBadges(d)}</td>
-      <td><div>${flag}</div><div class="mut" style="font-size:12px">${d.top_risk_reason || ''}</div></td>
+      <td><span style="font-weight:500">#${d.id}</span> <span class="mut">${esc(d.client_name || getClient(d))}</span>${flagBadges(d)}${sampleBadge(d)}</td>
+      <td>${requestCell(d)}</td>
       <td style="text-align:right;white-space:nowrap">${fmtPct(d.pd_percent)}</td>
-      <td><span class="badge ${m.cls}">${m.label}</span></td>
+      <td>${gradeCell(d)}</td>
       <td><a class="lnk" href="/?id=${d.id}&mode=docs">${docsCell(d)}</a></td>
       <td>${inboxStatus(d)}</td>
       <td style="text-align:right">
@@ -546,7 +578,16 @@ function renderTables() {
   const escalated = state.items.filter((d) => d.status === 'ESCALATED');
   const sameAsModel = decided.filter((d) => d.final_decision === d.decision).length;
   const overridden = decided.filter((d) => d.final_decision && d.final_decision !== d.decision).length;
+  const pol = state.items.filter((d) => d.policy && d.policy.mode === 'FULL' || ['AUTO_REJECTED', 'AUTO_CLOSED'].includes(d.status));
+  const engApp = pol.filter((d) => d.decided_by === 'ENGINE' && d.final_decision === 'APPROVE').length;
+  const engRej = pol.filter((d) => ['AUTO_REJECTED', 'AUTO_CLOSED'].includes(d.status)).length;
+  const offers = pol.filter((d) => d.status === 'OFFER_PENDING' || (d.policy && d.policy.accepted_offer)).length;
+  const toHuman = pol.filter((d) => (d.policy || {}).outcome === 'MANUAL_REVIEW').length;
+  const autoRate = pol.length ? Math.round(100 * (pol.length - toHuman) / pol.length) + ' %' : '—';
   document.getElementById('stats-dl').innerHTML = `
+    <dt>Automation rate (no human touch)</dt><dd>${autoRate}</dd>
+    <dt>Engine: approved / rejected / offers</dt><dd>${engApp} / ${engRej} / ${offers}</dd>
+    <dt>Sent to analysts</dt><dd>${toHuman}</dd>
     <dt>Available in queue</dt><dd>${free.length}</dd>
     <dt>My inbox</dt><dd>${mine.length}</dd>
     <dt>Waiting for documents</dt><dd>${state.items.filter((d) => d.status === WAITING).length}</dd>
@@ -625,7 +666,7 @@ async function claimNext() {
   const res = await fetch('/decisions/claim-next', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ analyst: ANALYST, decision: state.filter })
+    body: JSON.stringify({ analyst: ANALYST, decision: 'ALL' })
   });
   if (!res.ok) { const t = await res.text(); setErr(t); return; }
   await loadAll();
@@ -694,6 +735,22 @@ document.getElementById('chat-form').addEventListener('submit', async (e) => {
   }
 });
 
+(function () {
+  const us = document.getElementById('user-sel');
+  us.value = ANALYST;
+  us.onchange = () => { try { localStorage.setItem('cr-user', us.value); } catch (e) {} location.reload(); };
+  const sb = document.getElementById('btn-sample');
+  sb.onclick = async () => {
+    if (!confirm('Generate 30 synthetic applications?\n\nThey are created by the internal generator, go through the real decision engine and are flagged SAMPLE.')) return;
+    sb.disabled = true; sb.textContent = 'Generating…';
+    try {
+      const r = await fetch('/admin/sample-data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ count: 30 }) });
+      const b = await r.json();
+      setErr(r.ok ? `Generated ${b.generated} sample applications: ` + Object.entries(b.by_status).map(([k, v]) => `${k} ${v}`).join(', ') : (b.detail || 'Generation failed'));
+      await loadAll();
+    } finally { sb.disabled = false; sb.textContent = 'Generate sample data'; }
+  };
+})();
 renderThemes();
 renderSideTabs();
 fetch('/document-types').then((r) => r.json()).then((x) => { DOC_TYPES = x.types || {}; }).catch(() => {});
