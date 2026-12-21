@@ -226,6 +226,26 @@ async function loadNotes(id) {
   if (box) box.innerHTML = NOTES[id].length ? NOTES[id].map((n) => `<li><span class="mut" style="font-size:12px">${esc(n.created_at)} · ${esc(n.author)}</span><div>${esc(n.body)}</div></li>`).join('')
     : '<li class="mut">No internal notes yet.</li>';
 }
+async function loadScorecard(id) {
+  const box = document.getElementById('sc-box');
+  const r = await fetch(`/decisions/${id}/scorecard`);
+  if (!box) return;
+  if (!r.ok) { box.textContent = (await r.json()).detail; return; }
+  const d = await r.json();
+  const v = d.validation, X = v['XGBoost (champion)'], S = v['Scorecard (challenger)'];
+  const fmt = (x) => x === null || x === undefined ? 'missing' : (typeof x === 'number' ? x.toLocaleString('en-US', { maximumFractionDigits: 2 }) : esc(x));
+  box.className = '';
+  box.innerHTML = `<p style="margin:0">Score <b style="font-size:18px">${d.score}</b> points → PD <b>${(100 * d.pd).toFixed(2)} %</b>
+      <span class="mut">(champion XGBoost PD ${(100 * d.champion_pd).toFixed(2)} %). ${d.base_score} points = odds ${d.base_odds}:1; every ${d.pdo} points doubles the odds. Fewer points = higher risk.</span></p>
+    <div style="overflow-x:auto"><table class="doc-tbl" style="width:100%">
+      <thead><tr><th>Feature</th><th style="text-align:right">Value</th><th>Bin</th><th style="text-align:right">Bad rate in bin</th><th style="text-align:right">Points (range)</th></tr></thead>
+      <tbody>${d.points.map((p) => `<tr><td><div style="font-weight:500">${esc(p.description)}</div><div class="mut" style="font-size:12px">${esc(p.feature)}</div></td>
+        <td style="text-align:right">${fmt(p.value)}</td><td>${esc(p.bin)}</td>
+        <td style="text-align:right">${p.bad_rate == null ? '—' : (100 * p.bad_rate).toFixed(2) + ' %'}</td>
+        <td style="text-align:right"><b>${p.points}</b> <span class="mut">(${p.min_points}–${p.max_points})</span></td></tr>`).join('')}</tbody></table></div>
+    <p class="mut" style="margin:0;font-size:12px">Out-of-time validation — champion: Gini ${X.gini.toFixed(3)}, KS ${X.ks.toFixed(3)}, ${X.features} features ·
+      challenger: Gini ${S.gini.toFixed(3)}, KS ${S.ks.toFixed(3)}, ${S.features} features. Full report: docs/MODEL_COMPARISON.md.</p>`;
+}
 let state = {
   rejReason: '',
   theme: 'light',
@@ -763,6 +783,10 @@ function renderMain() {
         ${shapItems}
       </section>
       <section class="sec">
+        <h2>Challenger model · points scorecard <span class="mut" style="font-weight:400;font-size:12px">for comparison only — does not drive the decision</span></h2>
+        <div id="sc-box" class="mut">Loading…</div>
+      </section>
+      <section class="sec">
         <h2>Model parameters</h2>
         <dl class="dl-grid">
           <dt>Approval threshold</dt><dd>PD ≤ ${ta} %</dd>
@@ -839,6 +863,7 @@ function renderMain() {
   const fj = document.getElementById('flag-jump');
   if (fj) fj.onclick = () => { state.mode = 'adv'; state.focus = cur.top_risk_reason || ''; renderModeTabs(); renderMain(); };
 
+  if (document.getElementById('sc-box')) loadScorecard(cur.id);
   const rr = document.getElementById('rej-reason');
   if (rr) rr.onchange = (e) => { state.rejReason = e.target.value; };
   if (document.getElementById('notes-list')) loadNotes(cur.id);

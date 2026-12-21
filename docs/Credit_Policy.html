@@ -2123,6 +2123,40 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 </tbody>
 </table>
 <p>In this project: model version and policy version are stored on every decision; the routing test (Appendix B) and the consistency tests (<code>tests/test_consistency.py</code>) act as the implementation test.</p>
+<h3>F.1 Champion / challenger</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Champion: XGBoost</th>
+<th>Challenger: points scorecard</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Role</td>
+<td>Model PD used by the policy (30 % weight in the internal PD)</td>
+<td>Benchmark shown to the analyst; does not drive decisions</td>
+</tr>
+<tr>
+<td>Build</td>
+<td>Gradient-boosted trees, 153 features, SHAP reason codes</td>
+<td>WoE binning, IV ≥ 0.02, stability and correlation filters, logistic regression, 14 features; points: 600 = odds 50:1, 20 points double the odds</td>
+</tr>
+<tr>
+<td>Out-of-time Gini (same split)</td>
+<td>0.580</td>
+<td>0.453</td>
+</tr>
+<tr>
+<td>Score PSI train → out-of-time</td>
+<td>0.069 (stable)</td>
+<td>0.204 (amber: one bureau feature, <code>pmtssum_45A</code>, shifted — PSI 9.0)</td>
+</tr>
+</tbody>
+</table>
+<p>The scorecard is fully explainable (each bin's points can be read off a table) and serves as the fallback model and the reference for validating the champion. Full report: <code>docs/MODEL_COMPARISON.md</code>; build: <code>ml/05_scorecard.py</code>.</p>
+<p><strong>Data finding.</strong> The local training data holds only the first chunk of the static application table: 523k of 1.53m applications (the later ones) have none of its fields. The production model was validated on that later period, so its validation understated performance; the comparison above uses only covered applications. Action: retrain and revalidate the champion on the full data before production use.</p>
 <h2>Appendix B — Calibration and routing test</h2>
 <p><code>scripts/routing_test.py</code> runs a synthetic applicant population (bureau events, income, debt and product mix; BIK correlated with the real ML score) through the real model and engine. Results and the full breakdown: Part III.</p>
 <p>Calibration decisions taken from the test (v2.0 final):

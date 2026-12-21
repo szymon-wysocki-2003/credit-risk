@@ -555,6 +555,19 @@ Applies to every model used in a decision: **M1** ML default model (XGBoost, 153
 
 In this project: model version and policy version are stored on every decision; the routing test (Appendix B) and the consistency tests (`tests/test_consistency.py`) act as the implementation test.
 
+### F.1 Champion / challenger
+
+| | Champion: XGBoost | Challenger: points scorecard |
+|---|---|---|
+| Role | Model PD used by the policy (30 % weight in the internal PD) | Benchmark shown to the analyst; does not drive decisions |
+| Build | Gradient-boosted trees, 153 features, SHAP reason codes | WoE binning, IV ≥ 0.02, stability and correlation filters, logistic regression, 14 features; points: 600 = odds 50:1, 20 points double the odds |
+| Out-of-time Gini (same split) | 0.580 | 0.453 |
+| Score PSI train → out-of-time | 0.069 (stable) | 0.204 (amber: one bureau feature, `pmtssum_45A`, shifted — PSI 9.0) |
+
+The scorecard is fully explainable (each bin's points can be read off a table) and serves as the fallback model and the reference for validating the champion. Full report: `docs/MODEL_COMPARISON.md`; build: `ml/05_scorecard.py`.
+
+**Data finding.** The local training data holds only the first chunk of the static application table: 523k of 1.53m applications (the later ones) have none of its fields. The production model was validated on that later period, so its validation understated performance; the comparison above uses only covered applications. Action: retrain and revalidate the champion on the full data before production use.
+
 ## Appendix B — Calibration and routing test
 
 `scripts/routing_test.py` runs a synthetic applicant population (bureau events, income, debt and product mix; BIK correlated with the real ML score) through the real model and engine. Results and the full breakdown: [`docs/ROUTING_TEST.md`](ROUTING_TEST.md).

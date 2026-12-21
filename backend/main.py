@@ -220,6 +220,8 @@ init_db()
 app.include_router(documents_router)
 app.include_router(workflow_router)
 app.include_router(oversight_router)
+from backend.scorecard import router as scorecard_router  # noqa: E402
+app.include_router(scorecard_router)
 app.include_router(applications_router)
 from backend.sample_generator import router as sample_router  # noqa: E402
 app.include_router(sample_router)

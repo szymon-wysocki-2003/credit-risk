@@ -364,3 +364,15 @@ def test_dashboard_is_consistent():
     assert sum(x["value"] for x in d["routes"]) == d["n"]
     assert sum(sum(v for k, v in b.items() if k != "band") for b in d["pd_bands"]) == d["n"]
     assert all(k["definition"] for k in d["kpi"])
+
+
+def test_challenger_scorecard():
+    from backend.scorecard import SC, score
+    s = score({})
+    assert s["score"] == sum(p["points"] for p in s["points"]) and 0 < s["pd"] < 1
+    # PD falls as the score rises: 20 points (PDO) double the good:bad odds
+    f = SC["factor"]
+    assert abs(f * __import__("math").log(2) - SC["pdo"]) < 1e-9
+    r, _ = new_app()
+    d = client.get(f"/decisions/{r.json()['decision_id']}/scorecard").json()
+    assert d["score"] == sum(p["points"] for p in d["points"]) and "champion_pd" in d

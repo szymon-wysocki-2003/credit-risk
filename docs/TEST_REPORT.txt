@@ -19,6 +19,7 @@ tests/test_api.py::test_analyst_reject_needs_basic_reason_shown_to_client PASSED
 tests/test_api.py::test_small_approval_needs_no_second_approver_and_notes_are_internal PASSED
 tests/test_api.py::test_qc_sampling_rate_and_review PASSED
 tests/test_api.py::test_dashboard_is_consistent PASSED
+tests/test_api.py::test_challenger_scorecard PASSED
 tests/test_consistency.py::test_trigger_table_matches_config PASSED
 tests/test_consistency.py::test_exception_table_matches_config PASSED
 tests/test_consistency.py::test_rejection_table_covers_every_reason_mapping PASSED
@@ -77,4 +78,4 @@ tests/test_policy.py::test_bureau_error_paths PASSED
 tests/test_policy.py::test_prescreen_and_documents PASSED
 tests/test_policy.py::test_exposure_cap_is_never_exceeded PASSED
 tests/test_policy.py::test_bureau_fault_names_source PASSED
-============================= 79 passed in 51.79s =============================
+============================= 80 passed in 52.65s =============================
