@@ -1,0 +1,114 @@
+import copy
+from datetime import date
+
+from backend.policy import evaluate, expected_income_window_end, required_documents_for
+
+TODAY = date(2026, 12, 21)
+
+
+def base(**over):
+    d = {
+        "applicant": {"pesel": "88070979718", "id_number": "TFM542959", "first_name": "Anna", "last_name": "Wojcik",
+                      "sex": "M", "birth_date": "1988-07-09", "email": "a@example.com", "phone": "500100200",
+                      "residency": "PL", "geo_country": "PL", "vpn": False, "pep": False, "sanctions_hit": False,
+                      "adults": 1, "children": 0},
+        "consents": {c: True for c in ["GDPR", "AML", "KYC", "BIK", "BIG", "KRD", "CRIF", "TRUTHFULNESS"]},
+        "product": {"type": "CASH_LOAN", "amount": 20000, "term_months": 48},
+        "income": {"source": "UOP", "declared_net": 7000, "verified_net": 7000, "paid_to_account": True,
+                   "tenure_months": 36, "window_end": expected_income_window_end(TODAY), "ais_ok": True},
+        "bureau": {"available": True, "report_type": "CONSENT", "report_age_days": 0, "bik_score": 85,
+                   "loans": [], "revolving_limits": []},
+        "fraud": {}, "history": {"applications_30d": 0, "approvals_30d": 0, "past": []}, "flags": {},
+        "pd": 0.02,
+    }
+    for path, val in over.items():
+        cur = d
+        keys = path.split(".")
+        for k in keys[:-1]:
+            cur = cur[k]
+        cur[keys[-1]] = val
+    return d
+
+
+def ev(**over):
+    return evaluate(base(**over), "FULL", TODAY)
+
+
+def test_stp_approve():
+    r = ev()
+    assert r["outcome"] == "APPROVE", r
+    assert r["risk_grade"] == "A" and r["required_authority"] == 1
+
+
+def test_hold_and_identity():
+    assert ev(**{"consents.BIK": False})["outcome"] == "HOLD"
+    assert ev(**{"applicant.sex": "F"})["decisive_code"] == "DQ_002"
+    assert ev(**{"income.window_end": "2026-01"})["decisive_code"] == "DQ_004"
+
+
+def test_hard_stops():
+    assert ev(**{"bureau.arrears_30d": 150})["decisive_code"] == "HS_003"
+    assert ev(**{"bureau.bankruptcy_60m": True})["reason_code"] == "RJ_BIK"
+    assert ev(**{"bureau.big_krd_amount": 250})["reason_code"] == "RJ_BIG"
+    assert ev(**{"applicant.sanctions_hit": True})["reason_code"] == "RJ_GEN"
+    assert ev(**{"product.term_months": 120, "applicant.birth_date": "1958-07-09", "applicant.pesel": "58070979711"})["outcome"] in ("REJECT", "HOLD")
+    assert ev(**{"income.source": "JDG", "income.tenure_months": 8})["decisive_code"] == "HS_010"
+    assert ev(**{"income.source": "MANDATE", "income.paid_to_account": False})["decisive_code"] == "HS_009"
+
+
+def test_fraud_and_velocity():
+    assert ev(**{"applicant.vpn": True})["decisive_code"] == "FR_003"
+    assert ev(**{"income.verified_net": 5000})["decisive_code"] == "FR_002"
+    r = ev(**{"history.applications_30d": 3})
+    assert r["outcome"] == "MANUAL_REVIEW" and "VEL_001" in r["trigger_codes"]
+
+
+def test_triggers_and_authority():
+    r = ev(**{"product.amount": 60000, "product.term_months": 96, "income.declared_net": 12000, "income.verified_net": 12000})
+    assert r["outcome"] == "MANUAL_REVIEW" and "TR_002" in r["trigger_codes"] and r["required_authority"] == 2
+    r = ev(**{"applicant.pep": True})
+    assert "RF_001" in r["trigger_codes"] and r["required_authority"] >= 2
+    r = ev(**{"income.tenure_months": 4})
+    assert "TR_001" in r["trigger_codes"] and "EX_01" in r["exceptions_required"]
+
+
+def test_grades():
+    assert ev(pd=0.06)["outcome"] == "MANUAL_REVIEW"            # grade D
+    assert ev(pd=0.12)["decisive_code"] == "RS_002"              # grade F
+    assert ev(**{"bureau.bik_score": 35})["decisive_code"] == "RS_002"
+    r = ev(pd=0.08, **{"product.amount": 8000})                 # grade E small -> exception route
+    assert r["outcome"] == "MANUAL_REVIEW" and "EX_02" in r["exceptions_required"] and r["required_authority"] == 2
+    assert ev(pd=0.08, **{"product.amount": 30000})["decisive_code"] == "RS_001"
+
+
+def test_counter_offer_and_affordability():
+    r = ev(**{"product.amount": 60000, "product.term_months": 24, "income.declared_net": 5000, "income.verified_net": 5000})
+    assert r["outcome"] == "COUNTER_OFFER" and r["affordability"]["offer"]["type"] == "LONGER_TERM"
+    r = ev(**{"product.amount": 90000, "product.term_months": 60, "income.declared_net": 5000, "income.verified_net": 5000})
+    assert r["outcome"] == "COUNTER_OFFER" and r["affordability"]["offer"]["type"] == "LOWER_AMOUNT"
+    assert r["affordability"]["offer"]["amount"] <= 75000
+    r = ev(**{"income.declared_net": 2500, "income.verified_net": 2500, "product.amount": 5000,
+              "bureau.loans": [{"balance": 20000, "instalment": 1100}]})
+    assert r["decisive_code"] == "RS_003"
+
+
+def test_bypass_and_blacklist_and_cooling():
+    assert ev(pd=0.12, **{"flags.bypass": True})["outcome"] == "MANUAL_REVIEW"
+    assert ev(**{"applicant.vpn": True, "flags.bypass": True})["outcome"] == "REJECT"   # fraud not bypassable
+    assert ev(**{"flags.blacklisted": True})["decisive_code"] == "CP_005"
+    r = ev(**{"history.past": [{"type": "HARD_STOP", "date": "2026-12-10"}]})
+    assert r["decisive_code"] == "CP_002" and r["cooling_until"] == "2027-01-09"
+
+
+def test_bureau_error_paths():
+    assert ev(**{"bureau.available": False, "product.amount": 5000})["outcome"] == "AUTO_CLOSE"
+    r = ev(**{"bureau.available": False, "product.amount": 15000})
+    assert r["outcome"] == "MANUAL_REVIEW" and "DQ_005b" in r["trigger_codes"]
+
+
+def test_prescreen_and_documents():
+    assert evaluate(base(), "PRESCREEN", TODAY)["outcome"] == "PASS"
+    d = base(**{"product.type": "CONSOLIDATION", "income.ais_ok": False,
+                "bureau.loans": [{"balance": 10000, "instalment": 400, "consolidate": True}]})
+    assert "DEBT_STATEMENT" in required_documents_for(d) and "BANK_STATEMENT" in required_documents_for(d)
+    assert "BANK_STATEMENT" not in required_documents_for(base())

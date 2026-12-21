@@ -27,7 +27,8 @@ ALLOWED_MAGIC = {
     b"\xff\xd8\xff": ("image/jpeg", ".jpg"),
 }
 UPLOAD_OPEN_STATUSES = {"AWAITING_DOCUMENTS", "NEW", "IN_REVIEW", "WAITING_FOR_ADDITIONAL_DOCUMENTS"}
-OPEN_APPLICATION_STATUSES = {"AWAITING_DOCUMENTS", "NEW", "IN_REVIEW", "ESCALATED", "WAITING_FOR_ADDITIONAL_DOCUMENTS"}
+OPEN_APPLICATION_STATUSES = {"AWAITING_DOCUMENTS", "NEW", "IN_REVIEW", "ESCALATED", "WAITING_FOR_ADDITIONAL_DOCUMENTS",
+                             "OFFER_PENDING", "ON_HOLD"}
 REVIEW_STATUSES = {"VERIFIED", "REJECTED"}
 
 
@@ -40,7 +41,8 @@ def init_documents_schema(conn: sqlite3.Connection) -> None:
             id_number TEXT NOT NULL UNIQUE,
             first_name TEXT NOT NULL,
             last_name TEXT NOT NULL,
-            created_at TEXT NOT NULL
+            created_at TEXT NOT NULL,
+            is_sample INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS documents (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -69,6 +71,8 @@ def init_documents_schema(conn: sqlite3.Connection) -> None:
         );
         """
     )
+    if "is_sample" not in {r["name"] for r in conn.execute("PRAGMA table_info(clients)").fetchall()}:
+        conn.execute("ALTER TABLE clients ADD COLUMN is_sample INTEGER NOT NULL DEFAULT 0")
 
 
 # ---------- clients ----------
@@ -158,10 +162,11 @@ def list_documents(conn: sqlite3.Connection, decision_id: int) -> List[Dict[str,
     return items
 
 
-def document_checklist(employment_type: Optional[str], docs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def document_checklist(employment_type: Optional[str], docs: List[Dict[str, Any]],
+                       required: Optional[List[str]] = None) -> List[Dict[str, Any]]:
     """For each required type: latest document of that type and its review status."""
     out = []
-    for t in required_documents(employment_type or ""):
+    for t in (required if required is not None else required_documents(employment_type or "")):
         of_type = [d for d in docs if d["doc_type"] == t]
         latest = of_type[-1] if of_type else None
         out.append(
@@ -177,8 +182,11 @@ def document_checklist(employment_type: Optional[str], docs: List[Dict[str, Any]
 
 
 def documents_summary(conn: sqlite3.Connection, decision_id: int, employment_type: Optional[str]) -> Dict[str, Any]:
+    import json as _json
     docs = list_documents(conn, decision_id)
-    checklist = document_checklist(employment_type, docs)
+    row = conn.execute("SELECT required_docs_json FROM decisions WHERE id = ?", (decision_id,)).fetchone()
+    required = _json.loads(row["required_docs_json"]) if row and row["required_docs_json"] else None
+    checklist = document_checklist(employment_type, docs, required)
     return {
         "employment_type": employment_type,
         "required": checklist,
@@ -264,7 +272,17 @@ def client_application_status(decision_id: int, pesel: str = Query(...), id_numb
     # Client sees workflow status and documents only, not model internals.
     import json as _json
     req = _json.loads(row["docs_requested_json"]) if row["docs_requested_json"] else None
+    pol = _json.loads(row["policy_json"]) if row["policy_json"] else {}
+    aff = pol.get("affordability") or {}
+    decision_view = {
+        "outcome": pol.get("outcome"), "client_message": pol.get("client_message"),
+        "offer": aff.get("offer"), "requested_amount": aff.get("requested_amount"),
+        "requested_term": aff.get("requested_term"), "exception_route": bool(aff.get("exception_route")),
+        "final_decision": row["final_decision"],
+    } if pol.get("mode") == "FULL" or pol.get("outcome") in ("REJECT", "AUTO_CLOSE", "HOLD") else None
     return {"decision_id": decision_id, "status": row["status"], "created_at": row["created_at"],
+            "product_type": row["product_type"], "amount": row["amount"], "term_months": row["term_months"],
+            "decision": decision_view, "is_sample": bool(row["is_sample"]),
             "docs_requested_at": row["docs_requested_at"],
             "docs_requested_types": (req or {}).get("doc_types", []), **summary}
 

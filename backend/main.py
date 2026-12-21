@@ -20,7 +20,8 @@ from backend.documents import (
     router as documents_router,
     upsert_client,
 )
-from backend.policy import EMPLOYMENT_TYPES, evaluate_application
+from backend import policy_config as C
+from backend.applications import router as applications_router, set_scorer
 from backend.workflow import WAITING_STATUS, add_message as add_case_message, client_flag_state, init_workflow_schema
 from backend.workflow import router as workflow_router
 
@@ -84,6 +85,16 @@ def init_db() -> None:
             ("docs_requested_at", "TEXT"),
             ("docs_requested_json", "TEXT"),
             ("docs_resubmitted_at", "TEXT"),
+            ("application_json", "TEXT"),
+            ("required_docs_json", "TEXT"),
+            ("decided_by", "TEXT"),
+            ("is_sample", "INTEGER NOT NULL DEFAULT 0"),
+            ("product_type", "TEXT"),
+            ("amount", "REAL"),
+            ("term_months", "INTEGER"),
+            ("risk_grade", "TEXT"),
+            ("required_authority", "INTEGER"),
+            ("channel", "TEXT"),
         ]
         for col, col_def in migrations:
             if col not in existing_cols:
@@ -140,6 +151,14 @@ def serialize_decision(r: sqlite3.Row) -> Dict[str, Any]:
         "docs_requested_at": r["docs_requested_at"],
         "docs_requested": json.loads(r["docs_requested_json"]) if r["docs_requested_json"] else None,
         "docs_resubmitted_at": r["docs_resubmitted_at"],
+        "decided_by": r["decided_by"],
+        "is_sample": bool(r["is_sample"]),
+        "product_type": r["product_type"],
+        "amount": r["amount"],
+        "term_months": r["term_months"],
+        "risk_grade": r["risk_grade"],
+        "required_authority": r["required_authority"],
+        "channel": r["channel"],
     }
 
 
@@ -192,6 +211,7 @@ def save_decision(
 init_db()
 app.include_router(documents_router)
 app.include_router(workflow_router)
+app.include_router(applications_router)
 
 with open(META_PATH, "r", encoding="utf-8") as f:
     META: Dict[str, Any] = json.load(f)
@@ -423,7 +443,8 @@ def claim_decision(decision_id: int, payload: ClaimRequest):
         if not row:
             conn.rollback()
             raise HTTPException(status_code=404, detail=f"Application #{decision_id} not found")
-        if row["status"] != "NEW":
+        escalated_ok = row["status"] == "ESCALATED" and C.USERS.get(payload.analyst, 1) >= 2
+        if row["status"] != "NEW" and not escalated_ok:
             conn.rollback()
             raise HTTPException(
                 status_code=409,
@@ -434,7 +455,7 @@ def claim_decision(decision_id: int, payload: ClaimRequest):
             """
             UPDATE decisions
             SET status = 'IN_REVIEW', assigned_to = ?, claimed_at = ?
-            WHERE id = ? AND status = 'NEW'
+            WHERE id = ? AND status IN ('NEW', 'ESCALATED')
             """,
             (payload.analyst, now_utc(), decision_id),
         )
@@ -467,45 +488,81 @@ def release_decision(decision_id: int):
     return serialize_decision(updated)
 
 
+TERMINAL_STATUSES = {"DECIDED", "AUTO_REJECTED", "AUTO_CLOSED", "WITHDRAWN", "ON_HOLD"}
+
+
 @app.post("/decisions/{decision_id}/resolve")
 def resolve_decision(decision_id: int, payload: ResolveRequest):
+    """Analyst decision. APPROVE requires (a) delegated authority >= the policy's required level and
+    (b) every required document VERIFIED. REJECT / OVERRIDE require a justification."""
     action = payload.action.upper()
     note = payload.note.strip()
+    level = C.USERS.get(payload.analyst, 1)
 
     with get_conn() as conn:
         row = conn.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail=f"Application #{decision_id} not found")
+        if row["status"] in TERMINAL_STATUSES:
+            raise HTTPException(status_code=409, detail=f"Application is already {row['status']}.")
 
         model_dec = row["decision"]
-        if action == "ACCEPT":
-            new_status = "DECIDED"
-            final_dec = model_dec
-        elif action == "ESCALATE":
-            new_status = "ESCALATED"
-            final_dec = row["final_decision"]
-        elif action == "OVERRIDE":
-            if not payload.final_decision or payload.final_decision.upper() not in VALID_DECISIONS:
-                raise HTTPException(status_code=422, detail="Provide a valid final_decision (APPROVE, MANUAL_REVIEW, REJECT).")
-            final_dec = payload.final_decision.upper()
-            if final_dec == model_dec:
-                raise HTTPException(status_code=422, detail="Override decision must differ from the model decision.")
-            if len(note) < 10:
-                raise HTTPException(status_code=422, detail="Override justification must be at least 10 characters.")
-            new_status = "DECIDED"
+        if action == "ESCALATE":
+            new_status, final_dec = "ESCALATED", row["final_decision"]
         else:
-            raise HTTPException(status_code=422, detail="Unknown action. Use ACCEPT, ESCALATE, or OVERRIDE.")
+            if action == "APPROVE":
+                final_dec = "APPROVE"
+            elif action == "REJECT":
+                final_dec = "REJECT"
+            elif action == "ACCEPT":
+                if model_dec not in ("APPROVE", "REJECT"):
+                    raise HTTPException(status_code=422, detail="The engine routed this case for review: choose APPROVE or REJECT.")
+                final_dec = model_dec
+            elif action == "OVERRIDE":
+                if not payload.final_decision or payload.final_decision.upper() not in VALID_DECISIONS:
+                    raise HTTPException(status_code=422, detail="Provide a valid final_decision (APPROVE, MANUAL_REVIEW, REJECT).")
+                final_dec = payload.final_decision.upper()
+                if final_dec == model_dec:
+                    raise HTTPException(status_code=422, detail="Override decision must differ from the model decision.")
+            else:
+                raise HTTPException(status_code=422, detail="Unknown action. Use APPROVE, REJECT, ESCALATE, ACCEPT or OVERRIDE.")
+            if (final_dec == "REJECT" or action == "OVERRIDE") and len(note) < 10:
+                raise HTTPException(status_code=422, detail="Justification must be at least 10 characters.")
+            new_status = "DECIDED"
+
+            if final_dec == "APPROVE":
+                pol = json.loads(row["policy_json"]) if row["policy_json"] else {}
+                required = int(row["required_authority"] or pol.get("required_authority") or 1)
+                if level < required:
+                    raise HTTPException(
+                        status_code=403,
+                        detail=f"Approval requires {C.AUTHORITY_LEVELS[required][0]} (level {required}); "
+                               f"you are level {level}. Escalate the case.",
+                    )
+                if pol.get("exceptions_required") and len(note) < 10:
+                    raise HTTPException(status_code=422, detail="Exceptions are applied: justification of at least 10 characters required.")
+                summ = documents_summary(conn, decision_id, row["employment_type"])
+                if summ["required"] and not summ["all_required_verified"]:
+                    raise HTTPException(status_code=409, detail="All required documents must be VERIFIED before approval.")
 
         conn.execute(
             """
             UPDATE decisions
-            SET status = ?, assigned_to = COALESCE(assigned_to, ?),
-                final_decision = ?, analyst_note = ?, decided_at = ?
+            SET status = ?, assigned_to = CASE WHEN ? = 'ESCALATED' THEN NULL ELSE COALESCE(assigned_to, ?) END,
+                final_decision = ?, analyst_note = ?, decided_at = ?, decided_by = ?
             WHERE id = ?
             """,
-            (new_status, payload.analyst, final_dec, note or None, now_utc(), decision_id),
+            (new_status, new_status, payload.analyst, final_dec, note or None, now_utc(),
+             payload.analyst if new_status == "DECIDED" else None, decision_id),
         )
-        audit(conn, payload.analyst, 'ANALYST', 'CASE_RESOLVED', decision_id, action=action,
+        if new_status == "DECIDED" and row["client_id"]:
+            from backend.workflow import add_message as wf_msg
+            if final_dec == "APPROVE":
+                wf_msg(conn, decision_id, payload.analyst, "ANALYST",
+                       f"Your application has been approved by our credit analyst: {row['amount'] or 0:,.0f} PLN for {row['term_months']} months.")
+            elif final_dec == "REJECT":
+                wf_msg(conn, decision_id, payload.analyst, "ANALYST", C.REASON_MESSAGES["RJ_GEN"])
+        audit(conn, payload.analyst, 'ANALYST', 'CASE_RESOLVED', decision_id, action=action, authority_level=level,
               model_decision=model_dec, final_decision=final_dec, status=new_status, note=note or None)
         updated = conn.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone()
         conn.commit()
@@ -614,166 +671,36 @@ def score_features(features: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def run_policy(pd_score: float, features: Dict[str, Any], context: Dict[str, Any]):
-    policy = evaluate_application(pd_score=pd_score, features=features, thresholds=THRESHOLDS, context=context)
-    payload = {
-        "outcome": policy.outcome,
-        "panel_eligible": policy.panel_eligible,
-        "rejected_at_stage": policy.rejected_at_stage,
-        "policy_version": policy.policy_version,
-        "suspicious_flags": policy.suspicious_flags,
-        "warnings": policy.warnings,
-        "context": context,
-        "stages": [
-            {"stage": st.stage.value, "passed": st.passed, "code": st.code, "detail": st.detail}
-            for st in policy.stages
-        ],
-    }
-    return policy, payload
-
-
-@app.post("/predict")
+@app.post("/predict", tags=["model"])
 def predict(payload: LoanApplicationRequest):
+    """Model-only scoring (no policy). Stores the case in the queue for model demonstrations."""
     sc = score_features(payload.features)
-    policy, policy_payload = run_policy(sc["pd_score"], payload.features, payload.context)
-    initial_status = "NEW" if policy.panel_eligible else "AUTO_REJECTED"
+    p = sc["pd_score"]
+    band = "APPROVE" if p < THRESHOLDS.get("approve_max_pd", 0.03) else ("MANUAL_REVIEW" if p < THRESHOLDS.get("manual_review_max_pd", 0.07) else "REJECT")
+    policy_payload = {"mode": "MODEL_ONLY", "policy_version": "model-only", "outcome": band,
+                      "note": "Scored via /predict: ML model only, credit policy not applied."}
     decision_id = save_decision(
-        pd_probability=sc["pd_probability"],
-        pd_percent=sc["pd_percent"],
-        decision=policy.outcome,
-        input_features=payload.features,
-        top_risk=sc["top_risk"],
-        status=initial_status,
-        policy_payload=policy_payload,
+        pd_probability=sc["pd_probability"], pd_percent=sc["pd_percent"], decision=band,
+        input_features=payload.features, top_risk=sc["top_risk"], status="NEW", policy_payload=policy_payload,
     )
     with get_conn() as conn:
-        audit(conn, "api", "SYSTEM", "APPLICATION_SCORED", decision_id, status=initial_status, outcome=policy.outcome)
+        audit(conn, "api", "SYSTEM", "APPLICATION_SCORED", decision_id, model_band=band)
         conn.commit()
     return {
-        "decision_id": decision_id,
-        "pd_probability": sc["pd_probability"],
-        "pd_percent": sc["pd_percent"],
-        "decision": policy.outcome,
-        "status": initial_status,
-        "panel_eligible": policy.panel_eligible,
-        "rejected_at_stage": policy.rejected_at_stage,
-        "policy_version": policy.policy_version,
-        "suspicious_flags": policy.suspicious_flags,
-        "thresholds": THRESHOLDS,
-        "reason_codes_increasing_risk": sc["top_risk"],
-        "reason_codes_reducing_risk": sc["top_protective"],
+        "decision_id": decision_id, "pd_probability": sc["pd_probability"], "pd_percent": sc["pd_percent"],
+        "decision": band, "status": "NEW", "thresholds": THRESHOLDS,
+        "reason_codes_increasing_risk": sc["top_risk"], "reason_codes_reducing_risk": sc["top_protective"],
     }
 
 
-# ---------- client-facing application flow ----------
-
-class ClientApplicationRequest(BaseModel):
-    pesel: str = Field(..., min_length=11, max_length=11)
-    id_number: str = Field(..., min_length=9, max_length=12, description="ID card series + number, e.g. ABC123456")
-    first_name: str = Field(..., min_length=1, max_length=64)
-    last_name: str = Field(..., min_length=1, max_length=64)
-    employment_type: str = Field(..., description="UOP, JDG or COMPANY")
-    features: Dict[str, Any] = Field(default_factory=dict)
+set_scorer(score_features)
 
 
-BLACKLIST_POLICY = {
-    "outcome": "AUTO_REJECT",
-    "panel_eligible": False,
-    "rejected_at_stage": "CLIENT_BLACKLIST",
-    "policy_version": "client-flags-v1",
-    "suspicious_flags": ["CLIENT_BLACKLISTED"],
-    "warnings": [],
-    "stages": [{"stage": "CLIENT_BLACKLIST", "passed": False, "code": "BLACKLISTED",
-                "detail": "Client is permanently blacklisted by an analyst."}],
-}
-
-
-class ClientIdentity(BaseModel):
-    pesel: str
-    id_number: str
-
-
-@app.post("/client/applications", tags=["client"])
-def client_create_application(payload: ClientApplicationRequest):
-    """Client submits an application. It waits in AWAITING_DOCUMENTS until documents are submitted."""
-    emp = payload.employment_type.upper()
-    if emp not in EMPLOYMENT_TYPES:
-        raise HTTPException(status_code=422, detail="employment_type must be UOP, JDG or COMPANY.")
-    sc = score_features(payload.features)
-    with get_conn() as conn:
-        conn.execute("BEGIN IMMEDIATE")
-        client_id = upsert_client(conn, payload.pesel, payload.id_number, payload.first_name, payload.last_name)
-        ensure_no_open_application(conn, client_id)
-        blacklisted = client_flag_state(conn, client_id)["blacklisted"]
-        status = "AUTO_REJECTED" if blacklisted else "AWAITING_DOCUMENTS"
-        decision_id = save_decision(
-            pd_probability=sc["pd_probability"],
-            pd_percent=sc["pd_percent"],
-            decision="AUTO_REJECT" if blacklisted else "PENDING",
-            input_features=payload.features,
-            top_risk=sc["top_risk"],
-            status=status,
-            policy_payload=BLACKLIST_POLICY if blacklisted else None,
-            client_id=client_id,
-            employment_type=emp,
-            conn=conn,
-        )
-        audit(conn, 'client', 'CLIENT', 'APPLICATION_CREATED', decision_id, client_id,
-              employment_type=emp, status=status, pd_percent=sc['pd_percent'])
-        conn.commit()
-        summary = documents_summary(conn, decision_id, emp)
-    return {"decision_id": decision_id, "status": status, **summary}
-
-
-@app.post("/client/applications/{decision_id}/submit", tags=["client"])
-def client_submit_documents(decision_id: int, payload: ClientIdentity):
-    """Client confirms the document set is complete; policy runs and routes the case."""
-    from backend.documents import load_owned_application
-
-    with get_conn() as conn:
-        row = load_owned_application(conn, decision_id, payload.pesel, payload.id_number)
-        if row["status"] == WAITING_STATUS:
-            ts = now_utc()
-            conn.execute(
-                "UPDATE decisions SET status = 'IN_REVIEW', docs_resubmitted_at = ? WHERE id = ?",
-                (ts, decision_id),
-            )
-            add_case_message(conn, decision_id, "System", "SYSTEM", "Applicant submitted additional documents; case returned to the analyst.")
-            audit(conn, "client", "CLIENT", "ADDITIONAL_DOCUMENTS_SUBMITTED", decision_id, row["client_id"])
-            conn.commit()
-            return {"decision_id": decision_id, "status": "IN_REVIEW", "docs_resubmitted_at": ts}
-        if row["status"] != "AWAITING_DOCUMENTS":
-            raise HTTPException(status_code=409, detail=f"Application is already {row['status']}.")
-        summary = documents_summary(conn, decision_id, row["employment_type"])
-        if not summary["all_required_provided"]:
-            missing = [c["doc_type"] for c in summary["required"] if not c["provided"]]
-            raise HTTPException(status_code=422, detail=f"Missing required documents: {', '.join(missing)}")
-
-        features = json.loads(row["input_features"])
-        policy, policy_payload = run_policy(row["pd_probability"], features, {"documents_complete": True})
-        flags = client_flag_state(conn, row["client_id"])
-        outcome = policy.outcome
-        if flags["blacklisted"]:
-            policy_payload = BLACKLIST_POLICY
-            outcome, status = "AUTO_REJECT", "AUTO_REJECTED"
-        elif not policy.panel_eligible and flags["bypass"]:
-            # Whitelisted client: automatic rejection is overridden, case goes to an analyst.
-            policy_payload["bypass_applied"] = True
-            policy_payload["suspicious_flags"].append("BYPASS_APPLIED")
-            outcome, status = "MANUAL_REVIEW", "NEW"
-        else:
-            status = "NEW" if policy.panel_eligible else "AUTO_REJECTED"
-        conn.execute(
-            """
-            UPDATE decisions SET status = ?, decision = ?, policy_json = ?, documents_submitted_at = ?
-            WHERE id = ? AND status = 'AWAITING_DOCUMENTS'
-            """,
-            (status, outcome, json.dumps(policy_payload), now_utc(), decision_id),
-        )
-        audit(conn, 'client', 'CLIENT', 'DOCUMENTS_SUBMITTED', decision_id, row['client_id'],
-              status=status, outcome=outcome, bypass_applied=bool(policy_payload.get('bypass_applied')))
-        conn.commit()
-    return {"decision_id": decision_id, "status": status}
+@app.get("/analyst/users", tags=["analyst"])
+def analyst_users():
+    return {u: {"level": lvl, "role": C.AUTHORITY_LEVELS[lvl][0],
+                "max_exposure": None if C.AUTHORITY_LEVELS[lvl][1] == float("inf") else C.AUTHORITY_LEVELS[lvl][1]}
+            for u, lvl in C.USERS.items()}
 
 
 @app.get("/decisions/{decision_id}/audit", tags=["audit"])
