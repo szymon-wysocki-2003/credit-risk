@@ -364,6 +364,8 @@ def review_document(document_id: int, payload: DocumentReviewRequest):
     reason = payload.reason.strip()
     if status == "REJECTED" and len(reason) < 5:
         raise HTTPException(status_code=422, detail="Rejection reason must be at least 5 characters.")
+    if payload.analyst not in C.USERS:
+        raise HTTPException(status_code=403, detail="Unknown user.")
     with get_conn() as conn:
         doc = conn.execute("SELECT decision_id FROM documents WHERE id = ?", (document_id,)).fetchone()
         if not doc:
