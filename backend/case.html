@@ -169,7 +169,7 @@ function render() {
   const st = STATUS[c.status] || [c.status, ''];
   const en = ENGINE[p.outcome] || [p.outcome || c.decision, ''];
   $('head').innerHTML = `<h1>Case #${c.id} · ${esc(cl.first_name ? cl.first_name + ' ' + cl.last_name : 'API application')}</h1>
-    <span class="mut">${esc(a.product_label || c.product_type)}${c.purpose ? ' (' + esc({ CAR: 'car', RENOVATION: 'renovation', ANY: 'any purpose' }[c.purpose] || c.purpose) + ')' : ''} · ${pln(c.amount)} / ${c.term_months} months · submitted ${esc(c.created_at)}
+    <span class="mut">${esc(a.product_label || PRODUCT_NAMES[c.product_type] || c.product_type)}${c.purpose ? ' (' + esc({ CAR: 'car', RENOVATION: 'renovation', ANY: 'any purpose' }[c.purpose] || c.purpose) + ')' : ''} · ${pln(c.amount)} / ${c.term_months} months · submitted ${esc(c.created_at)}
     ${c.is_sample ? ' · <span class="badge b-w">SAMPLE</span>' : ''}</span>`;
   const req = a.requested || {};
   const bl = blockers(c);
@@ -228,6 +228,7 @@ function render() {
 }
 
 // ---- Liabilities & BIK-style history (staff endpoint; the client never receives this data) -------
+const PRODUCT_NAMES = { CASH_LOAN: 'Cash loan', CONSOLIDATION: 'Consolidation loan', OVERDRAFT: 'Overdraft', CREDIT_CARD: 'Credit card', INSTALMENT_0: '0% instalment loan', BNPL: 'Buy now, pay later' };
 let LIAB = null, LIAB_FOR = null, LIAB_TAB = 'list';
 async function renderLiabilities() {
   const el = $('s-liab'); if (!el) return;
@@ -243,11 +244,11 @@ async function renderLiabilities() {
   const prof = { CLEAN: ['b-ok', 'No delays in 5 years'], MINOR_DELAYS: ['b-w', 'Minor delays (under 30 days)'], SERIOUS_DELAYS: ['b-bad', 'Serious delays (30+ days)'] }[L.payment_profile];
   el.innerHTML = `${cardHead('card', 'Liabilities & credit history', open.length)}
     <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-      <div class="chips"><button class="chip ${LIAB_TAB === 'list' ? 'on' : ''}" data-lt="list" type="button">Liabilities</button>
-        <button class="chip ${LIAB_TAB === 'bik' ? 'on' : ''}" data-lt="bik" type="button">Credit history (5 years)</button></div>
+      <div class="chips"><button class="chip ${LIAB_TAB === 'list' ? 'on' : ''}" data-lt="list" type="button" aria-pressed="${LIAB_TAB === 'list'}">Liabilities</button>
+        <button class="chip ${LIAB_TAB === 'bik' ? 'on' : ''}" data-lt="bik" type="button" aria-pressed="${LIAB_TAB === 'bik'}">Credit history (5 years)</button></div>
       <span><span class="badge ${prof[0]}">${prof[1]}</span> <span class="badge b-w">TEST DATA</span> <small class="mut">as of ${L.as_of.slice(0, 7)}</small></span>
     </div><div id="liab-body"></div>`;
-  el.querySelectorAll('[data-lt]').forEach((b) => b.onclick = () => { LIAB_TAB = b.dataset.lt; renderLiabilities(); });
+  el.querySelectorAll('[data-lt]').forEach((b) => b.onclick = () => { LIAB_TAB = b.dataset.lt; renderLiabilities(); document.querySelector(`[data-lt="${LIAB_TAB}"]`)?.focus(); });
   const body = $('liab-body');
   const term = (x) => x.revolving ? 'renewable' : x.status === 'OPEN' ? `${x.remaining_months}/${x.term_months} m left` : `${x.term_months} m`;
   if (LIAB_TAB === 'list') {
@@ -394,7 +395,7 @@ function renderTab(TAB, el) {
     el.innerHTML = `<dl class="kv">
       <dt>Client</dt><dd>${esc(cl.first_name || '—')} ${esc(cl.last_name || '')} <small>PESEL ${cl.pesel ? esc(cl.pesel.slice(0, 6)) + '•••••' : '—'}</small></dd>
       <dt>Income source</dt><dd>${esc(SOURCES[c.employment_type] || c.employment_type)} <small>${p.income_history_months != null ? p.income_history_months + ' months of income on the account' : ''}</small></dd>
-      <dt>Product</dt><dd>${esc(a.product_label || c.product_type)} · ${pln(c.amount)} · ${c.term_months} months</dd>
+      <dt>Product</dt><dd>${esc(a.product_label || PRODUCT_NAMES[c.product_type] || c.product_type)} · ${pln(c.amount)} · ${c.term_months} months</dd>
       ${e.name ? `<dt>Employer / business</dt><dd>${esc(e.name)} <small>NIP ${esc(e.nip)} · REGON ${esc(r.regon || '—')} · ${esc(r.register || '')}${r.registered_since ? ' since ' + esc(r.registered_since) : ''}</small></dd>
       <dt>Register status</dt><dd><span class="badge ${r.status === 'ACTIVE' ? 'b-ok' : 'b-bad'}">${esc(r.status_label || r.status || '—')}</span> <small>checked ${esc(r.checked_on || '')} (sandbox)</small></dd>` : '<dt>Employer</dt><dd class="mut">Not applicable for this income source</dd>'}
       <dt>Client flags</dt><dd>${c.client_flags?.blacklisted ? '<span class="badge b-bad">Blacklisted</span>' : ''}${c.client_flags?.bypass ? '<span class="badge b-w">Bypass (rules do not auto-reject)</span>' : ''}${!c.client_flags?.blacklisted && !c.client_flags?.bypass ? 'None' : ''}
