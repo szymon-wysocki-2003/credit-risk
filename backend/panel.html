@@ -196,10 +196,13 @@ function render() {
   document.querySelectorAll('[data-claim]').forEach((b) => b.onclick = () => claim(`/decisions/${b.dataset.claim}/claim`));
 }
 
+let claiming = false;   // a double click must not claim two cases
 async function claim(url) {
+  if (claiming) return;
+  claiming = true;
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ analyst: ME }) });
   const j = await r.json();
-  if (!r.ok) { $('err').textContent = j.detail; return load(); }
+  if (!r.ok) { claiming = false; $('err').textContent = j.detail; return load(); }
   location.href = `/case?id=${j.id}`;
 }
 
