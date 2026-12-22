@@ -663,3 +663,22 @@ def test_staff_summary_uses_scenario_loans_when_the_scenario_brings_its_own():
 def test_products_name_the_scenarios_that_bring_their_own_loans():
     own = client.get("/products").json()["scenarios_with_own_loans"]
     assert "CONSOLIDATION" in own and "AFFORDABILITY_TIGHT" in own and "CLEAN_PRIME" not in own
+
+
+def test_fresh_consolidation_is_not_flagged_as_older_data():
+    from backend import liabilities as L
+    rng = random.Random(21)
+    while True:
+        pesel = generate_pesel(rng, 30, 50)
+        debts = [x for x in L.open_debts(L.generate(pesel)) if L._consolidable(x)]
+        if debts and sum(x["balance"] for x in debts) < 100_000:
+            break
+    ident = {**generate_identity(), "pesel": pesel}
+    owed = sum(x["balance"] for x in debts)
+    r, _ = new_app(ident=ident, scenario=None, product_type="CONSOLIDATION", amount=max(5000, -(-owed // 1000) * 1000),
+                   term_months=60, declared_net=15000, consolidate_ids=[x["id"] for x in debts])
+    assert r.status_code == 200, r.text
+    rep = client.get(f"/decisions/{r.json()['decision_id']}/liabilities", headers={"X-User": "approver_1"}).json()
+    assert rep["consolidation"]["legacy"] is False
+    assert {x["id"] for x in rep["items"] if x["consolidate"]} == {x["id"] for x in debts}
+    assert abs(rep["consolidation"]["balance"] - owed) < 0.01
