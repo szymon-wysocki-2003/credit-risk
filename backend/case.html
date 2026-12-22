@@ -537,6 +537,8 @@ function renderDecision() {
       : c.status === 'IN_REVIEW' ? `In review by ${esc(c.assigned_to)}.` : esc((STATUS[c.status] || [c.status])[0]) + '.'}</p>`;
   } else {
     const toApprover = !second && needsApprover(c);
+    const returned = !second && (c.analyst_note || '').includes('returned: ') ? c.analyst_note.split('returned: ').pop() : '';
+    if (returned) html += `<div class="block"><b>Returned by the approver</b><br>“${esc(returned)}”</div>`;
     html += `${second ? `<div class="block"><b>For your approval</b><br>${esc(c.recommended_by)} recommends approval${c.analyst_note ? `: “${esc(c.analyst_note)}”` : ''}.</div>`
       : `<p class="mut" style="margin:0;font-size:12px">${IS_APPROVER ? 'You analysed this case: as risk approver you approve or reject it yourself.' : 'You recommend; the <b>risk approver</b> gives the approval. Rejections are yours.'}</p>`}
       <div class="row-btns"><button class="btn btn-pri" id="act-approve">${second ? 'Approve' : toApprover ? 'Recommend approval' : 'Approve'}</button><button class="btn" id="act-reject" style="border-color:var(--bfg);color:var(--bfg)">Reject</button></div>
