@@ -249,6 +249,14 @@ def _scenario_overrides(scenario) -> bool:
     return bool(scenario) and "loans" in SCENARIOS.get(scenario, {}).get("bureau", {})
 
 
+def _differs(stored: List[Dict[str, Any]], rep: Dict[str, Any], scenario) -> bool:
+    """True when the balances the engine stored differ from the regenerated report."""
+    if _scenario_overrides(scenario):
+        return False
+    now = {x["id"]: x["balance"] for x in open_debts(rep)}
+    return any(l.get("id") not in now or abs(float(l.get("balance", 0)) - now[l["id"]]) > 0.01 for l in stored if l.get("id"))
+
+
 @router.get("/decisions/{decision_id}/liabilities", tags=["analyst"])
 def staff_liabilities(decision_id: int, x_user: Optional[str] = Header(None)):
     """All liabilities with the 5-year BIK-style history. Staff only (X-User must be a risk analyst / approver)."""
@@ -272,7 +280,8 @@ def staff_liabilities(decision_id: int, x_user: Optional[str] = Header(None)):
         "balance": round(sum(x["balance"] for x in sel), 2),
         "instalment": round(sum(x["instalment"] or (x.get("limit") or 0) * REVOLVING_RATE for x in sel), 2),
         "scenario_override": _scenario_overrides(dossier.get("scenario")),
-        "legacy": not asof,     # application made before this generator: the engine used older bureau data
+        # application made before this generator (or before a generator change): the engine saw other data
+        "legacy": not asof or _differs(dossier.get("bureau", {}).get("loans", []), rep, dossier.get("scenario")),
     }
     if rep["consolidation"]["scenario_override"]:   # the sandbox scenario's own loans are what the engine repaid
         own = [l for l in dossier.get("bureau", {}).get("loans", []) if l.get("consolidate")]
