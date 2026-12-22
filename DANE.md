@@ -60,3 +60,13 @@ All rates stay within the statutory maximum (14.5 %, Policy Appendix E).
 - ~35 % of sample cash loans whose client has consolidable debts become consolidations: 1..n debts chosen, amount =
   their balance rounded up to 1,000 (+0/2,000/5,000 extra cash), term 48/60/84 months.
 - Sandbox scenarios with their own bureau loans keep those (the case card says so).
+
+## Demo identities (fictional, valid checksums)
+Type them in the client portal (or use any generated identity). Balances are as of 2026-12 and move month by month.
+
+| Case | PESEL | ID card | Open debts |
+|---|---|---|---|
+| 2+ consolidable debts, clean history | 82022496090 | OHA791141 | overdraft 223 PLN, cash loan 18,996 PLN |
+| consolidable debt + serious past delays (staff sees them, client does not) | 82101155777 | CRR044729 | cash loan 9,229 PLN |
+| mortgage only (nothing to consolidate → "switch to a cash loan") | 87092283856 | UDH399869 | mortgage 349,356 PLN |
+| no loans at all | 92012404051 | WLL576169 | — |
