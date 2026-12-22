@@ -830,24 +830,29 @@ def score_features(features: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-@app.post("/predict", tags=["model"])
-def predict(payload: LoanApplicationRequest):
-    """Model-only scoring (no policy). Stores the case in the queue for model demonstrations."""
+@app.post("/predict", tags=["sandbox"])
+def predict(payload: LoanApplicationRequest, queue: bool = False):
+    """Sandbox: ML model only, no credit policy. Nothing is stored unless `?queue=true`; then the case
+    goes to the analyst queue marked SAMPLE (model demonstration)."""
     sc = score_features(payload.features)
     p = sc["pd_score"]
     band = "APPROVE" if p < THRESHOLDS.get("approve_max_pd", 0.03) else ("MANUAL_REVIEW" if p < THRESHOLDS.get("manual_review_max_pd", 0.07) else "REJECT")
-    policy_payload = {"mode": "MODEL_ONLY", "policy_version": "model-only", "outcome": band,
-                      "note": "Scored via /predict: ML model only, credit policy not applied."}
-    decision_id = save_decision(
-        pd_probability=sc["pd_probability"], pd_percent=sc["pd_percent"], decision=band,
-        input_features=payload.features, top_risk=sc["top_risk"], status="NEW", policy_payload=policy_payload,
-    )
-    with get_conn() as conn:
-        audit(conn, "api", "SYSTEM", "APPLICATION_SCORED", decision_id, model_band=band)
-        conn.commit()
+    decision_id, status = None, "NOT_STORED"
+    if queue:
+        policy_payload = {"mode": "MODEL_ONLY", "policy_version": "model-only", "outcome": band,
+                          "note": "Sandbox: scored via /predict, ML model only, credit policy not applied."}
+        decision_id = save_decision(
+            pd_probability=sc["pd_probability"], pd_percent=sc["pd_percent"], decision=band,
+            input_features=payload.features, top_risk=sc["top_risk"], status="NEW", policy_payload=policy_payload,
+        )
+        status = "NEW"
+        with get_conn() as conn:
+            conn.execute("UPDATE decisions SET is_sample = 1 WHERE id = ?", (decision_id,))
+            audit(conn, "api", "SYSTEM", "APPLICATION_SCORED", decision_id, model_band=band, sandbox=True)
+            conn.commit()
     return {
         "decision_id": decision_id, "pd_probability": sc["pd_probability"], "pd_percent": sc["pd_percent"],
-        "decision": band, "status": "NEW", "thresholds": THRESHOLDS,
+        "decision": band, "status": status, "sandbox": True, "thresholds": THRESHOLDS,
         "reason_codes_increasing_risk": sc["top_risk"], "reason_codes_reducing_risk": sc["top_protective"],
     }
 

@@ -1164,3 +1164,14 @@ def test_terms_that_break_an_affordability_limit_cannot_be_applied():
     r = client.post(f"/decisions/{dec_id}/adjust", json={**body, "apply": True})
     assert r.status_code == 422 and "cannot be overridden" in r.json()["detail"]
     assert client.get(f"/decisions/{dec_id}").json()["term_months"] == 120
+
+
+
+def test_predict_is_a_sandbox_call_that_stores_nothing_by_default():
+    before = client.get("/decisions", params={"limit": 1}).json()
+    r = client.post("/predict", json={"features": FEATURES}).json()
+    assert r["sandbox"] is True and r["decision_id"] is None and r["status"] == "NOT_STORED"
+    assert client.get("/decisions", params={"limit": 1}).json() == before
+    q = client.post("/predict", params={"queue": "true"}, json={"features": FEATURES}).json()
+    case = client.get(f"/decisions/{q['decision_id']}").json()
+    assert case["status"] == "NEW" and case["is_sample"] is True

@@ -5,7 +5,7 @@ End-to-end credit risk scoring and underwriting workflow system built with **XGB
 ## Architecture
 
 - **ML Inference (`ml/artifacts/`)**: XGBoost booster (`xgb_model.json`) with 168 features (including categorical features), threshold configuration, and SHAP reason codes.
-- **Backend & Workflow API (`backend/main.py`)**: FastAPI service handling scoring (`POST /predict`), decision history (`GET /decisions`), atomic queue claiming (`POST /decisions/claim-next`, `POST /decisions/{id}/claim`), releasing (`POST /decisions/{id}/release`), resolution/overrides (`POST /decisions/{id}/resolve`), analyst status tracking, and per-case messaging.
+- **Backend & Workflow API (`backend/main.py`)**: FastAPI service handling sandbox model scoring (`POST /predict`: ML only, stores nothing unless `?queue=true`, then a SAMPLE case), decision history (`GET /decisions`), atomic queue claiming (`POST /decisions/claim-next`, `POST /decisions/{id}/claim`), releasing (`POST /decisions/{id}/release`), resolution/overrides (`POST /decisions/{id}/resolve`), analyst status tracking, and per-case messaging.
 - **Persistence (`backend/decisions.db`)**: SQLite database with automatic non-destructive migrations for workflow columns, `analyst_status_events`, and `case_messages`.
 - **Analyst workspace** (shared left navigation `backend/nav.js` + `backend/shared.css`):
   - `/panel` (`backend/panel.html`) **Queue**: my status, *My cases* and *Waiting for an analyst* with a "What is needed" column (documents to verify, authority level, ready for decision), *Claim next*, *Generate 30 sample applications*.
