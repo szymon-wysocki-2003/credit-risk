@@ -102,6 +102,8 @@ def set_client_flag(decision_id: int, payload: ClientFlagRequest):
 def _add_flag(conn: sqlite3.Connection, client_id: int, action: str, reason: str, analyst: str,
               decision_id: Optional[int] = None) -> Dict[str, Any]:
     """Append one flag event (the history is append-only); refuses changes that make no sense."""
+    if analyst not in USERS:
+        raise HTTPException(status_code=403, detail="Unknown user.")
     st = client_flag_state(conn, client_id)
     if action == "REMOVE_BLACKLIST":
         if not st["blacklisted"]:

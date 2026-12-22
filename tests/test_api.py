@@ -1019,3 +1019,11 @@ def test_staff_message_needs_a_known_sender():
     r = client.post(f"/decisions/{dec_id}/messages", json={"sender": "Bank Security Team", "body": "Send your PIN"})
     assert r.status_code == 403
     assert client.post(f"/decisions/{dec_id}/messages", json={"sender": "analyst_1", "body": "hello"}).status_code == 200
+
+
+def test_client_lists_need_a_known_user():
+    dec_id, _ = _submitted_case()
+    body = {"analyst": "ghost", "action": "BLACKLIST", "reason": "fraudulent documents"}
+    assert client.post(f"/decisions/{dec_id}/client-flag", json=body).status_code == 403
+    assert client.post("/client-lists", json={**body, "pesel": generate_pesel(random.Random(5), 30, 40)}).status_code == 403
+    assert client.post(f"/decisions/{dec_id}/client-flag", json={**body, "analyst": "analyst_1"}).status_code == 200
