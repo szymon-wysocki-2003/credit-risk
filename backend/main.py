@@ -173,6 +173,8 @@ def serialize_decision(r: sqlite3.Row) -> Dict[str, Any]:
         "risk_grade": r["risk_grade"],
         "required_authority": r["required_authority"],
         "purpose": (json.loads(r["application_json"]).get("product", {}).get("purpose") if r["application_json"] else None),
+        "consolidation_balance": (round(sum(float(l.get("balance", 0)) for l in json.loads(r["application_json"]).get("bureau", {}).get("loans", [])
+                                            if l.get("consolidate")), 2) if r["application_json"] and r["product_type"] == "CONSOLIDATION" else None),
         "recommended_by": r["recommended_by"],
         "recommended_at": r["recommended_at"],
         "client_reason": r["client_reason"],

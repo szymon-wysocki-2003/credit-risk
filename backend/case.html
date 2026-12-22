@@ -302,7 +302,7 @@ function renderAdjust() {
       <div>
         <label class="mut" for="adj-amt">Amount</label>
         <div class="kpi-val" id="adj-amt-v"></div>
-        <input type="range" id="adj-amt" min="${Math.min(1000, reqAmt)}" max="${reqAmt}" step="${reqAmt > 5000 ? 500 : 50}" value="${c.amount}">
+        <input type="range" id="adj-amt" min="${Math.min(reqAmt, Math.max(1000, Math.ceil((c.consolidation_balance || 0) / 500) * 500))}" max="${reqAmt}" step="${reqAmt > 5000 ? 500 : 50}" value="${c.amount}">
         <div class="chips" style="margin-top:8px">${[1, 0.9, 0.75, 0.5].map((f) => `<button class="chip" data-f="${f}">${f === 1 ? 'Requested' : '−' + Math.round(100 - f * 100) + ' %'}</button>`).join('')}
           ${a.max_amount > 0 && a.max_amount < reqAmt ? `<button class="chip" data-max="1">Max affordable ${pln(a.max_amount)}</button>` : ''}</div>
         <div ${revolving ? 'hidden' : ''}><label class="mut" for="adj-term" style="display:block;margin-top:14px">Term</label>
