@@ -44,8 +44,7 @@ def test_generator_rules_hold_for_many_clients():
                 # balance follows the payments: b' = b * (1 + r) - paid
                 r = x["apr"] / 12
                 for a, b in zip(h, h[1:]):
-                    if b["balance"] > 0:
-                        assert abs(a["balance"] * (1 + r) - b["paid"] - b["balance"]) < 0.05
+                    assert abs(a["balance"] * (1 + r) - b["paid"] - b["balance"]) < 0.05   # incl. the final payment
     assert profiles == {"CLEAN", "MINOR_DELAYS", "SERIOUS_DELAYS"}         # part of the clients have delays
 
 

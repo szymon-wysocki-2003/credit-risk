@@ -83,7 +83,7 @@ def _instalment_loan(rng, kind, idx, ref, profile) -> Dict[str, Any]:
     balance, arrears, history, closed = amount, 0.0, [], None
     for k in range(1, min(term, age) + 1):                 # k-th month after opening
         month = _add_months(opened, k)
-        due = inst if k < term else round(balance * (1 + r), 2)
+        due = inst if k < term else round(balance * (1 + r) - arrears, 2)   # last one settles the rest (arrears paid on top)
         status, dpd = late.get(k, ("OK", 0))
         if status == "MISSED":
             paid = 0.0
