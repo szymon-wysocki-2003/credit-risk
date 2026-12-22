@@ -148,6 +148,7 @@ AUTHORITY_LEVELS = {1: ("Risk analyst", 50_000), 2: ("Risk approver", float("inf
 USERS = {"analyst_1": 1, "approver_1": 2}
 ANALYST, APPROVER = 1, 2
 
+SERIOUS_DPD = 30   # days past due in the 5-year history that send a case to an analyst
 TRIGGERS = {
     "RF_001": "Politically exposed person (PEP)",
     "DQ_003": "Applicant geolocated outside Poland",
@@ -164,6 +165,7 @@ TRIGGERS = {
     "TR_015": "Frequent new credit in the last 90 days",
     "TR_016": "Payday loans in the last 90 days",
     "TR_017": "Employer / own business not confirmed in the register",
+    "TR_018": "Serious past delay (30+ days) in the 5-year credit history",
     "FLT_001": "ML model score unavailable - BIK-only PD used",
     "FLT_002": "BIK score outside the valid scale - manual bureau check",
 }

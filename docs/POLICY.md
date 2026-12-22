@@ -88,6 +88,7 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.
 | HS_010 | Employment tenure below the minimum (table below) — **no shortened-tenure exception**; checked on the declaration at stage 1 (pre-screen) and again on verified data | REJECT |
 | HS_011 | Employer / own business **suspended or closed** in the register (CEIDG, KRS, REGON, VAT white list), looked up by the NIP the client entered | REJECT |
 | TR_017 | Employer / own business **not found** in any register, or register unavailable | MANUAL REVIEW + EX_02 |
+| TR_018 | Serious past delay: 30+ days past due on any credit in the 5-year bureau history (even if cured) | MANUAL REVIEW |
 | HS_012 | Verified income history on the account (AIS / statements) **shorter than 6 months** (all sources except pension) | REJECT (full assessment) |
 
 **Employer verification.** At stage 1 the client enters the employer's name and NIP (UoP, mandate) or their own business's name and NIP (JDG, company). The engine checks the NIP checksum (DQ_008) and the register status; the analyst sees name, NIP, REGON, register, status and registration date in the case view. Pension, rental and foreign income: no employer check.
@@ -366,6 +367,7 @@ The engine approves automatically **only** when there is no trigger code. Any tr
 | TR_015 | ≥ 3 new loans / credit lines in 90 days | over-borrowing, purpose |
 | TR_016 | 1–2 payday loans in 90 days | reason, repayment, liquidity |
 | TR_017 | Employer / own business not found in the register, or register unavailable | KRS / CEIDG extract, employer certificate (EX_02) |
+| TR_018 | Serious past delay in the 5-year history | Analyst reads the payment history in the case (Liabilities & credit history) and the reason for the delay |
 
 ### 4.2 Exception catalogue
 

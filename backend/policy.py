@@ -776,6 +776,9 @@ def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] 
         thin = dossier.get("bureau", {}).get("bik_score") is None and dossier.get("bureau", {}).get("available", True)
         if thin and amount > C.THIN_FILE_TRIGGER_AMOUNT:
             ctx.add(L, "TR_004", C.TRIGGERS["TR_004"], "TRIGGER", f"No BIK history, amount above {C.THIN_FILE_TRIGGER_AMOUNT:,} PLN")
+        worst = dossier.get("bureau", {}).get("worst_dpd_5y") or 0
+        if worst >= C.SERIOUS_DPD:
+            ctx.add(L, "TR_018", C.TRIGGERS["TR_018"], "TRIGGER", f"Worst delay {worst} days in the last 5 years (cured)")
         # bureau data missing (DQ_005b): no automatic counter-offer - the analyst queries the bureau first
         if basis == "COUNTER_OFFER" and not bypass_applied and "DQ_005b" not in ctx.triggers:
             outcome = "COUNTER_OFFER"

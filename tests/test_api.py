@@ -1,3 +1,4 @@
+import json
 import os
 import random
 import sqlite3
@@ -711,3 +712,22 @@ def test_staff_api_is_closed_without_a_staff_user():
     # the client portal keeps working without a staff user
     assert anon.get(f"/client/applications/{dec_id}", params={"pesel": ident["pesel"], "id_number": ident["id_number"]}).status_code == 200
     assert anon.get("/products").status_code == 200
+
+
+def test_serious_past_delay_sends_the_case_to_an_analyst():
+    from backend import liabilities as L
+    rng = random.Random(31)
+    for _ in range(5000):
+        pesel = generate_pesel(rng, 30, 50)
+        if L.generate(pesel)["worst_dpd_5y"] >= 30:
+            break
+    else:
+        raise AssertionError("no test client with a serious past delay found")
+    r, ident = new_app(ident={**generate_identity(), "pesel": pesel}, scenario=None, amount=3000, term_months=24, declared_net=15000)
+    assert r.status_code == 200, r.text
+    dec_id = r.json()["decision_id"]
+    upload_required(dec_id, ident)
+    res = client.post(f"/client/applications/{dec_id}/submit", json=ident).json()
+    case = client.get(f"/decisions/{dec_id}").json()
+    assert "TR_018" in json.dumps(case), res
+    assert case["decision"] != "APPROVE" and res["status"] != "APPROVED"
