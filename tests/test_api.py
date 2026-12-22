@@ -522,3 +522,24 @@ def test_consolidation_application_is_validated_on_the_server():
     assert r.status_code == 200, r.text
     full = client.get(f"/decisions/{r.json()['decision_id']}/liabilities", headers={"X-User": "analyst_1"}).json()
     assert full["consolidation"]["chosen"] == 0 and not full["consolidation"]["requested"]
+
+
+def test_analyst_cannot_cut_consolidation_below_the_debts_it_repays():
+    from backend import liabilities as L
+    import random
+    rng = random.Random(21)
+    while True:
+        ident = generate_identity(rng)
+        ident["pesel"] = generate_pesel(rng, 25, 50)
+        debts = [x for x in L.open_debts(L.generate(ident["pesel"])) if x["type"] != "MORTGAGE" and 12_000 < x["balance"] < 40_000]
+        if debts:
+            break
+    d = debts[0]
+    amount = int(d["balance"] // 1000 + 6) * 1000
+    dec_id, _ = _manual_case(ident=ident, scenario="FOREIGN_GEO", product_type="CONSOLIDATION", amount=amount,
+                             term_months=60, declared_net=20000, consolidate_ids=[d["id"]])
+    assert client.post(f"/decisions/{dec_id}/claim", json={"analyst": "analyst_1"}).status_code == 200
+    adj = lambda a: client.post(f"/decisions/{dec_id}/adjust", json={"analyst": "analyst_1", "amount": a, "term_months": 60})
+    r = adj(int(d["balance"] // 1000) * 1000 - 1000)
+    assert r.status_code == 422 and "repay the chosen debts" in r.text
+    assert adj(amount - 1000).status_code == 200

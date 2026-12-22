@@ -108,7 +108,9 @@ async function loadPicker(curId) {
   const open = ['IN_REVIEW', 'NEW', 'ESCALATED', 'AWAITING_SECOND_APPROVAL', 'WAITING_FOR_ADDITIONAL_DOCUMENTS'];
   const mine = items.filter((d) => d.assigned_to === ME && open.includes(d.status));
   const queue = items.filter((d) => open.includes(d.status) && d.assigned_to !== ME);
-  const rest = items.filter((d) => !open.includes(d.status)).slice(0, 40);
+  let rest = items.filter((d) => !open.includes(d.status)).slice(0, 40);
+  const cur = items.find((d) => d.id === curId);
+  if (cur && ![...mine, ...queue, ...rest].includes(cur)) rest = [cur, ...rest];   // older case opened by link
   const opt = (d) => `<option value="${d.id}" ${d.id === curId ? 'selected' : ''}>#${d.id} · ${esc(d.client_name || 'API')} · ${esc((STATUS[d.status] || [d.status])[0])}</option>`;
   $('pick').innerHTML = (curId ? '' : '<option value="">— choose a case —</option>')
     + (mine.length ? `<optgroup label="My cases">${mine.map(opt).join('')}</optgroup>` : '')
