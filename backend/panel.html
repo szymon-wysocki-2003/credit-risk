@@ -47,8 +47,8 @@
 
       <section class="card">
         <div class="sec-head"><h2 class="ctitle"><span id="mine-ico"></span>My cases <span class="mut" id="mine-n"></span></h2></div>
-        <table class="t"><thead><tr><th data-sort-t="mine" data-k="id">Case</th><th data-sort-t="mine" data-k="amount">Request</th><th data-sort-t="mine" data-k="pd">Risk</th><th>What is needed</th><th data-sort-t="mine" data-k="status">Status</th><th></th></tr></thead>
-          <tbody id="mine"></tbody></table>
+        <div style="overflow-x:auto"><table class="t"><thead><tr><th data-sort-t="mine" data-k="id">Case</th><th data-sort-t="mine" data-k="amount">Request</th><th data-sort-t="mine" data-k="pd">Risk</th><th>What is needed</th><th data-sort-t="mine" data-k="status">Status</th><th></th></tr></thead>
+          <tbody id="mine"></tbody></table></div>
       </section>
 
       <section class="card">
@@ -57,8 +57,8 @@
           <button class="btn btn-pri" id="claim-next">Claim next case</button>
         </div>
         <div class="filters" id="filters"></div>
-        <table class="t"><thead><tr><th data-sort-t="pool" data-k="id">Case</th><th data-sort-t="pool" data-k="amount">Request</th><th data-sort-t="pool" data-k="pd">Risk</th><th>Why it is here</th><th data-sort-t="pool" data-k="since">Waiting since</th><th></th></tr></thead>
-          <tbody id="pool"></tbody></table>
+        <div style="overflow-x:auto"><table class="t"><thead><tr><th data-sort-t="pool" data-k="id">Case</th><th data-sort-t="pool" data-k="amount">Request</th><th data-sort-t="pool" data-k="pd">Risk</th><th>Why it is here</th><th data-sort-t="pool" data-k="since">Waiting since</th><th></th></tr></thead>
+          <tbody id="pool"></tbody></table></div>
         <span class="mut" style="font-size:12px" id="pool-note"></span>
       </section>
     </main>

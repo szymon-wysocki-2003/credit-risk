@@ -54,6 +54,7 @@
   .feed li { border-bottom: 1px solid var(--line); padding-bottom: 6px; }
   .feed small { color: var(--mut); }
   .picker { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .picker { min-width: 0; max-width: 100%; }
   .hl { color: var(--bfg); font-weight: 600; }
   .pill { font-size: 12px; padding: 1px 8px; border-radius: 10px; background: var(--sel); }
   .psd2-src { border-radius: 8px; padding: 8px 12px; margin: 0 0 10px; }
@@ -593,9 +594,9 @@ async function reload() {
   if (!id) {
     const list = mine.concat(queue);
     $('body').innerHTML = `<section class="card"><h2>Choose a case</h2>
-      ${list.length ? `<table class="t"><thead><tr><th>Case</th><th>Client</th><th>Request</th><th>Status</th></tr></thead><tbody>
+      ${list.length ? `<div style="overflow-x:auto"><table class="t"><thead><tr><th>Case</th><th>Client</th><th>Request</th><th>Status</th></tr></thead><tbody>
       ${list.map((d) => `<tr><td><a class="lnk" href="/case?id=${d.id}">#${d.id}</a></td><td>${esc(d.client_name || '—')}</td>
-        <td>${esc(d.product_type)} · ${pln(d.amount)}</td><td>${esc((STATUS[d.status] || [d.status])[0])}${d.assigned_to === ME ? ' · <b>yours</b>' : ''}</td></tr>`).join('')}</tbody></table>`
+        <td>${esc(d.product_type)} · ${pln(d.amount)}</td><td>${esc((STATUS[d.status] || [d.status])[0])}${d.assigned_to === ME ? ' · <b>yours</b>' : ''}</td></tr>`).join('')}</tbody></table></div>`
       : '<p class="mut">No open cases. Generate sample data in the Queue.</p>'}</section>`;
     return;
   }

@@ -105,7 +105,7 @@ function render() {
       : `<button class="btn btn-pri" type="button" data-take="${i.id}">Take</button>`}</td></tr>`).join('')
     : `<tr><td colspan="7" class="mut">${d.automatic_decisions ? 'Nothing waiting in the QC inbox.' : 'No automatic decisions yet — generate sample data in the queue.'}</td></tr>`;
   $('mine').innerHTML = mine.length ? mine.map((i) => `<div class="qc-item" data-id="${i.id}">
-      <table class="t"><tbody><tr>${cells(i)}<td style="text-align:right"><a class="btn" href="/case?id=${i.id}">Open case</a></td></tr></tbody></table>
+      <div style="overflow-x:auto"><table class="t"><tbody><tr>${cells(i)}<td style="text-align:right"><a class="btn" href="/case?id=${i.id}">Open case</a></td></tr></tbody></table></div>
       <fieldset class="qc-form"><legend>Did the system work correctly?</legend>
         <label><input type="radio" name="r-${i.id}" value="AGREE"> Yes, the decision and its reasons are right</label>
         <label><input type="radio" name="r-${i.id}" value="DISAGREE"> No, the system got it wrong</label>
