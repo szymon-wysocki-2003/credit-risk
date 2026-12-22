@@ -779,11 +779,23 @@ def test_exposure_cap_is_never_bypassed():
     with get_conn() as conn:
         dossier = json.loads(conn.execute("SELECT application_json FROM decisions WHERE id = ?", (dec_id,)).fetchone()["application_json"])
     dossier["income"]["verified_net"] = dossier["income"]["declared_net"]
-    dossier["bureau"]["loans"] = list(dossier["bureau"].get("loans") or []) + [{"id": "X", "type": "CASH_LOAN", "balance": 280_000, "instalment": 500}]
-    dossier["flags"] = {"bypass": True}
+    dossier["applicant"]["declared_limits"] = 0
+    dossier["bureau"].update(revolving_limits=[], worst_dpd_12m=0, worst_dpd_24m=0, worst_dpd_5y=0)
+    dossier["flags"] = {"bypass": True}                  # whitelisted client: bypass would turn most rejections into a review
+    # 299,500 kept: room 500 PLN is below the product minimum -> rejection behind a failed AF_005, never bypassed
+    dossier["bureau"]["loans"] = [{"id": "X", "type": "CASH_LOAN", "balance": 299_500, "instalment": 500}]
     res = evaluate(dossier, "FULL")
     assert any(x["code"] == "AF_005" and x["result"] == "FAIL" for x in res["rules"])
-    assert res["outcome"] == "REJECT"
+    assert res["outcome"] == "REJECT" and "TR_008" not in json.dumps(res)
+    # 300,000 kept: HS_013, never bypassed
+    dossier["bureau"]["loans"] = [{"id": "X", "type": "CASH_LOAN", "balance": 300_000, "instalment": 500}]
+    res = evaluate(dossier, "FULL")
+    assert res["outcome"] == "REJECT" and any(x["code"] == "HS_013" and x["result"] == "FAIL" for x in res["rules"])
+    # 280,000 kept: a counter-offer is fine, but only within the 300,000 total
+    dossier["bureau"]["loans"] = [{"id": "X", "type": "CASH_LOAN", "balance": 280_000, "instalment": 500}]
+    res = evaluate(dossier, "FULL")
+    offer = (res.get("affordability") or {}).get("offer") or {}
+    assert res["outcome"] == "REJECT" or 280_000 + offer.get("amount", 0) <= 300_000
 
 
 def test_consolidation_under_a_no_loans_scenario_keeps_the_chosen_debts():
