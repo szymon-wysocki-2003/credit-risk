@@ -67,6 +67,12 @@ def _instalment_loan(rng, kind, idx, ref, profile) -> Dict[str, Any]:
     apr = round(rng.uniform(rlo, rhi), 4)
     # opened 1 .. (term + 30) months ago, but never more than 10 years back (mortgages: up to 10 years)
     age = min(rng.randint(2, min(term + 30, 120)), profile["adult_months"])   # never opened before 18
+    birth = profile.get("birth")
+    if kind == "MORTGAGE" and birth:
+        age = min(age, max(1, profile["adult_months"] - 5 * 12))            # a mortgage from age 23
+        opened = _add_months(ref, -age)
+        to75 = _months_between(opened, date(birth.year + 75, birth.month, 1))
+        term = max(60, min(term, to75 // 12 * 12))                          # repaid by age 75
     opened = _add_months(ref, -age)
     inst = round(annuity(amount, term, apr), 2)
     r = apr / 12
@@ -159,7 +165,9 @@ def generate(pesel: str, ref: Optional[date] = None) -> Dict[str, Any]:
     adult = _months_between(_add_months(date(birth.year, birth.month, 1), 18 * 12), ref) if birth else 120
     if adult < 6:                       # not adult for long enough to hold any credit
         kinds, episodes = [], {}
-    profile = {"tier": tier, "episodes": episodes, "adult_months": adult}
+    if adult < 5 * 12 + 6 or adult > 52 * 12:   # mortgages only for clients aged ~23.5 to ~70
+        kinds = ["CASH_LOAN" if k == "MORTGAGE" else k for k in kinds]
+    profile = {"tier": tier, "episodes": episodes, "adult_months": adult, "birth": birth}
     items = [(_revolving if k in REVOLVING else _instalment_loan)(rng, k, i, ref, profile) for i, k in enumerate(kinds)]
     items = [x for x in items if x["status"] == "OPEN" or (x["closed"] and _months_between(date.fromisoformat(x["closed"] + "-01"), ref) <= HISTORY_MONTHS)]
     worst = max([x["max_dpd"] for x in items] or [0])

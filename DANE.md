@@ -22,6 +22,7 @@ The case view shows the data **as of the month of the application** (stored in t
 All rates stay within the statutory maximum (14.5 %, Policy Appendix E).
 
 ## Instalment loans
+- A mortgage is held only by clients aged ~23.5–70, opened from age 23 and repaid by age 75 (term shortened, at least 60 months).
 - No credit is opened before the client's 18th birthday (from the PESEL; clients adult for under 6 months have none; tested).
 - Opened 2 … min(term + 30, 120) months ago → some are already repaid (shown as CLOSED if closed in the last 5 years).
 - Instalment = annuity: `P·r / (1 − (1+r)^−n)`, `r = APR/12`.

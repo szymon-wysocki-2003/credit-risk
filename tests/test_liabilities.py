@@ -57,6 +57,14 @@ def test_no_credit_opened_before_18():
         b = pesel_birth_date(p)
         for x in L.generate(p)["items"]:
             assert date.fromisoformat(x["opened"] + "-01") >= date(b.year + 18, b.month, 1), (p, x["opened"])
+    for _ in range(1500):                                   # mortgages: opened from ~23, repaid by 75
+        p = generate_pesel(rng, min_age=18, max_age=70)
+        b = pesel_birth_date(p)
+        for x in L.generate(p)["items"]:
+            if x["type"] == "MORTGAGE":
+                o = date.fromisoformat(x["opened"] + "-01")
+                assert (o - b).days / 365.25 >= 22.9
+                assert (L._add_months(o, x["term_months"]) - b).days / 365.25 <= 75.1
 
 
 def test_client_view_never_carries_history():
