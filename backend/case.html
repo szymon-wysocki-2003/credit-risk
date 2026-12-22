@@ -358,7 +358,7 @@ function renderAdjust() {
         const r = await post(`/decisions/${c.id}/adjust`, { analyst: ME, amount: +A.value, term_months: +T.value });
         last = r; $('adj-err').textContent = '';
         const ch = +A.value !== c.amount || +T.value !== c.term_months;
-        $('adj-apply').disabled = !ch;
+        $('adj-apply').disabled = !ch || !r.fits;   // affordability limits cannot be overridden
         const lim = (v, l, f) => v == null ? '—' : `<b class="${l != null && v > l ? 'hl' : ''}">${f(v)}</b> <span class="mut">/ ${l == null ? '—' : f(l)}</span>`;
         $('adj-out').innerHTML = `
           <div><span>Monthly instalment</span><b>${pln(r.instalment)}</b></div>
@@ -367,7 +367,7 @@ function renderAdjust() {
           ${r.lti_applies ? `<div><span>LTI</span><span>${lim(r.lti, r.lti_limit, (x) => x.toFixed(2))}</span></div>` : ''}
           <div><span>Left after all costs</span><b class="${r.disposable < 0 ? 'hl' : ''}">${pln(r.disposable)}</b></div>
           <div><span>Engine result</span><span class="badge ${(ENGINE[r.outcome] || ['', ''])[1]}">${esc((ENGINE[r.outcome] || [r.outcome])[0])}</span></div>
-          <div><span>Affordability</span>${r.fits ? '<span class="badge b-ok">Fits every limit</span>' : '<span class="badge b-bad">Breaks a limit</span>'}</div>`;
+          <div><span>Affordability</span>${r.fits ? '<span class="badge b-ok">Fits every limit</span>' : '<span class="badge b-bad">Breaks a limit</span>'}</div>${r.fits ? '' : '<div class="mut">Affordability limits cannot be overridden, so these terms cannot be applied.</div>'}`;
       } catch (e) { $('adj-err').textContent = e.message; }
     }, 180);
   };

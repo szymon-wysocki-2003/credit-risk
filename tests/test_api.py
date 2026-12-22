@@ -1150,3 +1150,17 @@ def test_resubmit_after_a_document_request_needs_a_file_or_an_explanation():
     msg = {**ident, "sender_role": "CLIENT", "body": "I file my taxes jointly, the PIT is with my spouse."}
     assert client.post(f"/client/applications/{dec_id}/messages", json=msg).status_code == 200
     assert client.post(f"/client/applications/{dec_id}/submit", json=ident).json()["status"] == "IN_REVIEW"
+
+
+def test_terms_that_break_an_affordability_limit_cannot_be_applied():
+    r, ident = new_app(scenario="HIGH_AMOUNT", amount=130000, term_months=120, declared_net=16000)
+    dec_id = r.json()["decision_id"]
+    upload_required(dec_id, ident)
+    client.post(f"/client/applications/{dec_id}/submit", json=ident)
+    client.post(f"/decisions/{dec_id}/claim", json={"analyst": "analyst_1"})
+    body = {"analyst": "analyst_1", "amount": 130000, "term_months": 12}
+    trial = client.post(f"/decisions/{dec_id}/adjust", json=body).json()
+    assert trial["fits"] is False and trial["dsti"] > trial["dsti_limit"]
+    r = client.post(f"/decisions/{dec_id}/adjust", json={**body, "apply": True})
+    assert r.status_code == 422 and "cannot be overridden" in r.json()["detail"]
+    assert client.get(f"/decisions/{dec_id}").json()["term_months"] == 120

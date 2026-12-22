@@ -85,6 +85,9 @@ def adjust_terms(decision_id: int, payload: AdjustRequest):
             return out
         if amount == row["amount"] and term == row["term_months"]:
             raise HTTPException(status_code=422, detail="Nothing changed.")
+        if not out["fits"]:      # affordability limits are never exceptionable (docs/POLICY.md)
+            raise HTTPException(status_code=422, detail="These terms break an affordability limit (DSTI, DTI, LTI or income left "
+                                                        "after costs). Affordability limits cannot be overridden: choose other terms.")
         result["adjusted_by"] = payload.analyst
         result["original_request"] = {"amount": requested, "term_months": requested_term}
         conn.execute(
