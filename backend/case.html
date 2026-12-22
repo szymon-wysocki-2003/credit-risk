@@ -255,7 +255,7 @@ async function renderLiabilities() {
     const sumB = open.reduce((s, x) => s + x.balance, 0), sumI = open.reduce((s, x) => s + x.instalment, 0);
     body.innerHTML = `<div class="tiles">
         ${tile('Open liabilities', open.length)}${tile('Total balance', pln(sumB))}${tile('Monthly instalments', pln(sumI), 'cards / limits: 5 % of the limit')}
-        ${cons.requested ? tile('Chosen for consolidation', pln(cons.balance), `${cons.chosen} item(s) · ${pln(cons.instalment)} a month`) : tile('Consolidation', 'not requested')}
+        ${cons.requested ? tile('Chosen for consolidation', pln(cons.balance), `${cons.chosen} item(s) · ${pln(cons.instalment)} a month${C?.policy?.affordability?.requested?.instalment ? ` → new ${pln(C.policy.affordability.requested.instalment)}` : ''}`) : tile('Consolidation', 'not requested')}
       </div>
       ${cons.legacy ? '<p class="mut">Older application: the engine assessed it on the bureau data of that time, not on this list.</p>' : ''}
       ${cons.scenario_override ? '<p class="mut">Sandbox scenario: the engine used the scenario\'s own bureau loans, not this list.</p>' : ''}
