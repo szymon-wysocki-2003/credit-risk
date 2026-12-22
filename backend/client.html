@@ -482,7 +482,7 @@ let DEBTS = [], CONS_IDS = [], DEBTS_FOR = '';
 async function openConsolidation(consent) {
   const who = $('f-pesel').value.trim() + '|' + $('f-idn').value.trim().toUpperCase();
   if (who !== DEBTS_FOR && !consent) {          // nothing is queried before the client authorizes it
-    $('c-side').hidden = true; $('b-cons-next').hidden = true; $('e-cons-sel').textContent = '';
+    $('c-side').hidden = true; $('b-cons-next').hidden = true; $('e-cons-sel').textContent = ''; $('c-scn-note').hidden = true;
     $('c-list').innerHTML = `<div class="card"><b>Check your current loans</b>
       <p class="mut">To list the loans, cards and limits you can consolidate we check the credit bureau (BIK) with your PESEL. We show you only the type, the amount left, the instalment and the term.</p>
       <button class="btn pri" type="button" id="c-consent">I authorize the BIK check and show my loans</button></div>`;
