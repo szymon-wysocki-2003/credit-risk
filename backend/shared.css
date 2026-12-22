@@ -48,6 +48,9 @@ table.t { width: 100%; border-collapse: collapse; }
        position: sticky; top: 0; height: 100vh; box-sizing: border-box; background: var(--bg); }
 .nav-brand { font-weight: 600; font-size: 15px; line-height: 1.25; }
 .nav-brand .mut { font-weight: 400; font-size: 12px; }
+.nav-home { display: inline-flex; align-items: center; gap: 6px; margin: 10px 0 4px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 4px; color: var(--fg); text-decoration: none; font-size: 13px; width: fit-content; }
+.nav-home:hover { border-color: var(--acc); color: var(--acc); }
+.nav-home svg { width: 15px; height: 15px; }
 .nav-links { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
 .nav-links a { display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px; border-radius: 6px; color: var(--fg); text-decoration: none; }
 .nav-links a small { color: var(--mut); font-size: 11px; }

@@ -25,6 +25,7 @@
     hammer: '<path d="m15 12-8.4 8.4a2 2 0 1 1-3-3L12 9M17.64 15 22 10.64"/><path d="m20.91 11.7-1.25-1.25c-.6-.6-.93-1.4-.93-2.25v-.86L16.01 4.6a5.56 5.56 0 0 0-3.94-1.64H9l.92.82A6.18 6.18 0 0 1 12 8.4v1.56l2 2h2.47l2.26 1.91"/>',
     swap: '<path d="m16 3 4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/>',
     cart: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
+    home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/>',
     banknote: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
     arrow: '<path d="M5 12h14M12 5l7 7-7 7"/>',
   };
@@ -81,6 +82,7 @@
   const path = location.pathname === '/' ? '/case' : location.pathname;
   nav.innerHTML = `
     <div class="nav-brand">Credit Risk<br><span class="mut">Decision Engine</span></div>
+    <a href="/" class="nav-home" title="Back to the start page (client or analyst)">${window.ICON('home')}<span>Home</span></a>
     <nav class="nav-links" aria-label="Main">
       ${LINKS.map(([href, label, hint, ic]) => `<a href="${href}" class="${path === href ? 'on' : ''}" ${path === href ? 'aria-current="page"' : ''}>
         ${window.ICON(ic)}<span><span>${label}</span><small>${hint}</small></span></a>`).join('')}
