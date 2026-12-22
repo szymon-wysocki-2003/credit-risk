@@ -229,6 +229,19 @@ function render() {
 }
 
 // ---- Liabilities & BIK-style history (staff endpoint; the client never receives this data) -------
+// Model features stored as days relative to the application (negative = in the past): show them readably.
+const FEATURE_LABEL = { dateofbirth_337D: "Client's age" };
+function featValue(feature, v) {
+  if (v == null || v === '') return '<span class="mut">not provided</span>';
+  const n = Number(v);
+  if (feature === 'dateofbirth_337D' && Number.isFinite(n)) return `${Math.floor(-n / 365.25)} years`;
+  if (/_\d+D$/.test(feature) && Number.isFinite(n)) {
+    const d = Math.round(-n);
+    return d >= 365 ? `${(d / 365.25).toFixed(1)} years ago` : `${d} days ago`;
+  }
+  return esc(v);
+}
+const featLabel = (feature, description) => esc(FEATURE_LABEL[feature] || description || feature);
 const PRODUCT_MIN = { CASH_LOAN: 1000, CONSOLIDATION: 5000, OVERDRAFT: 500, CREDIT_CARD: 500, INSTALMENT_0: 300, BNPL: 50 };   // policy product minimums
 const TERM_MIN = { CASH_LOAN: 6, CONSOLIDATION: 12, OVERDRAFT: 12, CREDIT_CARD: 12, INSTALMENT_0: 3, BNPL: 1 };   // policy minimum terms (months)
 const PRODUCT_NAMES = { CASH_LOAN: 'Cash loan', CONSOLIDATION: 'Consolidation loan', OVERDRAFT: 'Overdraft', CREDIT_CARD: 'Credit card', INSTALMENT_0: '0% instalment loan', BNPL: 'Buy now, pay later' };
@@ -443,14 +456,14 @@ function renderTab(TAB, el) {
       <dt>Internal score / segment</dt><dd>${sc.internal_score ?? '—'} · ${esc(p.segment_label || '—')}</dd>
     </dl>
     <h2 style="margin-top:6px">What raised the ML risk most</h2>
-    ${drivers.length ? `<ul class="why">${drivers.map((r) => `<li>${esc(r.description || r.feature)} <span class="mut">(${r.value == null ? 'not provided' : esc(r.value)})</span></li>`).join('')}</ul>` : '<p class="mut">No drivers stored.</p>'}
+    ${drivers.length ? `<ul class="why">${drivers.map((r) => `<li>${featLabel(r.feature, r.description)} <span class="mut">(${featValue(r.feature, r.value)})</span></li>`).join('')}</ul>` : '<p class="mut">No drivers stored.</p>'}
     <h2 style="margin-top:6px">Challenger: points scorecard <span class="mut" style="font-weight:400;font-size:12px">comparison only</span></h2>
     <div id="sc" class="mut">Loading…</div>`;
     api(`/decisions/${c.id}/scorecard`).then((d) => {
       $('sc').className = '';
       $('sc').innerHTML = `<p style="margin:0 0 6px">${d.score} points → PD ${pct(d.pd, 2)} <span class="mut">(ML model ${pct(d.champion_pd, 2)}). Fewer points = higher risk; every ${d.pdo} points doubles the odds of repayment.</span></p>
         <details><summary class="mut">Points per feature (${d.points.length})</summary><table class="t"><thead><tr><th>Feature</th><th class="num">Value</th><th class="num">Points</th></tr></thead><tbody>
-        ${d.points.map((x) => `<tr><td>${esc(x.description)}</td><td class="num">${x.value == null ? '<span class="mut">not provided</span>' : esc(x.value)}</td><td class="num"><b>${x.points}</b> <span class="mut">(${x.min_points}–${x.max_points})</span></td></tr>`).join('')}</tbody></table></details>`;
+        ${d.points.map((x) => `<tr><td>${featLabel(x.feature, x.description)}</td><td class="num">${featValue(x.feature, x.value)}</td><td class="num"><b>${x.points}</b> <span class="mut">(${x.min_points}–${x.max_points})</span></td></tr>`).join('')}</tbody></table></details>`;
     }).catch((e) => { if ($('sc')) $('sc').textContent = e.message; });
   } else if (TAB === 'docs') {
     const d = c.documents || { required: [], documents: [] };
