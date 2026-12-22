@@ -275,6 +275,7 @@ For **consolidation**, debts being repaid are removed from EDS and ED.
 - at least one debt (an application without a choice is refused at once with 422, before documents); only debts of this client; a **mortgage cannot be consolidated** (secured on property);
 - the loan amount must cover the chosen balances (the rest is extra cash for the client);
 - a chosen card / overdraft is repaid and **closed**: its limit leaves EDS and exposure;
+- the client sees the **minimum repayment they really pay** on a card / overdraft (to compare with the new instalment); the engine keeps the bank's burden of 5 % of the limit (EDS above), and staff see that burden;
 - the analyst may cut the amount (4.3b) but never below the chosen balances; the engine makes no counter-offer below them either.
 
 **Mortgages** count in EDS (instalment) but not in the unsecured exposure (ED / DTI), because they are secured on property.
@@ -317,7 +318,7 @@ The engine computes **A_max at the requested term** and **at the product's maxim
 2. Otherwise **counter-offer**, in this order:
    a. same amount, the shortest longer term that passes everything (`LONGER_TERM`);
    b. A_max at the requested term, if ≥ product minimum (`LOWER_AMOUNT`);
-   c. A_max at the maximum term, if ≥ product minimum (`LOWER_AMOUNT`).
+   c. A_max at the maximum term, if ≥ product minimum (`LOWER_AMOUNT`). For a consolidation the floor is the sum of the chosen debts instead of the product minimum, when higher.
 3. Otherwise REJECT: **RS_006** if 0 < A_max < product minimum, **RS_003** if A_max = 0 (`RJ_AFF`).
 
 **Payment capacity, DSTI, DTI, LTI, residual income, exposure and the segment maximum are never exceeded** — not by an analyst, not by an exception. The client who received a counter-offer may **authorize** it (it is re-evaluated; triggers still apply) or **reject** it (case closed, no cooling-off). There is no route that sends the original amount to an analyst.

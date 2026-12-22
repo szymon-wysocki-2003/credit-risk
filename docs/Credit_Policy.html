@@ -1104,6 +1104,7 @@ Amounts in PLN. "STP up to" = the largest amount approved without a human (above
 - at least one debt (an application without a choice is refused at once with 422, before documents); only debts of this client; a <strong>mortgage cannot be consolidated</strong> (secured on property);
 - the loan amount must cover the chosen balances (the rest is extra cash for the client);
 - a chosen card / overdraft is repaid and <strong>closed</strong>: its limit leaves EDS and exposure;
+- the client sees the <strong>minimum repayment they really pay</strong> on a card / overdraft (to compare with the new instalment); the engine keeps the bank's burden of 5 % of the limit (EDS above), and staff see that burden;
 - the analyst may cut the amount (4.3b) but never below the chosen balances; the engine makes no counter-offer below them either.</p>
 <p><strong>Mortgages</strong> count in EDS (instalment) but not in the unsecured exposure (ED / DTI), because they are secured on property.</p>
 <p><strong>Credit history view (staff only).</strong> The case shows every credit of the last 5 years, including repaid ones, the payments month by month and every delay. Served only to risk analysts / approvers; the client endpoint returns open debts only (tested).</p>
@@ -1182,7 +1183,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 <li>Otherwise <strong>counter-offer</strong>, in this order:
    a. same amount, the shortest longer term that passes everything (<code>LONGER_TERM</code>);
    b. A_max at the requested term, if ≥ product minimum (<code>LOWER_AMOUNT</code>);
-   c. A_max at the maximum term, if ≥ product minimum (<code>LOWER_AMOUNT</code>).</li>
+   c. A_max at the maximum term, if ≥ product minimum (<code>LOWER_AMOUNT</code>). For a consolidation the floor is the sum of the chosen debts instead of the product minimum, when higher.</li>
 <li>Otherwise REJECT: <strong>RS_006</strong> if 0 &lt; A_max &lt; product minimum, <strong>RS_003</strong> if A_max = 0 (<code>RJ_AFF</code>).</li>
 </ol>
 <p><strong>Payment capacity, DSTI, DTI, LTI, residual income, exposure and the segment maximum are never exceeded</strong> — not by an analyst, not by an exception. The client who received a counter-offer may <strong>authorize</strong> it (it is re-evaluated; triggers still apply) or <strong>reject</strong> it (case closed, no cooling-off). There is no route that sends the original amount to an analyst.</p>
