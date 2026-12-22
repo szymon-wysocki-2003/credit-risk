@@ -45,12 +45,12 @@ pre code { background: none; }
 <tr>
 <td><strong>Client portal</strong></td>
 <td><code>/client</code> (<code>backend/client.html</code>)</td>
-<td>Application form (identity, product, income, household, consents); document upload; shows the decision, counter-offer (accept / decline / ask for review) and the chat with the bank.</td>
+<td>Application form (identity, product, income, household, consents); document upload; shows the decision, counter-offer (authorize or reject) and the chat with the bank.</td>
 </tr>
 <tr>
 <td><strong>Queue</strong></td>
 <td><code>/panel</code> (<code>backend/panel.html</code>)</td>
-<td>Analyst status; risk analyst: <em>My cases</em> and <em>Waiting for an analyst</em> (oldest first); risk approver: <em>My cases</em> and <em>For my approval and waiting cases</em> (filters: for my approval / new cases); column <em>What is needed</em> says what blocks each case; <em>Claim next</em>; <em>Generate 30 sample applications</em>.</td>
+<td>Risk analyst: <em>My cases</em> and <em>Waiting for an analyst</em> (oldest first); risk approver: <em>My cases</em> and <em>For my approval and waiting cases</em> (filters: for my approval / new cases); column <em>What is needed</em> says what blocks each case; <em>Claim next</em>; <em>Generate 30 sample applications</em>.</td>
 </tr>
 <tr>
 <td><strong>Case</strong></td>
@@ -58,14 +58,19 @@ pre code { background: none; }
 <td>One application on one screen, in cards. Top: engine recommendation, why (plain language), <em>Before you can approve</em>, and six key-figure cards (amount, instalment, DSTI with its limit bar, income used, money left, PD). <em>Adjust terms</em>: amount and term sliders with a live recalculation of instalment, DSTI, DTI, LTI and who approves (Part II, 4.3b). Right: sticky decision panel — <em>Recommend approval</em>, Reject (with the basic reason the client sees), Ask for documents, Return to queue; the risk approver sees <em>Approve</em>, <em>Reject</em> and <em>Return to the analyst</em> on recommended cases. Cards: Affordability, Client &amp; employer (incl. blacklist / bypass), Rules (failed rules; all on demand), Model (PD, ML drivers, challenger scorecard), Documents (verify / reject), Account (behaviour), <em>Liabilities &amp; credit history</em> (tab Liabilities: open debts with balance, instalment, term and the ones chosen for consolidation; tab Credit history (5 years): all credits incl. repaid, payments month by month, delays — staff-only API <code>GET /decisions/{id}/liabilities</code> with <code>X-User</code>; for a consolidation the card sits under Adjust terms and compares the replaced and the new instalment; an application whose stored bureau data differs from today's list is marked as older data), Notes &amp; history (internal notes, chat, audit).</td>
 </tr>
 <tr>
-<td><strong>Quality control / Dashboard</strong></td>
-<td><code>/qc</code>, <code>/dashboard</code></td>
-<td>QC sample of automatic decisions; portfolio figures with definitions and n.</td>
+<td><strong>Quality control / Client lists / Dashboard</strong></td>
+<td><code>/qc</code>, <code>/lists</code>, <code>/dashboard</code></td>
+<td>QC sample of automatic decisions; whitelist (bypass) and blacklist by PESEL with history; portfolio figures with definitions and n.</td>
+</tr>
+<tr>
+<td><strong>Start page</strong></td>
+<td><code>/</code> (<code>backend/hub.html</code>)</td>
+<td>Choose the client portal or the analyst workspace; shows the policy version in force.</td>
 </tr>
 <tr>
 <td><strong>Navigation</strong></td>
 <td><code>backend/nav.js</code></td>
-<td>Same left menu on every analyst page: Queue · Case · Quality control · Dashboard, plus <em>Signed in as</em> (user switch) and theme.</td>
+<td>Same left menu on every analyst page: <em>Home</em> · Queue · Case · Quality control · Client lists · Dashboard; <strong>My status</strong> (Available, Break, Meeting, Training, Admin tasks with today's time; only <em>Available</em> may claim cases); <em>Logged in</em> total for today; <em>Signed in as</em> (demo user switch, sent as <code>X-User</code>) and theme.</td>
 </tr>
 <tr>
 <td><strong>Application flow</strong></td>
@@ -90,7 +95,7 @@ pre code { background: none; }
 <tr>
 <td><strong>Bureau simulation</strong></td>
 <td><code>backend/simulation.py</code></td>
-<td>Simulated BIK / BIG / KRD report and 25 test scenarios (sandbox only — no real bureau connection).</td>
+<td>Simulated BIK / BIG / KRD / CRIF report, AIS and business register, and 38 named test scenarios (sandbox only — no real bureau connection).</td>
 </tr>
 <tr>
 <td><strong>Sample generator</strong></td>
@@ -138,7 +143,7 @@ pre code { background: none; }
 <tr>
 <td>1. Apply</td>
 <td>Client / advisor</td>
-<td>Chooses the product, sets the amount and term on sliders (indicative instalment, APRC, total to repay; loan purpose for a cash loan), then enters personal, income and household data. For a consolidation loan an extra screen lists the client's open debts (<code>POST /client/liabilities</code>: type, remaining amount, instalment, term only); after authorizing the BIK check, the client ticks the ones to repay and sees the totals and the monthly difference; nothing chosen or an amount below the chosen debts is refused (422). Form submitted; identity validated (PESEL, ID card), duplicates blocked</td>
+<td>Chooses the product, sets the amount and term on sliders (indicative instalment, APRC, total to repay; loan purpose for a cash loan), then enters personal, income and household data. For a consolidation loan an extra screen lists the client's open debts (<code>POST /client/liabilities</code>: type, remaining amount, instalment, term only); after authorizing the BIK check, the client ticks the ones to repay and sees the totals and the monthly difference; nothing chosen or an amount below the chosen debts is refused (422). Form submitted; identity validated (PESEL, ID card), duplicates blocked; invalid form data (product range, e-mail, phone, names, residency, purpose) is refused at intake with HTTP 422, nothing stored</td>
 <td>—</td>
 </tr>
 <tr>
@@ -168,7 +173,7 @@ pre code { background: none; }
 <tr>
 <td>5b. Counter-offer</td>
 <td>Engine → client</td>
-<td>Longer term or lower amount; the client accepts, declines or asks for individual review</td>
+<td>Longer term or lower amount; the client authorizes or rejects it; the offer is the maximum affordable and cannot be raised by a review</td>
 <td><code>OFFER_PENDING</code></td>
 </tr>
 <tr>
@@ -2273,7 +2278,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 <p><code>POST /predict</code> scores a feature vector with the ML model only (no credit policy) and stores nothing; with <code>?queue=true</code> it adds a <strong>SAMPLE</strong> case to the queue for a model demonstration.</p>
 <p>The consolidation debt list (<code>POST /client/liabilities</code>) follows the same identity rule as an application: a PESEL known to the bank is answered only with its own ID card number.</p>
 <p><code>scripts/reset_demo.py</code> rebuilds a clean demo database (old data kept aside, never deleted).</p><h1>Part III — Routing test (how many cases reach an analyst)</h1>
-<p>Policy <code>retail-2.2</code> · 5,000 synthetic applications · seed 42 · generated by <code>scripts/routing_test.py</code>.
+<p>Policy <code>retail-2.5</code> · 5,000 synthetic applications · seed 42 · generated by <code>scripts/routing_test.py</code>.
 Real ML model and real policy engine; the population (bureau events, income and product mix) is synthetic.
 Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evaluated.</p>
 <h2>Headline</h2>
@@ -2287,19 +2292,19 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td><strong>Decided without an analyst</strong></td>
-<td><strong>4,106 (82.1 %)</strong></td>
+<td><strong>4,094 (81.9 %)</strong></td>
 </tr>
 <tr>
 <td><strong>Sent to an analyst</strong></td>
-<td><strong>894 (17.9 %)</strong></td>
+<td><strong>906 (18.1 %)</strong></td>
 </tr>
 <tr>
 <td>Approved straight-through (incl. accepted counter-offers)</td>
-<td>1,590 (31.8 %)</td>
+<td>1,721 (34.4 %)</td>
 </tr>
 <tr>
 <td>Rejected automatically</td>
-<td>2,188 (43.8 %)</td>
+<td>2,045 (40.9 %)</td>
 </tr>
 </tbody>
 </table>
@@ -2315,33 +2320,33 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>REJECT</td>
-<td>2,188</td>
-<td>43.8 %</td>
+<td>2,044</td>
+<td>40.9 %</td>
 </tr>
 <tr>
 <td>APPROVE</td>
-<td>1,420</td>
-<td>28.4 %</td>
+<td>1,541</td>
+<td>30.8 %</td>
 </tr>
 <tr>
 <td>MANUAL_REVIEW</td>
-<td>709</td>
-<td>14.2 %</td>
+<td>740</td>
+<td>14.8 %</td>
 </tr>
 <tr>
 <td>COUNTER_OFFER</td>
-<td>612</td>
-<td>12.2 %</td>
+<td>589</td>
+<td>11.8 %</td>
 </tr>
 <tr>
 <td>HOLD</td>
-<td>44</td>
-<td>0.9 %</td>
+<td>48</td>
+<td>1.0 %</td>
 </tr>
 <tr>
 <td>AUTO_CLOSE</td>
-<td>27</td>
-<td>0.5 %</td>
+<td>38</td>
+<td>0.8 %</td>
 </tr>
 </tbody>
 </table>
@@ -2357,38 +2362,38 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>REJECT</td>
-<td>2,188</td>
-<td>43.8 %</td>
+<td>2,045</td>
+<td>40.9 %</td>
 </tr>
 <tr>
 <td>APPROVE</td>
-<td>1,420</td>
-<td>28.4 %</td>
+<td>1,541</td>
+<td>30.8 %</td>
 </tr>
 <tr>
 <td>MANUAL_REVIEW</td>
-<td>894</td>
-<td>17.9 %</td>
+<td>906</td>
+<td>18.1 %</td>
 </tr>
 <tr>
 <td>OFFER_DECLINED</td>
-<td>257</td>
-<td>5.1 %</td>
+<td>242</td>
+<td>4.8 %</td>
 </tr>
 <tr>
 <td>APPROVE_AFTER_OFFER</td>
-<td>170</td>
-<td>3.4 %</td>
+<td>180</td>
+<td>3.6 %</td>
 </tr>
 <tr>
 <td>HOLD</td>
-<td>44</td>
-<td>0.9 %</td>
+<td>48</td>
+<td>1.0 %</td>
 </tr>
 <tr>
 <td>AUTO_CLOSE</td>
-<td>27</td>
-<td>0.5 %</td>
+<td>38</td>
+<td>0.8 %</td>
 </tr>
 </tbody>
 </table>
@@ -2406,80 +2411,80 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tr>
 <td>TR_002</td>
 <td>Amount above the segment's STP limit</td>
-<td>281</td>
-<td>31.4 %</td>
+<td>294</td>
+<td>32.5 %</td>
 </tr>
 <tr>
 <td>TR_014</td>
 <td>Behavioural risk on the account (gambling / crypto / frequent investments)</td>
-<td>132</td>
-<td>14.8 %</td>
+<td>139</td>
+<td>15.3 %</td>
 </tr>
 <tr>
 <td>TR_004</td>
 <td>Thin BIK file on a larger amount</td>
-<td>128</td>
+<td>130</td>
 <td>14.3 %</td>
-</tr>
-<tr>
-<td>VEL_001</td>
-<td>Application velocity</td>
-<td>111</td>
-<td>12.4 %</td>
 </tr>
 <tr>
 <td>TR_007</td>
 <td>Final instalment at age 70-75</td>
+<td>119</td>
+<td>13.1 %</td>
+</tr>
+<tr>
+<td>VEL_001</td>
+<td>Application velocity</td>
 <td>109</td>
-<td>12.2 %</td>
+<td>12.0 %</td>
 </tr>
 <tr>
 <td>TR_015</td>
 <td>Frequent new credit in the last 90 days</td>
-<td>99</td>
-<td>11.1 %</td>
+<td>102</td>
+<td>11.3 %</td>
 </tr>
 <tr>
 <td>TR_016</td>
 <td>Payday loans in the last 90 days</td>
-<td>94</td>
-<td>10.5 %</td>
-</tr>
-<tr>
-<td>TR_006</td>
-<td>Cash-paid employment income</td>
-<td>43</td>
-<td>4.8 %</td>
-</tr>
-<tr>
-<td>DQ_003</td>
-<td>Applicant geolocated outside Poland</td>
-<td>40</td>
-<td>4.5 %</td>
+<td>97</td>
+<td>10.7 %</td>
 </tr>
 <tr>
 <td>DQ_005b</td>
 <td>External database error on a larger amount</td>
-<td>35</td>
-<td>3.9 %</td>
+<td>43</td>
+<td>4.7 %</td>
+</tr>
+<tr>
+<td>DQ_003</td>
+<td>Applicant geolocated outside Poland</td>
+<td>41</td>
+<td>4.5 %</td>
+</tr>
+<tr>
+<td>TR_006</td>
+<td>Cash-paid employment income</td>
+<td>36</td>
+<td>4.0 %</td>
 </tr>
 <tr>
 <td>TR_003</td>
 <td>BIK and ML model scores disagree strongly</td>
-<td>33</td>
-<td>3.7 %</td>
+<td>29</td>
+<td>3.2 %</td>
 </tr>
 <tr>
 <td>TR_017</td>
 <td>Employer / own business not confirmed in the register</td>
-<td>26</td>
-<td>2.9 %</td>
+<td>29</td>
+<td>3.2 %</td>
 </tr>
 <tr>
 <td>RF_001</td>
 <td>Politically exposed person (PEP)</td>
-<td>9</td>
-<td>1.0 %</td>
+<td>5</td>
+<td>0.6 %</td>
 </tr>
 </tbody>
 </table>
@@ -2496,39 +2501,39 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>Sigma high</td>
-<td>458</td>
-<td>247</td>
-<td>82</td>
+<td>471</td>
+<td>285</td>
+<td>71</td>
 </tr>
 <tr>
 <td>Sigma low</td>
-<td>489</td>
-<td>264</td>
-<td>85</td>
+<td>532</td>
+<td>298</td>
+<td>101</td>
 </tr>
 <tr>
 <td>Alpha high</td>
-<td>672</td>
-<td>357</td>
-<td>119</td>
+<td>667</td>
+<td>366</td>
+<td>142</td>
 </tr>
 <tr>
 <td>Alpha low</td>
-<td>886</td>
-<td>415</td>
-<td>220</td>
+<td>844</td>
+<td>426</td>
+<td>204</td>
 </tr>
 <tr>
 <td>Beta high</td>
-<td>873</td>
-<td>264</td>
-<td>277</td>
+<td>860</td>
+<td>284</td>
+<td>278</td>
 </tr>
 <tr>
 <td>Beta low</td>
-<td>310</td>
-<td>43</td>
-<td>111</td>
+<td>302</td>
+<td>62</td>
+<td>110</td>
 </tr>
 </tbody>
 </table>
@@ -2544,108 +2549,108 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>RS_003</td>
-<td>854</td>
-<td>17.1 %</td>
+<td>718</td>
+<td>14.4 %</td>
 </tr>
 <tr>
 <td>HS_003</td>
-<td>277</td>
-<td>5.5 %</td>
+<td>287</td>
+<td>5.7 %</td>
 </tr>
 <tr>
 <td>HS_010</td>
-<td>196</td>
-<td>3.9 %</td>
+<td>178</td>
+<td>3.6 %</td>
 </tr>
 <tr>
 <td>HS_007</td>
-<td>164</td>
-<td>3.3 %</td>
+<td>153</td>
+<td>3.1 %</td>
 </tr>
 <tr>
 <td>HS_004</td>
-<td>143</td>
-<td>2.9 %</td>
+<td>131</td>
+<td>2.6 %</td>
 </tr>
 <tr>
 <td>HS_005</td>
-<td>84</td>
-<td>1.7 %</td>
-</tr>
-<tr>
-<td>RS_004</td>
-<td>64</td>
-<td>1.3 %</td>
+<td>95</td>
+<td>1.9 %</td>
 </tr>
 <tr>
 <td>BH_001</td>
+<td>68</td>
+<td>1.4 %</td>
+</tr>
+<tr>
+<td>HS_001</td>
+<td>67</td>
+<td>1.3 %</td>
+</tr>
+<tr>
+<td>RS_004</td>
 <td>61</td>
 <td>1.2 %</td>
 </tr>
 <tr>
-<td>HS_001</td>
-<td>59</td>
-<td>1.2 %</td>
+<td>RS_001</td>
+<td>40</td>
+<td>0.8 %</td>
 </tr>
 <tr>
 <td>FR_002</td>
-<td>42</td>
+<td>38</td>
 <td>0.8 %</td>
 </tr>
 <tr>
 <td>FR_003</td>
-<td>39</td>
-<td>0.8 %</td>
-</tr>
-<tr>
-<td>RS_001</td>
 <td>36</td>
 <td>0.7 %</td>
+</tr>
+<tr>
+<td>HS_002</td>
+<td>26</td>
+<td>0.5 %</td>
 </tr>
 <tr>
 <td>HS_012</td>
-<td>36</td>
-<td>0.7 %</td>
-</tr>
-<tr>
-<td>RS_002</td>
 <td>25</td>
 <td>0.5 %</td>
 </tr>
 <tr>
-<td>HS_002</td>
+<td>RS_002</td>
 <td>24</td>
 <td>0.5 %</td>
 </tr>
 <tr>
 <td>HS_006</td>
+<td>23</td>
+<td>0.5 %</td>
+</tr>
+<tr>
+<td>HS_011</td>
 <td>22</td>
 <td>0.4 %</td>
 </tr>
 <tr>
-<td>PR_001</td>
-<td>16</td>
-<td>0.3 %</td>
+<td>RS_005</td>
+<td>18</td>
+<td>0.4 %</td>
 </tr>
 <tr>
-<td>HS_011</td>
-<td>16</td>
+<td>PR_001</td>
+<td>17</td>
 <td>0.3 %</td>
 </tr>
 <tr>
 <td>RS_006</td>
-<td>13</td>
-<td>0.3 %</td>
-</tr>
-<tr>
-<td>RS_005</td>
 <td>10</td>
 <td>0.2 %</td>
 </tr>
 <tr>
 <td>HS_008</td>
-<td>7</td>
-<td>0.1 %</td>
+<td>8</td>
+<td>0.2 %</td>
 </tr>
 </tbody>
 </table>
@@ -2663,33 +2668,33 @@ Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evalua
 <tbody>
 <tr>
 <td>BIK</td>
-<td>7</td>
-<td>15</td>
-<td>22</td>
+<td>11</td>
+<td>17</td>
+<td>28</td>
 </tr>
 <tr>
 <td>BIG</td>
-<td>12</td>
-<td>12</td>
+<td>9</td>
+<td>15</td>
 <td>24</td>
 </tr>
 <tr>
 <td>KRD</td>
-<td>4</td>
-<td>16</td>
-<td>20</td>
+<td>12</td>
+<td>15</td>
+<td>27</td>
 </tr>
 <tr>
 <td>CRIF</td>
-<td>4</td>
-<td>11</td>
-<td>15</td>
+<td>6</td>
+<td>18</td>
+<td>24</td>
 </tr>
 <tr>
 <td><strong>All</strong></td>
-<td><strong>27</strong></td>
-<td><strong>54</strong></td>
-<td><strong>81</strong></td>
+<td><strong>38</strong></td>
+<td><strong>65</strong></td>
+<td><strong>103</strong></td>
 </tr>
 </tbody>
 </table></body></html>

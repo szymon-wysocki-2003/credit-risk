@@ -41,7 +41,7 @@ Client / advisor ──POST /client/applications──▶ PRE-SCREEN (Layers 0-2
    │  hard stop / fraud / grade F ─▶ AUTO_REJECTED      bureau error (small) ─▶ AUTO_CLOSED
    └─ pass ─▶ AWAITING_DOCUMENTS ──documents──▶ FULL EVALUATION (Layers 0-4)
         ├─ APPROVE (STP) ──────────────▶ DECIDED by ENGINE
-        ├─ COUNTER_OFFER ─▶ OFFER_PENDING ─ accept ▶ re-evaluated · decline ▶ WITHDRAWN · review ▶ NEW
+        ├─ COUNTER_OFFER ─▶ OFFER_PENDING ─ accept ▶ re-evaluated · decline ▶ WITHDRAWN
         ├─ MANUAL_REVIEW (trigger codes) ▶ NEW ─claim▶ IN_REVIEW ─▶ DECIDED | AWAITING_SECOND_APPROVAL ─approver▶ DECIDED
         │                                    └─request documents▶ WAITING_FOR_ADDITIONAL_DOCUMENTS
         └─ REJECT ─────────────────────▶ AUTO_REJECTED (reason code + GDPR art. 22 notice)
