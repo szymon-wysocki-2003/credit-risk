@@ -446,6 +446,8 @@ def test_liabilities_client_sees_only_open_debts_staff_sees_history():
         rep = L.generate(pesel)
         if rep["worst_dpd_5y"] > 0 and any(x["status"] == "CLOSED" for x in rep["items"]) and L.open_debts(rep):
             break
+    else:
+        raise AssertionError("no test client with closed loans and delays found")
     ident = {"pesel": pesel, "id_number": generate_id_number(rng)}
     assert client.post("/client/liabilities", json=ident).status_code == 403          # no BIK authorization
     ident["bik_consent"] = True
@@ -480,6 +482,8 @@ def test_consolidation_choice_reaches_engine_and_case():
         loans = [x for x in L.open_debts(rep) if not x["revolving"] and x["type"] != "MORTGAGE"]
         if loans:
             break
+    else:
+        raise AssertionError("no test client with a consolidable loan found")
     pick = loans[0]
     b = L.bureau_fields(rep, [pick["id"], "L99"])          # unknown id ignored
     assert [l["id"] for l in b["loans"] if l["consolidate"]] == [pick["id"]]
