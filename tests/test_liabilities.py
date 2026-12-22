@@ -48,6 +48,17 @@ def test_generator_rules_hold_for_many_clients():
     assert profiles == {"CLEAN", "MINOR_DELAYS", "SERIOUS_DELAYS"}         # part of the clients have delays
 
 
+def test_no_credit_opened_before_18():
+    from datetime import date
+    from backend.identity import generate_pesel, pesel_birth_date
+    rng = random.Random(3)
+    for _ in range(500):
+        p = generate_pesel(rng, min_age=18, max_age=30)
+        b = pesel_birth_date(p)
+        for x in L.generate(p)["items"]:
+            assert date.fromisoformat(x["opened"] + "-01") >= date(b.year + 18, b.month, 1), (p, x["opened"])
+
+
 def test_client_view_never_carries_history():
     rng = random.Random(1)
     for _ in range(100):

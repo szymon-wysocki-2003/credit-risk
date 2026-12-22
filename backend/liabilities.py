@@ -20,7 +20,7 @@ from pydantic import BaseModel
 
 from backend import policy_config as C
 from backend.db import get_conn
-from backend.identity import normalize_id_number, validate_id_number, validate_pesel
+from backend.identity import normalize_id_number, validate_id_number, validate_pesel, pesel_birth_date
 
 HISTORY_MONTHS = 60
 REVOLVING_RATE = 0.05          # monthly burden of a card / overdraft = 5 % of the limit (same as the policy)
@@ -66,7 +66,7 @@ def _instalment_loan(rng, kind, idx, ref, profile) -> Dict[str, Any]:
     term = int(_pick(rng, tlo, thi, tst))
     apr = round(rng.uniform(rlo, rhi), 4)
     # opened 1 .. (term + 30) months ago, but never more than 10 years back (mortgages: up to 10 years)
-    age = rng.randint(2, min(term + 30, 120))
+    age = min(rng.randint(2, min(term + 30, 120)), profile["adult_months"])   # never opened before 18
     opened = _add_months(ref, -age)
     inst = round(annuity(amount, term, apr), 2)
     r = apr / 12
@@ -113,7 +113,7 @@ def _instalment_loan(rng, kind, idx, ref, profile) -> Dict[str, Any]:
 def _revolving(rng, kind, idx, ref, profile) -> Dict[str, Any]:
     label, (alo, ahi, ast), _, (rlo, rhi) = TYPES[kind]
     limit = _pick(rng, alo, ahi, ast)
-    age = rng.randint(6, 110)
+    age = min(rng.randint(6, 110), profile["adult_months"])                    # never opened before 18
     opened = _add_months(ref, -age)
     closed = _add_months(ref, -rng.randint(3, min(age - 1, 50))) if rng.random() < 0.2 else None
     use = rng.choice([0.0, 0.1, 0.3, 0.5, 0.8])
@@ -155,7 +155,11 @@ def generate(pesel: str, ref: Optional[date] = None) -> Dict[str, Any]:
     if tier != "CLEAN":
         for i in rng.sample(range(len(kinds)), k=1 if tier == "SERIOUS" or len(kinds) == 1 else 2):
             episodes[i] = "minor" if tier == "MINOR" or kinds[i] in REVOLVING else "serious"
-    profile = {"tier": tier, "episodes": episodes}
+    birth = pesel_birth_date(pesel)
+    adult = _months_between(_add_months(date(birth.year, birth.month, 1), 18 * 12), ref) if birth else 120
+    if adult < 6:                       # not adult for long enough to hold any credit
+        kinds, episodes = [], {}
+    profile = {"tier": tier, "episodes": episodes, "adult_months": adult}
     items = [(_revolving if k in REVOLVING else _instalment_loan)(rng, k, i, ref, profile) for i, k in enumerate(kinds)]
     items = [x for x in items if x["status"] == "OPEN" or (x["closed"] and _months_between(date.fromisoformat(x["closed"] + "-01"), ref) <= HISTORY_MONTHS)]
     worst = max([x["max_dpd"] for x in items] or [0])
