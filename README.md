@@ -82,6 +82,12 @@ The sandbox uses synthetic identities only: `GET /identity/generate` returns a c
 
 It moves the current `backend/demo.db` and `uploads_demo` aside (`*-before-reset-<time>`, nothing is deleted) and builds a fresh database of 150 SAMPLE applications from the internal generator with a fixed seed (`reset_demo.py [count] [seed]`).
 
+## Documentation
+
+- [Technical guide and user manual](docs/guide/Credit_Risk_Technical_Guide.pdf) (editable [DOCX](docs/guide/Credit_Risk_Technical_Guide.docx)): every screen, the architecture, the API and maintenance.
+- [Credit policy](docs/POLICY.md) (policy `retail-2.5`) and its [HTML / PDF build](docs/Credit_Policy.pdf).
+- Screenshots: `docs/guide/img/` holds the guide's screenshots; `screenshots/` holds the start page shown at the top of this README, and `screenshots/v6/` the consolidation and credit history shots in the table above.
+
 ## Tests
 
 ```powershell

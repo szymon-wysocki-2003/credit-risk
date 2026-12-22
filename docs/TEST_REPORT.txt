@@ -1,6 +1,6 @@
 ============================= test session starts =============================
-platform win32 -- Python 3.15.3, pytest-9.2.0, pluggy-1.7.0 -- D:\projekty\credit-risk\.venv\Scripts\python.exe
-rootdir: D:\projekty\credit-risk
+platform win32 -- Python 3.15.3, pytest-9.2.0, pluggy-1.7.0 -- .venv\Scripts\python.exe
+rootdir: credit-risk
 plugins: anyio-4.16.0, platformdirs-4.16.0
 collecting ... collected 115 items
 
