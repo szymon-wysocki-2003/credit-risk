@@ -242,6 +242,9 @@ def create_application(req: ApplicationRequest):
     if sc_prod.get("amount_factor"):
         pmax = C.PRODUCTS[dossier["product"]["type"]][2]
         dossier["product"]["amount"] = min(pmax, round(req.declared_net * sc_prod["amount_factor"], -3))
+        if dossier["product"]["type"] == "CONSOLIDATION":     # never below the debts the loan must repay
+            owed = sum(float(l.get("balance", 0)) for l in dossier["bureau"].get("loans", []) if l.get("consolidate"))
+            dossier["product"]["amount"] = max(dossier["product"]["amount"], float(-(-owed // 1000) * 1000))
     feats = model_inputs(req, dossier, rng)
     score = _SCORER(feats)
 
