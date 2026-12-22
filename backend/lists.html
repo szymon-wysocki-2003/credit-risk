@@ -112,11 +112,13 @@ $('b-add').onclick = async () => {
   const body = { analyst: ME, action, reason: $('f-reason').value, pesel: $('f-pesel').value.trim(),
   };
   if (action === 'BLACKLIST' && !confirm(`Blacklist PESEL ${body.pesel}? Every application will be rejected until the approver removes the entry.`)) return;
+  $('b-add').disabled = true;   // a double click adds once
   try {
     await api('/client-lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     $('ok-add').textContent = `PESEL ${body.pesel} added to the ${action === 'BYPASS' ? 'whitelist' : 'blacklist'}.`;
     $('f').reset(); load();
   } catch (e) { $('e-add').textContent = e.message; }
+  finally { $('b-add').disabled = false; }
 };
 $('b-sample').onclick = async () => {
   const d = await api('/identity/generate');
