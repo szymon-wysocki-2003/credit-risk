@@ -13,6 +13,7 @@ backend/*.db-journal
 .idea/
 # local runtime
 uploads/
+uploads_demo*/
 backend/*.db.bak
 .pytest_cache/
 # raw training data (large)

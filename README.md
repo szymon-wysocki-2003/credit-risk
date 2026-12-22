@@ -69,6 +69,14 @@ The sandbox uses synthetic identities only: `GET /identity/generate` returns a c
 
 **Try it in 2 minutes:** open the Queue → *Generate 30 sample applications* → *Claim* a case → check *What is needed* and decide in the panel on the right; then open the client portal → *Fill with sample data* → pick a scenario (e.g. `AFFORDABILITY_TIGHT`) → *Submit* → *Upload sample documents* → *Send documents for assessment*. Switch *Signed in as* in the left navigation (Analyst / Approver) to see the approval path.
 
+**Clean demo data before a showcase:** stop the server, then run
+
+```powershell
+.venv\Scripts\python scripts/reset_demo.py
+```
+
+It moves the current `backend/demo.db` and `uploads_demo` aside (`*-before-reset-<time>`, nothing is deleted) and builds a fresh database of 150 SAMPLE applications from the internal generator with a fixed seed (`reset_demo.py [count] [seed]`).
+
 ## Tests
 
 ```powershell
