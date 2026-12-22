@@ -1114,7 +1114,7 @@ def test_blacklist_entry_happens_once_when_requests_race():
 
 def test_product_limits_and_contact_data_are_checked_before_the_engine():
     for bad in ({"amount": 500}, {"amount": 300_000}, {"product_type": "OVERDRAFT", "amount": 5000, "term_months": 120},
-                {"email": "abc"}, {"phone": "12"}, {"purpose": "<script>"}, {"residency": "MARS"},
+                {"email": "abc"}, {"phone": "12"}, {"phone": "1234567890123456"}, {"purpose": "<script>"}, {"residency": "MARS"},
                 {"first_name": "<b>Jan</b>"}):
         r, _ = new_app("UOP", **bad)
         assert r.status_code == 422, (bad, r.text)

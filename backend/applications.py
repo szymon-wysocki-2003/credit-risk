@@ -280,7 +280,7 @@ def create_application(req: ApplicationRequest):
             raise HTTPException(status_code=422, detail=f"{field}: letters, spaces, hyphens and apostrophes only.")
     if not EMAIL_RE.match(req.email.strip()):
         raise HTTPException(status_code=422, detail="email: enter a valid e-mail address.")
-    if not PHONE_RE.match(req.phone.strip()):
+    if not PHONE_RE.match(req.phone.strip()) or not 9 <= sum(ch.isdigit() for ch in req.phone) <= 15:
         raise HTTPException(status_code=422, detail="phone: 9-15 digits, optionally with + and spaces.")
     if req.residency.upper() not in RESIDENCIES:
         raise HTTPException(status_code=422, detail=f"residency must be one of {', '.join(RESIDENCIES)}")
