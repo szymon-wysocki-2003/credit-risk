@@ -756,7 +756,9 @@ def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] 
     # Layer 4 routing
     L = "L4_ROUTING"
     bypass_applied = False
-    if ctx.stop and ctx.stop[0] == "REJECT" and dossier.get("flags", {}).get("bypass") and ctx.stop[1] in BYPASSABLE:
+    # the bank's exposure cap is never bypassed: no exception route above it
+    over_cap = any(r.code == "AF_005" and r.result == "FAIL" for r in ctx.rules)
+    if ctx.stop and ctx.stop[0] == "REJECT" and dossier.get("flags", {}).get("bypass") and ctx.stop[1] in BYPASSABLE and not over_cap:
         bypass_applied = True
         ctx.add(L, "TR_008", C.TRIGGERS["TR_008"], "TRIGGER", f"Would reject with {ctx.stop[1]}")
         stop_code = ctx.stop[1]

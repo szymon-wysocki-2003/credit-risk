@@ -101,6 +101,43 @@ def client_history(conn: sqlite3.Connection, client_id: int, exclude_id: Optiona
     return {"applications_30d": apps30, "approvals_30d": appr30, "past": past}
 
 
+def add_bank_exposure(conn: sqlite3.Connection, client_id: int, dossier: Dict[str, Any], exclude_id: Optional[int] = None) -> None:
+    """Credit this bank already granted the client is not in the (simulated) bureau report: add it, so the
+    exposure cap (AF_005, max 300,000 PLN) and DSTI count it. Loans: remaining annuity balance; cards / overdrafts: limit."""
+    from backend.policy import instalment as _inst
+    rows = conn.execute("SELECT id, product_type, amount, term_months, decided_at FROM decisions "
+                        "WHERE client_id = ? AND id IS NOT ? AND status = 'DECIDED' AND final_decision = 'APPROVE'",
+                        (client_id, exclude_id)).fetchall()
+    b = dossier.setdefault("bureau", {})
+    # re-assessment of a stored dossier: drop what an earlier pass added, then add the current state
+    loans = [x for x in (b.get("loans", []) or []) if not x.get("own_bank")]
+    limits = list(b.get("revolving_limits", []) or [])
+    for lim in b.pop("own_bank_limits", []):
+        if lim in limits:
+            limits.remove(lim)
+    own_limits = []
+    now = datetime.now(timezone.utc)
+    for r in rows:
+        ptype, amt, term = r["product_type"], float(r["amount"] or 0), int(r["term_months"] or 1)
+        kind = C.PRODUCT_ASSESSMENT.get(ptype, "LOAN")
+        if kind == "REVOLVING":
+            limits.append(amt)
+            own_limits.append(amt)
+            continue
+        apr = C.PRODUCTS.get(ptype, (None,) * 6)[5]
+        paid = max(0, (now - _parse(r["decided_at"])).days // 30) if r["decided_at"] else 0
+        if paid >= term:
+            continue
+        inst = _inst(amt, term, apr)
+        m = (apr or 0) / 12
+        bal = amt * (1 + m) ** paid - inst * (((1 + m) ** paid - 1) / m if m else paid)
+        loans.append({"id": f"BANK-{r['id']}", "type": "CASH_LOAN", "balance": round(max(0.0, bal), 2),
+                      "instalment": round(inst, 2), "own_bank": True})
+    b["loans"], b["revolving_limits"] = loans, limits
+    if own_limits:
+        b["own_bank_limits"] = own_limits
+
+
 def build_dossier(req: ApplicationRequest, rng: random.Random) -> Dict[str, Any]:
     sc = SCENARIOS.get(req.scenario or "", {})
     birth = pesel_birth_date(req.pesel)
@@ -259,6 +296,7 @@ def create_application(req: ApplicationRequest):
             conn.execute("UPDATE clients SET is_sample = 1 WHERE id = ?", (client_id,))
         ensure_no_open_application(conn, client_id)
         dossier["history"] = client_history(conn, client_id)
+        add_bank_exposure(conn, client_id, dossier)
         dossier["flags"] = client_flag_state(conn, client_id)
         dossier["pd"] = score["pd_score"]
         result = evaluate(dossier, "PRESCREEN")
@@ -329,6 +367,7 @@ def submit_documents(decision_id: int, payload: ClientIdentity):
         inc["history_months"] = beh.pop("history_months")
         dossier["behaviour"] = beh
         dossier["history"] = client_history(conn, row["client_id"], decision_id)
+        add_bank_exposure(conn, row["client_id"], dossier, decision_id)
         dossier["flags"] = client_flag_state(conn, row["client_id"])
         dossier["pd"] = row["pd_probability"]
         result = evaluate(dossier, "FULL")

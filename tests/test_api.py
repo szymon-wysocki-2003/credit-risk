@@ -731,3 +731,54 @@ def test_serious_past_delay_sends_the_case_to_an_analyst():
     case = client.get(f"/decisions/{dec_id}").json()
     assert "TR_018" in json.dumps(case), res
     assert case["decision"] != "APPROVE" and res["status"] != "APPROVED"
+
+
+def _approved_in_this_bank(ident, amount=250_000, term=120, days_ago=40):
+    """Store an approved cash loan of this client, decided `days_ago` days ago (past the 30-day cooling-off)."""
+    from datetime import datetime, timedelta, timezone
+    from backend.db import get_conn
+    r, _ = new_app(ident=ident, scenario=None, amount=20_000, term_months=60, declared_net=30_000)
+    assert r.status_code == 200, r.text
+    dec_id = r.json()["decision_id"]
+    ts = (datetime.now(timezone.utc) - timedelta(days=days_ago)).strftime("%Y-%m-%d %H:%M:%S")
+    with get_conn() as conn:
+        conn.execute("UPDATE decisions SET status = 'DECIDED', final_decision = 'APPROVE', amount = ?, term_months = ?, "
+                     "decided_at = ?, created_at = ? WHERE id = ?", (amount, term, ts, ts, dec_id))
+        conn.commit()
+    return dec_id
+
+
+def test_exposure_cap_counts_credit_already_granted_by_this_bank():
+    """Max 250,000 per loan, max 300,000 PLN total unsecured exposure, including this bank's own loans."""
+    rng = random.Random(41)
+    from backend import liabilities as L
+    while True:
+        pesel = generate_pesel(rng, 30, 50)
+        if not L.generate(pesel)["items"]:          # no bureau debts: only this bank's loan counts
+            break
+    ident = {**generate_identity(), "pesel": pesel}
+    _approved_in_this_bank(ident)
+    r, ident = new_app(ident=ident, scenario=None, amount=100_000, term_months=120, declared_net=30_000)
+    assert r.status_code == 200, r.text
+    dec_id = r.json()["decision_id"]
+    upload_required(dec_id, ident)
+    res = client.post(f"/client/applications/{dec_id}/submit", json=ident).json()
+    case = client.get(f"/decisions/{dec_id}").json()
+    af = [x for x in case["policy"]["rules"] if x["code"] == "AF_005"][0]
+    assert af["result"] == "FAIL", af                      # 100,000 + ~249,000 already granted here
+    assert res["status"] != "APPROVED" and case["final_decision"] != "APPROVE"
+
+
+def test_exposure_cap_is_never_bypassed():
+    from backend.policy import evaluate
+    r, ident = new_app(scenario=None, amount=100_000, term_months=120, declared_net=30_000)
+    dec_id = r.json()["decision_id"]
+    from backend.db import get_conn
+    with get_conn() as conn:
+        dossier = json.loads(conn.execute("SELECT application_json FROM decisions WHERE id = ?", (dec_id,)).fetchone()["application_json"])
+    dossier["income"]["verified_net"] = dossier["income"]["declared_net"]
+    dossier["bureau"]["loans"] = list(dossier["bureau"].get("loans") or []) + [{"id": "X", "type": "CASH_LOAN", "balance": 280_000, "instalment": 500}]
+    dossier["flags"] = {"bypass": True}
+    res = evaluate(dossier, "FULL")
+    assert any(x["code"] == "AF_005" and x["result"] == "FAIL" for x in res["rules"])
+    assert res["outcome"] == "REJECT"

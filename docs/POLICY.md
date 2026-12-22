@@ -229,7 +229,7 @@ Three segment families, each with **two tiers** — a higher and a lower maximum
 | **Beta low** | 488 – 529 | ≤ 12.5 % | **25,000** | 30,000 | 0.5 | 0.8 | 40 % | 10,000 |
 | *below Beta low* | < 488 | > 12.5 % | — | — | — | — | — | **REJECT RS_001** |
 
-¹ All unsecured debt after the new loan (existing loans + credit limits + new amount). Bank-wide maximum: **300,000 PLN**.
+¹ All unsecured debt after the new loan (existing loans + credit limits + new amount), including credit this bank already granted the client (remaining loan balance, card / overdraft limit), which the bureau report may not yet show. Bank-wide maximum: **300,000 PLN**; it is never exceeded, also not through a bypass exception.
 Amounts in PLN. "STP up to" = the largest amount approved without a human (above it → TR_002).
 
 **Thin file** (no BIK history): best possible segment is **Alpha low**; TR_004 for an amount or credit limit above 5,000 PLN, any product.
