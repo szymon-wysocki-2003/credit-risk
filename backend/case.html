@@ -20,6 +20,8 @@
   .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
   tr.cons td { background: var(--sel); }
   .tscroll { overflow-x: auto; } .tscroll .t td, .tscroll .t th { white-space: nowrap; }
+  .doc { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .doc-act { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   @media (max-width: 700px) { .adj { grid-template-columns: 1fr; } }
   .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; }
   @media (max-width: 1000px) { .grid2 { grid-template-columns: 1fr; } }
@@ -195,16 +197,20 @@ function render() {
         ${kpi('Risk (internal PD)', 'gauge', pct(sc.pd_internal, 2), `score ${sc.internal_score ?? '—'}`)}
       </div>
       ${canAdjust ? `<section class="card" id="adjust"></section>` : ''}
+      ${c.product_type === 'CONSOLIDATION' ? '<section class="card" id="s-liab"></section>' : ''}
       <div class="cgrid">
-        <section class="card" id="s-afford"></section>
+        <div class="ccol">
+          <section class="card" id="s-afford"></section>
+          <section class="card" id="s-model"></section>
+        </div>
         <div class="ccol">
           <section class="card" id="s-client"></section>
           <section class="card" id="s-rules"></section>
-          <div class="cpair"><section class="card" id="s-model"></section><section class="card" id="s-docs"></section></div>
+          <section class="card" id="s-docs"></section>
           <section class="card" id="s-account"></section>
         </div>
       </div>
-      <section class="card" id="s-liab"></section>
+      ${c.product_type !== 'CONSOLIDATION' ? '<section class="card" id="s-liab"></section>' : ''}
       <section class="card" id="s-history"></section>
     </div>
     <aside class="card dec" id="dec"></aside>
@@ -439,20 +445,21 @@ function renderTab(TAB, el) {
     api(`/decisions/${c.id}/scorecard`).then((d) => {
       $('sc').className = '';
       $('sc').innerHTML = `<p style="margin:0 0 6px">${d.score} points → PD ${pct(d.pd, 2)} <span class="mut">(ML model ${pct(d.champion_pd, 2)}). Fewer points = higher risk; every ${d.pdo} points doubles the odds of repayment.</span></p>
-        <table class="t"><thead><tr><th>Feature</th><th class="num">Value</th><th class="num">Points</th></tr></thead><tbody>
-        ${d.points.map((x) => `<tr><td>${esc(x.description)}</td><td class="num">${x.value == null ? '<span class="mut">not provided</span>' : esc(x.value)}</td><td class="num"><b>${x.points}</b> <span class="mut">(${x.min_points}–${x.max_points})</span></td></tr>`).join('')}</tbody></table>`;
+        <details><summary class="mut">Points per feature (${d.points.length})</summary><table class="t"><thead><tr><th>Feature</th><th class="num">Value</th><th class="num">Points</th></tr></thead><tbody>
+        ${d.points.map((x) => `<tr><td>${esc(x.description)}</td><td class="num">${x.value == null ? '<span class="mut">not provided</span>' : esc(x.value)}</td><td class="num"><b>${x.points}</b> <span class="mut">(${x.min_points}–${x.max_points})</span></td></tr>`).join('')}</tbody></table></details>`;
     }).catch((e) => { if ($('sc')) $('sc').textContent = e.message; });
   } else if (TAB === 'docs') {
     const d = c.documents || { required: [], documents: [] };
     const canRev = c.status === 'IN_REVIEW' && c.assigned_to === ME;
     const B = { VERIFIED: 'b-ok', REJECTED: 'b-bad', PENDING: 'b-w' };
     el.innerHTML = `${canRev ? '' : '<p class="mut" style="margin:0 0 8px">Claim the case to verify documents.</p>'}
-      <table class="t"><thead><tr><th>Document</th><th>File</th><th>Status</th><th></th></tr></thead><tbody>
-      ${d.documents.length ? d.documents.map((x) => `<tr><td>${esc(x.doc_type_label || x.doc_type)}<div class="mut" style="font-size:12px">uploaded ${esc(x.uploaded_at)}</div></td>
-        <td><a class="lnk" href="/documents/${x.id}/file" target="_blank" rel="noopener">${esc(x.original_filename)}</a></td>
-        <td><span class="badge ${B[x.review_status] || ''}">${esc(x.review_status)}</span>${x.review_reason ? `<div class="mut" style="font-size:12px">${esc(x.review_reason)}</div>` : ''}</td>
-        <td style="white-space:nowrap">${canRev && x.review_status === 'PENDING' ? `<button class="btn" data-rev="VERIFIED" data-doc="${x.id}">Verify</button> <button class="btn" data-rev="REJECTED" data-doc="${x.id}">Reject</button>` : ''}</td></tr>`).join('')
-        : '<tr><td colspan="4" class="mut">No documents uploaded.</td></tr>'}</tbody></table>
+      <div class="docs">${d.documents.length ? d.documents.map((x) => `<div class="doc">
+        <div><b>${esc(x.doc_type_label || x.doc_type)}</b><div class="mut" style="font-size:12px">uploaded ${esc(x.uploaded_at)}</div>
+          <a class="lnk" style="overflow-wrap:anywhere" href="/documents/${x.id}/file" target="_blank" rel="noopener">${esc(x.original_filename)}</a></div>
+        <div class="doc-act"><span class="badge ${B[x.review_status] || ''}">${esc(x.review_status)}</span>
+          ${canRev && x.review_status === 'PENDING' ? `<button class="btn" data-rev="VERIFIED" data-doc="${x.id}">Verify</button> <button class="btn" data-rev="REJECTED" data-doc="${x.id}">Reject</button>` : ''}
+          ${x.review_reason ? `<div class="mut" style="font-size:12px;width:100%">${esc(x.review_reason)}</div>` : ''}</div></div>`).join('')
+        : '<p class="mut">No documents uploaded.</p>'}</div>
       <p class="mut" style="font-size:12px">Required: ${d.required.map((r) => esc(r.label)).join(', ') || 'none'}.</p><div class="err" id="doc-err"></div>`;
     el.querySelectorAll('[data-rev]').forEach((b) => b.onclick = async () => {
       let reason = '';
