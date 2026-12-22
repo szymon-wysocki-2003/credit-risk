@@ -792,11 +792,15 @@ $('b-submit').onclick = async () => {
   } catch (e) { $('e-docs').textContent = e.message; btn.disabled = false; }
 };
 
+let answering = false;   // a double click answers the offer once
 async function offerAction(action) {
+  if (answering) return;
+  answering = true;
   try {
     await api(`/client/applications/${cur.id}/offer`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pesel: cur.pesel, id_number: cur.id_number, action }) });
     await refresh();
   } catch (e) { alert(e.message); }
+  finally { answering = false; }
 }
 
 function renderResult(s) {
