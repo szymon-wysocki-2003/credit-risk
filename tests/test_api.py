@@ -1129,3 +1129,24 @@ def test_liabilities_need_the_id_card_of_a_known_client():
     body = {"pesel": ident["pesel"], "id_number": other, "bik_consent": True}
     assert client.post("/client/liabilities", json=body).status_code == 409
     assert client.post("/client/liabilities", json={**body, "id_number": ident["id_number"]}).status_code == 200
+
+
+def test_resubmit_after_a_document_request_needs_a_file_or_an_explanation():
+    dec_id, ident = _submitted_case()
+    client.post(f"/decisions/{dec_id}/claim", json={"analyst": "analyst_1"})
+    req = {"analyst": "analyst_1", "doc_types": ["TAX_RETURN"], "message": "Please add last year PIT."}
+    assert client.post(f"/decisions/{dec_id}/request-documents", json=req).status_code == 200
+    q = {"pesel": ident["pesel"], "id_number": ident["id_number"]}
+    view = client.get(f"/client/applications/{dec_id}", params=q).json()
+    assert [(x["doc_type"], x["provided"]) for x in view["requested"]] == [("TAX_RETURN", False)]
+    assert client.post(f"/client/applications/{dec_id}/submit", json=ident).status_code == 422   # nothing new
+    assert upload(dec_id, ident, "TAX_RETURN").status_code == 200
+    view = client.get(f"/client/applications/{dec_id}", params=q).json()
+    assert view["requested"][0]["provided"] is True
+    assert client.post(f"/client/applications/{dec_id}/submit", json=ident).json()["status"] == "IN_REVIEW"
+    # a second request answered with an explanation in the chat instead of a file
+    assert client.post(f"/decisions/{dec_id}/request-documents", json=req).status_code == 200
+    assert client.post(f"/client/applications/{dec_id}/submit", json=ident).status_code == 422
+    msg = {**ident, "sender_role": "CLIENT", "body": "I file my taxes jointly, the PIT is with my spouse."}
+    assert client.post(f"/client/applications/{dec_id}/messages", json=msg).status_code == 200
+    assert client.post(f"/client/applications/{dec_id}/submit", json=ident).json()["status"] == "IN_REVIEW"

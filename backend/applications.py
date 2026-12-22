@@ -378,6 +378,18 @@ def submit_documents(decision_id: int, payload: ClientIdentity):
         conn.execute("BEGIN IMMEDIATE")   # a double submit evaluates the application once
         row = load_owned_application(conn, decision_id, payload.pesel, payload.id_number)
         if row["status"] == "WAITING_FOR_ADDITIONAL_DOCUMENTS":
+            # something new must come back: a requested file, or the client's explanation in the chat
+            asked = json.loads(row["docs_requested_json"]) if row["docs_requested_json"] else {}
+            wanted = asked.get("doc_types") or []
+            marks = ",".join("?" * len(wanted))
+            new_file = conn.execute(
+                "SELECT 1 FROM documents WHERE decision_id = ? AND id > ?" + (f" AND doc_type IN ({marks})" if wanted else ""),
+                (decision_id, asked.get("after_document_id", 0), *wanted)).fetchone()
+            note = conn.execute("SELECT 1 FROM case_messages WHERE decision_id = ? AND id > ? AND sender_role IN ('CLIENT', 'ADVISOR')",
+                                (decision_id, asked.get("after_message_id", 0))).fetchone()
+            if not new_file and not note:
+                raise HTTPException(status_code=422, detail="Upload at least one of the requested documents, "
+                                                            "or explain in the messages below why you cannot.")
             ts = now_utc()
             conn.execute("UPDATE decisions SET status = 'IN_REVIEW', docs_resubmitted_at = ? WHERE id = ?", (ts, decision_id))
             add_message(conn, decision_id, "System", "SYSTEM", "Applicant submitted additional documents; case returned to the analyst.")

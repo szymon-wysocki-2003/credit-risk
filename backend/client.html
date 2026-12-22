@@ -322,7 +322,7 @@
     <p class="mut" id="docs-status"></p>
     <div id="psd2-note" class="psd2-note" role="status" hidden></div>
     <table>
-      <thead><tr><th>Required document</th><th>Status</th></tr></thead>
+      <thead><tr><th id="req-head">Required document</th><th>Status</th></tr></thead>
       <tbody id="req-body"></tbody>
     </table>
     <div class="row">
@@ -859,7 +859,11 @@ async function refresh() {
     const lbl = s.docs_requested_types.map((t) => META.types[t] || t).join(', ');
     $('docs-status').textContent += ` Requested at ${s.docs_requested_at} UTC` + (lbl ? `: ${lbl}.` : '.');
   }
-  $('req-body').innerHTML = s.required.length ? s.required.map((c) => `
+  $('req-head').textContent = waiting && s.requested.length ? 'Requested by the analyst' : 'Required document';
+  if (waiting && s.requested.length) $('req-body').innerHTML = s.requested.map((c) => `
+    <tr><td>${esc(c.label)}</td>
+      <td><span class="badge ${c.provided ? 'PENDING' : 'MISSING'}">${c.provided ? 'UPLOADED' : 'REQUESTED'}</span></td></tr>`).join('');
+  else $('req-body').innerHTML = s.required.length ? s.required.map((c) => `
     <tr><td>${esc(c.label)}</td>
       <td><span class="badge ${c.review_status}">${esc(c.review_status)}</span></td></tr>`).join('')
     : '<tr><td colspan="2" class="mut">No documents required: your income was confirmed from your bank data. Send the application for assessment.</td></tr>';

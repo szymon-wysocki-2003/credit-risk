@@ -65,6 +65,10 @@ def client_flag_state(conn: sqlite3.Connection, client_id: Optional[int]) -> Dic
     return {"blacklisted": blacklisted, "bypass": bypass and not blacklisted}
 
 
+def _last_id(conn: sqlite3.Connection, table: str, decision_id: int) -> int:
+    return int(conn.execute(f"SELECT COALESCE(MAX(id), 0) FROM {table} WHERE decision_id = ?", (decision_id,)).fetchone()[0])
+
+
 def add_message(conn: sqlite3.Connection, decision_id: int, sender: str, role: str, body: str) -> None:
     conn.execute(
         "INSERT INTO case_messages (decision_id, sender, body, created_at, sender_role) VALUES (?, ?, ?, ?, ?)",
@@ -228,7 +232,10 @@ def request_additional_documents(decision_id: int, payload: DocumentRequest):
         cur = conn.execute(
             "UPDATE decisions SET status = ?, docs_requested_at = ?, docs_requested_json = ? "
             "WHERE id = ? AND status = 'IN_REVIEW' AND assigned_to = ?",
-            (WAITING_STATUS, ts, json.dumps({"doc_types": types, "message": msg, "analyst": payload.analyst}), decision_id,
+            (WAITING_STATUS, ts, json.dumps({"doc_types": types, "message": msg, "analyst": payload.analyst,
+                                         # what the client had sent before the request: later files / messages are new
+                                         "after_document_id": _last_id(conn, "documents", decision_id),
+                                         "after_message_id": _last_id(conn, "case_messages", decision_id)}), decision_id,
              payload.analyst),
         )
         if cur.rowcount != 1:

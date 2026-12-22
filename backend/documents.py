@@ -192,6 +192,16 @@ def document_checklist(employment_type: Optional[str], docs: List[Dict[str, Any]
     return out
 
 
+def requested_checklist(row: sqlite3.Row, docs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Documents of an analyst's request and whether each was uploaded after the request."""
+    import json as _json
+    req = _json.loads(row["docs_requested_json"]) if row["docs_requested_json"] else {}
+    after = req.get("after_document_id", 0)
+    return [{"doc_type": t, "label": DOCUMENT_TYPES.get(t, t),
+             "provided": any(d["doc_type"] == t and d["id"] > after for d in docs)}
+            for t in req.get("doc_types", [])]
+
+
 def documents_summary(conn: sqlite3.Connection, decision_id: int, employment_type: Optional[str]) -> Dict[str, Any]:
     import json as _json
     docs = list_documents(conn, decision_id)
@@ -325,7 +335,9 @@ def client_application_status(decision_id: int, pesel: str = Query(...), id_numb
             "product_type": row["product_type"], "amount": row["amount"], "term_months": row["term_months"],
             "decision": decision_view, "is_sample": bool(row["is_sample"]),
             "docs_requested_at": row["docs_requested_at"],
-            "docs_requested_types": (req or {}).get("doc_types", []), **summary}
+            "docs_requested_types": (req or {}).get("doc_types", []),
+            "requested": requested_checklist(row, summary["documents"]) if row["status"] == "WAITING_FOR_ADDITIONAL_DOCUMENTS" else [],
+            **summary}
 
 
 @router.get("/decisions/{decision_id}/documents", tags=["analyst"])
