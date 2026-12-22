@@ -187,3 +187,13 @@ def test_consolidated_card_leaves_declared_limits_too():
               "applicant.declared_limits": 10000}
     with_card = ev(**common, **{"bureau.loans": [card]})
     assert with_card["affordability"]["existing_instalments"] == 0          # 5 % of the closed limit no longer counts
+
+
+def test_mortgage_counts_in_instalments_not_in_unsecured_exposure():
+    mort = [{"id": "L1", "type": "MORTGAGE", "balance": 300000, "instalment": 1500}]
+    cash = [{"id": "L1", "type": "CASH_LOAN", "balance": 300000, "instalment": 1500}]
+    common = {"income.declared_net": 12000, "income.verified_net": 12000}
+    m = ev(**common, **{"bureau.loans": mort})["affordability"]
+    c = ev(**common, **{"bureau.loans": cash})["affordability"]
+    assert m["existing_instalments"] == c["existing_instalments"] == 1500         # DSTI: same burden
+    assert m["requested"]["dti"] < c["requested"]["dti"]                          # exposure: mortgage left out
