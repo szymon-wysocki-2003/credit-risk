@@ -62,7 +62,10 @@ All rates stay within the statutory maximum (14.5 %, Policy Appendix E).
 - Sandbox scenarios with their own bureau loans keep those (the case card says so).
 
 ## Demo identities (fictional, valid checksums)
-Type them in the client portal (or use any generated identity). Balances are as of 2026-12 and move month by month.
+The portal does not let you type personal data (the sample button fills it; on a consolidation it draws a client with debts).
+Use these with the API, e.g. `POST /client/liabilities {"pesel": ..., "id_number": ..., "bik_consent": true}`; in the portal the
+no-debt screens appear when the sample is drawn on another product and you then switch to Consolidation.
+Balances are as of 2026-12 and move month by month.
 
 | Case | PESEL | ID card | Open debts |
 |---|---|---|---|
