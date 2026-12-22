@@ -1101,7 +1101,7 @@ Amounts in PLN. "STP up to" = the largest amount approved without a human (above
 </table>
 <p>For <strong>consolidation</strong>, debts being repaid are removed from EDS and ED.</p>
 <p><strong>Consolidation choice (client portal, stage 1).</strong> After authorizing the BIK check on that screen, the client sees their open liabilities from the bureau report — type, remaining amount, instalment, remaining term — and ticks the ones the new loan repays; they never see the payment history, delays or the score. Rules, enforced by the API:
-- at least one debt; only debts of this client; a <strong>mortgage cannot be consolidated</strong> (secured on property);
+- at least one debt (an application without a choice is refused at once with 422, before documents); only debts of this client; a <strong>mortgage cannot be consolidated</strong> (secured on property);
 - the loan amount must cover the chosen balances (the rest is extra cash for the client);
 - a chosen card / overdraft is repaid and <strong>closed</strong>: its limit leaves EDS and exposure;
 - the analyst may cut the amount (4.3b) but never below the chosen balances; the engine makes no counter-offer below them either.</p>
