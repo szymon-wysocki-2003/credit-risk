@@ -16,7 +16,7 @@ Every step is recorded in an append-only audit log.
 | Component | Where | What it does |
 |---|---|---|
 | **Client portal** | `/client` (`backend/client.html`) | Application form (identity, product, income, household, consents); document upload; shows the decision, counter-offer (accept / decline / ask for review) and the chat with the bank. |
-| **Queue** | `/panel` (`backend/panel.html`) | Analyst status; risk analyst: *My cases* and *Waiting for an analyst* (oldest first); risk approver: *For my approval*; column *What is needed* says what blocks each case; *Claim next*; *Generate 30 sample applications*. |
+| **Queue** | `/panel` (`backend/panel.html`) | Analyst status; risk analyst: *My cases* and *Waiting for an analyst* (oldest first); risk approver: *My cases* and *For my approval and waiting cases* (filters: for my approval / new cases); column *What is needed* says what blocks each case; *Claim next*; *Generate 30 sample applications*. |
 | **Case** | `/case?id=` (`backend/case.html`) | One application on one screen, in cards. Top: engine recommendation, why (plain language), *Before you can approve*, and six key-figure cards (amount, instalment, DSTI with its limit bar, income used, money left, PD). *Adjust terms*: amount and term sliders with a live recalculation of instalment, DSTI, DTI, LTI and who approves (Part II, 4.3b). Right: sticky decision panel — *Recommend approval*, Reject (with the basic reason the client sees), Ask for documents, Return to queue; the risk approver sees *Approve*, *Reject* and *Return to the analyst* on recommended cases. Cards: Affordability, Client & employer (incl. blacklist / bypass), Rules (failed rules; all on demand), Model (PD, ML drivers, challenger scorecard), Documents (verify / reject), Account (behaviour), Notes & history (internal notes, chat, audit). |
 | **Quality control / Dashboard** | `/qc`, `/dashboard` | QC sample of automatic decisions; portfolio figures with definitions and n. |
 | **Navigation** | `backend/nav.js` | Same left menu on every analyst page: Queue · Case · Quality control · Dashboard, plus *Signed in as* (user switch) and theme. |
@@ -61,9 +61,9 @@ Every step is recorded in an append-only audit log.
 | User (demo) | Role | Can approve total exposure up to |
 |---|---|---|
 | `analyst_1` | Risk analyst | analyses all manual cases; recommends approval for any amount; may cut the amount / shorten the term; rejects |
-| `approver_1` | Risk approver | gives every approval; may also reject or return the case to the analyst; quality control |
+| `approver_1` | Risk approver | gives every approval; may reject or return a recommendation to the analyst; may also claim, analyse and decide a case alone; quality control |
 
- The approver never analyses the case they approve, so every approval is seen by two people. The system blocks approval when documents are not verified.
+ An analyst's case is always seen by two people (analyst recommends, approver approves); a case the approver analyses is decided by the approver alone. The system blocks approval when documents are not verified.
 
 ## 6. Glossary
 

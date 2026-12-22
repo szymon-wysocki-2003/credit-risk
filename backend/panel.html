@@ -103,9 +103,7 @@ function render() {
     myStatus = b.dataset.st; render();
   });
 
-  document.querySelector('#mine').closest('section').hidden = IS_APPROVER;
-  $('pool-h').textContent = IS_APPROVER ? 'For my approval' : 'Waiting for an analyst';
-  $('claim-next').hidden = IS_APPROVER;
+  $('pool-h').textContent = IS_APPROVER ? 'For my approval and waiting cases' : 'Waiting for an analyst';
   $('mine-ico').innerHTML = ICON('file'); $('pool-ico').innerHTML = ICON('inbox');
   const K = (l, ic, v, sub) => `<div class="kpi"><div class="kpi-top"><span>${l}</span>${ICON(ic)}</div><div class="kpi-val">${v}</div><small>${sub}</small></div>`;
   const today = new Date().toISOString().slice(0, 10);
@@ -124,8 +122,8 @@ function render() {
     <td class="sub">${esc(STATUS_TXT[d.status] || d.status)}</td><td style="text-align:right"><a class="btn btn-pri" href="/case?id=${d.id}">Open</a></td></tr>`).join('')
     : '<tr><td colspan="6" class="mut">No cases yet — claim one below.</td></tr>';
 
-  const free = items.filter((d) => IS_APPROVER ? d.status === 'AWAITING_SECOND_APPROVAL' : d.status === 'NEW').sort((a, b) => a.id - b.id);
-  const F = IS_APPROVER ? { ALL: ['All', () => true] }
+  const free = items.filter((d) => d.status === 'NEW' || (IS_APPROVER && d.status === 'AWAITING_SECOND_APPROVAL')).sort((a, b) => a.id - b.id);
+  const F = IS_APPROVER ? { ALL: ['All', () => true], APPR: ['For my approval', (d) => d.status === 'AWAITING_SECOND_APPROVAL'], NEW: ['New cases', (d) => d.status === 'NEW'] }
     : { ALL: ['All', () => true] };
   $('filters').innerHTML = Object.entries(F).map(([k, [l, f]]) => `<button class="${filter === k ? 'on' : ''}" data-f="${k}">${l} (${free.filter(f).length})</button>`).join('');
   document.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { filter = b.dataset.f; render(); });

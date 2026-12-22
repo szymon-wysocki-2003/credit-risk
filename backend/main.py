@@ -447,8 +447,8 @@ def get_decision(decision_id: int):
 
 @app.post("/decisions/claim-next")
 def claim_next(payload: ClaimNextRequest):
-    if C.USERS.get(payload.analyst) != C.ANALYST:
-        raise HTTPException(status_code=403, detail="Only analysts claim cases; the approver decides on analyst recommendations.")
+    if payload.analyst not in C.USERS:
+        raise HTTPException(status_code=403, detail="Unknown user.")
     with get_conn() as conn:
         conn.execute("BEGIN IMMEDIATE")
         if payload.decision and payload.decision.upper() != "ALL":
@@ -498,9 +498,9 @@ def claim_decision(decision_id: int, payload: ClaimRequest):
         if not row:
             conn.rollback()
             raise HTTPException(status_code=404, detail=f"Application #{decision_id} not found")
-        if C.USERS.get(payload.analyst) != C.ANALYST:
+        if payload.analyst not in C.USERS:
             conn.rollback()
-            raise HTTPException(status_code=403, detail="Only analysts claim cases; the approver decides on analyst recommendations.")
+            raise HTTPException(status_code=403, detail="Unknown user.")
         if row["status"] not in ("NEW", "ESCALATED"):
             conn.rollback()
             raise HTTPException(
@@ -584,8 +584,10 @@ def resolve_decision(decision_id: int, payload: ResolveRequest):
             return serialize_decision(updated)
         if second and action not in ("APPROVE", "REJECT"):
             raise HTTPException(status_code=422, detail="Risk approver: APPROVE, REJECT or RETURN to the analyst.")
-        if not second and C.USERS.get(payload.analyst) != C.ANALYST:
-            raise HTTPException(status_code=403, detail="The approver decides only on cases recommended by an analyst.")
+        if not second and payload.analyst not in C.USERS:
+            raise HTTPException(status_code=403, detail="Unknown user.")
+        if not second and row["status"] == "IN_REVIEW" and row["assigned_to"] != payload.analyst:
+            raise HTTPException(status_code=409, detail=f"The case is assigned to {row['assigned_to']}.")
         if action == "ESCALATE":
             raise HTTPException(status_code=422, detail="There is no escalation: APPROVE sends the case to the approver when it is above your authority.")
         else:
@@ -617,7 +619,7 @@ def resolve_decision(decision_id: int, payload: ResolveRequest):
                 summ = documents_summary(conn, decision_id, row["employment_type"])
                 if summ["required"] and not summ["all_required_verified"]:
                     raise HTTPException(status_code=409, detail="All required documents must be VERIFIED before approval.")
-                if not second:   # every analyst approval is a recommendation; the risk approver gives consent
+                if not second and level < C.APPROVER:   # a risk analyst only recommends; the risk approver approves
                     conn.execute("""UPDATE decisions SET status = 'AWAITING_SECOND_APPROVAL', recommended_by = ?, recommended_at = ?,
                                     analyst_note = ?, assigned_to = NULL WHERE id = ?""",
                                  (payload.analyst, now_utc(), note or None, decision_id))

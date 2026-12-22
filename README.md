@@ -32,7 +32,7 @@ Client / advisor ──POST /client/applications──▶ PRE-SCREEN (Layers 0-2
         └─ REJECT ─────────────────────▶ AUTO_REJECTED (reason code + GDPR art. 22 notice)
 ```
 
-Two roles: the **risk analyst** recommends (any amount) or rejects; the **risk approver** gives every approval, or rejects, or returns the case to the analyst. Every required document must be `VERIFIED`.
+Two roles: the **risk analyst** recommends (any amount) or rejects; the **risk approver** gives every approval, or rejects, or returns the case to the analyst, and may also analyse and decide a case alone. Every required document must be `VERIFIED`.
 
 Required documents (configured in `policy.py`; bank statements are not required when PSD2/AIS succeeds; ZUS certificate added for cash salary or short tenure; debt statement for consolidation):
 

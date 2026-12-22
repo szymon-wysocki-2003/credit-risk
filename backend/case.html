@@ -127,7 +127,7 @@ function blockers(c) {
   const p = c.policy || {}, d = c.documents || { required: [] };
   const req = c.required_authority || p.required_authority || 1;
   const out = [];
-  if (c.status === 'NEW') out.push(IS_APPROVER ? 'An analyst has to analyse this case first.' : 'Claim the case to work on it.');
+  if (c.status === 'NEW') out.push('Claim the case to work on it.');
   if (c.status === 'IN_REVIEW' && c.assigned_to !== ME) out.push(`Assigned to ${c.assigned_to}.`);
   const ver = d.required.filter((x) => x.review_status === 'VERIFIED').length;
   if (d.required.length && ver < d.required.length) out.push(`Verify documents: ${ver} of ${d.required.length} verified (Documents card).`);
@@ -136,7 +136,7 @@ function blockers(c) {
 
 function needsApprover(c) {
   const p = c.policy || {};
-  return true;   // retail-2.4: every approval is given by the risk approver
+  return !IS_APPROVER;   // a risk analyst recommends; the risk approver approves (also cases they analyse)
   return out;
 }
 
@@ -161,7 +161,7 @@ function render() {
   const docsTodo = (c.documents?.required || []).filter((x) => x.review_status !== 'VERIFIED').length;
   const failRules = (p.rules || []).filter((r) => !['PASS', 'INFO', 'SKIP'].includes(r.result)).length;
   const dstiShare = a.dsti_limit ? Math.min(100, 100 * (req.dsti || 0) / a.dsti_limit) : 0;
-  const canAdjust = c.status === 'IN_REVIEW' && c.assigned_to === ME && !IS_APPROVER && c.policy?.affordability;
+  const canAdjust = c.status === 'IN_REVIEW' && c.assigned_to === ME && c.policy?.affordability;
   $('body').innerHTML = `<div class="grid2">
     <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
       <section class="card">
@@ -405,7 +405,7 @@ function renderDecision() {
       <p class="mut" style="margin:0">by ${esc(c.decided_by === 'ENGINE' ? 'the engine (automatic)' : c.decided_by || '—')}${c.recommended_by ? `, recommended by ${esc(c.recommended_by)}` : ''} · ${esc(c.decided_at || '')}</p>
       ${c.analyst_note ? `<p style="margin:0">“${esc(c.analyst_note)}”</p>` : ''}
       ${c.client_reason ? `<p class="mut" style="margin:0">Reason given to the client: ${esc(REJECT_REASONS[c.client_reason] || c.client_reason)}</p>` : ''}`;
-  } else if (c.status === 'NEW' && !IS_APPROVER) {
+  } else if (c.status === 'NEW') {
     html += `<p class="mut" style="margin:0">This case is waiting in the queue.</p>
       <button class="btn btn-pri" id="claim">Claim this case</button>`;
   } else if (!canAct) {
@@ -414,7 +414,7 @@ function renderDecision() {
   } else {
     const toApprover = !second && needsApprover(c);
     html += `${second ? `<div class="block"><b>For your approval</b><br>${esc(c.recommended_by)} recommends approval${c.analyst_note ? `: “${esc(c.analyst_note)}”` : ''}.</div>`
-      : `<p class="mut" style="margin:0;font-size:12px">You recommend; the <b>risk approver</b> gives the approval. Rejections are yours.</p>`}
+      : `<p class="mut" style="margin:0;font-size:12px">${IS_APPROVER ? 'You analysed this case: as risk approver you approve or reject it yourself.' : 'You recommend; the <b>risk approver</b> gives the approval. Rejections are yours.'}</p>`}
       <div class="row-btns"><button class="btn btn-pri" id="act-approve">${second ? 'Approve' : toApprover ? 'Recommend approval' : 'Approve'}</button><button class="btn" id="act-reject" style="border-color:var(--bfg);color:var(--bfg)">Reject</button></div>
       <div id="rej-box" ${pendingReject ? '' : 'hidden'} style="display:${pendingReject ? 'flex' : 'none'};flex-direction:column;gap:6px">
         <label class="mut" for="rej-reason">Reason the client will see</label>

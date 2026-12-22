@@ -247,10 +247,9 @@ def test_doa_and_document_gate():
     dec_id = r.json()["decision_id"]
     upload_required(dec_id, ident)
     assert client.post(f"/client/applications/{dec_id}/submit", json=ident).json()["status"] == "NEW"
-    # only analysts claim; the approver decides on recommendations
-    assert client.post(f"/decisions/{dec_id}/claim", json={"analyst": "approver_1"}).status_code == 403
     client.post(f"/decisions/{dec_id}/claim", json={"analyst": "analyst_1"})
-    assert client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "approver_1", "action": "APPROVE"}).status_code == 403
+    assert client.post(f"/decisions/{dec_id}/claim", json={"analyst": "approver_1"}).status_code == 409    # already taken
+    assert client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "approver_1", "action": "APPROVE"}).status_code == 409
     assert client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "analyst_1", "action": "ESCALATE"}).status_code == 422
     # documents first
     assert client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "analyst_1", "action": "APPROVE"}).status_code == 409
@@ -420,3 +419,12 @@ def test_approver_can_approve_reject_or_return_any_recommendation():
     assert r["status"] == "DECIDED" and r["final_decision"] == "REJECT" and r["decided_by"] == "approver_1"
     events = [e["action"] for e in client.get(f"/decisions/{dec_id}/audit").json()["items"]]
     assert "RECOMMENDATION_RETURNED" in events
+
+
+def test_approver_can_analyse_and_approve_alone():
+    dec_id, ident = _manual_case(scenario="FOREIGN_GEO")
+    assert client.post(f"/decisions/{dec_id}/claim", json={"analyst": "approver_1"}).status_code == 200
+    for doc in client.get(f"/decisions/{dec_id}/documents").json()["documents"]:
+        client.post(f"/documents/{doc['id']}/review", json={"status": "VERIFIED"})
+    r = client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "approver_1", "action": "APPROVE", "note": "Own analysis"}).json()
+    assert r["status"] == "DECIDED" and r["final_decision"] == "APPROVE" and r["decided_by"] == "approver_1" and r["recommended_by"] is None

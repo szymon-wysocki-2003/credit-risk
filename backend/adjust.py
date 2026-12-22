@@ -49,8 +49,8 @@ def adjust_terms(decision_id: int, payload: AdjustRequest):
         row = conn.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail=f"Application #{decision_id} not found")
-        if C.USERS.get(payload.analyst) != C.ANALYST:
-            raise HTTPException(status_code=403, detail="Only the analyst working on the case can change the terms.")
+        if payload.analyst not in C.USERS:
+            raise HTTPException(status_code=403, detail="Unknown user.")
         if row["status"] != "IN_REVIEW" or row["assigned_to"] != payload.analyst:
             raise HTTPException(status_code=409, detail="Claim the case first: only the assigned analyst can change the terms.")
         if not row["application_json"]:

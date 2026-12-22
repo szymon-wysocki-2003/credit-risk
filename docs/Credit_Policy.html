@@ -50,7 +50,7 @@ pre code { background: none; }
 <tr>
 <td><strong>Queue</strong></td>
 <td><code>/panel</code> (<code>backend/panel.html</code>)</td>
-<td>Analyst status; risk analyst: <em>My cases</em> and <em>Waiting for an analyst</em> (oldest first); risk approver: <em>For my approval</em>; column <em>What is needed</em> says what blocks each case; <em>Claim next</em>; <em>Generate 30 sample applications</em>.</td>
+<td>Analyst status; risk analyst: <em>My cases</em> and <em>Waiting for an analyst</em> (oldest first); risk approver: <em>My cases</em> and <em>For my approval and waiting cases</em> (filters: for my approval / new cases); column <em>What is needed</em> says what blocks each case; <em>Claim next</em>; <em>Generate 30 sample applications</em>.</td>
 </tr>
 <tr>
 <td><strong>Case</strong></td>
@@ -219,11 +219,11 @@ pre code { background: none; }
 <tr>
 <td><code>approver_1</code></td>
 <td>Risk approver</td>
-<td>gives every approval; may also reject or return the case to the analyst; quality control</td>
+<td>gives every approval; may reject or return a recommendation to the analyst; may also claim, analyse and decide a case alone; quality control</td>
 </tr>
 </tbody>
 </table>
-<p>The approver never analyses the case they approve, so every approval is seen by two people. The system blocks approval when documents are not verified.</p>
+<p>An analyst's case is always seen by two people (analyst recommends, approver approves); a case the approver analyses is decided by the approver alone. The system blocks approval when documents are not verified.</p>
 <h2>6. Glossary</h2>
 <table>
 <thead>
@@ -308,7 +308,7 @@ pre code { background: none; }
 </tbody>
 </table><h1>Part II — Retail Credit Policy</h1>
 <p><strong>Scope:</strong> unsecured retail lending — cash loan, consolidation loan, overdraft, credit card, 0% instalment loan, BNPL.
-<strong>Version:</strong> <code>retail-2.4</code> (<strong>2.4:</strong> two roles only — the <em>risk analyst</em> analyses and issues a <strong>recommendation for any amount</strong>, the <em>risk approver</em> gives <strong>every approval</strong> (or rejects, or returns the case to the analyst) and runs quality control; no escalation chain; the analyst may <strong>cut the amount or shorten the term</strong> (re-evaluated by the engine, audited); client portal stage 1 starts with the <strong>product choice</strong> and an amount / term screen with the indicative offer (instalment, APRC, total to repay). <strong>2.3:</strong> minimum living cost for children: 1,100 PLN for the first dependent child and 300 PLN for each next one. <strong>2.2:</strong> analyst path with internal notes and four-eyes approval, basic rejection reason for analyst refusals, quality control of automatic decisions with a configurable sampling rate, portfolio dashboard. 2.0: <strong>Sigma / Alpha / Beta</strong> segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. <strong>2.1:</strong> affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
+<strong>Version:</strong> <code>retail-2.4</code> (<strong>2.4:</strong> two roles only — the <em>risk analyst</em> analyses and issues a <strong>recommendation for any amount</strong>, the <em>risk approver</em> gives <strong>every approval</strong> (or rejects, or returns the case to the analyst), may also analyse and decide cases alone, and runs quality control; no escalation chain; the analyst may <strong>cut the amount or shorten the term</strong> (re-evaluated by the engine, audited); client portal stage 1 starts with the <strong>product choice</strong> and an amount / term screen with the indicative offer (instalment, APRC, total to repay). <strong>2.3:</strong> minimum living cost for children: 1,100 PLN for the first dependent child and 300 PLN for each next one. <strong>2.2:</strong> analyst path with internal notes and four-eyes approval, basic rejection reason for analyst refusals, quality control of automatic decisions with a configurable sampling rate, portfolio dashboard. 2.0: <strong>Sigma / Alpha / Beta</strong> segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. <strong>2.1:</strong> affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
 <strong>Sources:</strong> Layers 0–2 adopted from the working specification (<code>docs/policy_L0_L2_source.pdf</code>); Layers 3–4 defined in this document.
 <strong>Engine:</strong> <code>backend/policy.py</code> (rules) + <code>backend/policy_config.py</code> (every parameter). Every number below has exactly one source in <code>policy_config.py</code>.</p>
 <p><strong>Design principles</strong></p>
@@ -1397,8 +1397,8 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 <tr>
 <td>2</td>
 <td><strong>Risk approver</strong></td>
-<td>Gives <strong>every approval</strong> of a manual case, whatever the amount. On each recommendation: <strong>approve</strong>, <strong>reject</strong> (basic reason for the client + note) or <strong>return to the analyst</strong> (note on what to check; the case goes back to the same analyst). Reviews the quality-control sample and sets its rate</td>
-<td>claim or analyse cases (keeps the two pairs of eyes separate)</td>
+<td>Gives <strong>every approval</strong> of a manual case, whatever the amount. On each recommendation: <strong>approve</strong>, <strong>reject</strong> (basic reason for the client + note) or <strong>return to the analyst</strong> (note on what to check; the case goes back to the same analyst). May also <strong>claim and analyse a case</strong> and then approve or reject it alone. Reviews the quality-control sample and sets its rate</td>
+<td>—</td>
 </tr>
 </tbody>
 </table>
