@@ -1002,3 +1002,13 @@ def test_second_approval_needs_the_approver():
 def test_status_change_needs_a_known_user():
     assert client.post("/analyst/status", json={"analyst": "ghost", "status_key": "break"}).status_code == 403
     assert client.post("/analyst/status", json={"analyst": "analyst_1", "status_key": "break"}).status_code == 200
+
+
+def test_only_the_holder_returns_a_case_to_the_queue():
+    dec_id, _ = _submitted_case()
+    client.post(f"/decisions/{dec_id}/claim", json={"analyst": "analyst_1"})
+    r = client.post(f"/decisions/{dec_id}/release", headers={"X-User": "approver_1"})
+    assert r.status_code == 409 and client.get(f"/decisions/{dec_id}").json()["assigned_to"] == "analyst_1"
+    assert client.post(f"/decisions/{dec_id}/release").status_code == 200                       # X-User: analyst_1
+    ev = [e for e in client.get(f"/decisions/{dec_id}/audit").json()["items"] if e["action"] == "CASE_RELEASED"]
+    assert ev and ev[-1]["actor"] == "analyst_1"

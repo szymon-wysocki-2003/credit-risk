@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import pandas as pd
 import xgboost as xgb
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -564,13 +564,16 @@ def claim_decision(decision_id: int, payload: ClaimRequest):
 
 
 @app.post("/decisions/{decision_id}/release")
-def release_decision(decision_id: int):
+def release_decision(decision_id: int, request: Request):
+    who = request.headers.get("x-user") or request.query_params.get("user")     # checked by the staff middleware
     with get_conn() as conn:
         row = conn.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail=f"Application #{decision_id} not found")
         if row["status"] != "IN_REVIEW":
             raise HTTPException(status_code=409, detail="Only IN_REVIEW applications can be returned to the queue.")
+        if row["assigned_to"] != who:
+            raise HTTPException(status_code=409, detail=f"The case is assigned to {row['assigned_to']}.")
 
         conn.execute(
             """
@@ -580,7 +583,7 @@ def release_decision(decision_id: int):
             """,
             (decision_id,),
         )
-        audit(conn, row["assigned_to"] or "unknown", 'ANALYST', 'CASE_RELEASED', decision_id)
+        audit(conn, who, 'ANALYST', 'CASE_RELEASED', decision_id)
         updated = conn.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone()
         conn.commit()
     return serialize_decision(updated)
