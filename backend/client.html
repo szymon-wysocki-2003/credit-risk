@@ -753,7 +753,8 @@ function renderResult(s) {
   } else if (s.status === 'OFFER_PENDING' && d.offer) {
     cls = 'r-w';
     $('offer-box').innerHTML = `<div class="result r-w"><b>Your offer.</b> We cannot grant ${pln(d.requested_amount)} for ${d.requested_term} months, but we can offer:
-      <div class="offer"><div class="mut">Amount<b>${pln(d.offer.amount)}</b></div><div class="mut">Term<b>${d.offer.term} months</b></div><div class="mut">Monthly instalment<b>${pln(d.offer.instalment)}</b></div></div></div>`;
+      <div class="offer"><div class="mut">Amount<b>${pln(d.offer.amount)}</b></div><div class="mut">Term<b>${d.offer.term} months</b></div><div class="mut">Monthly instalment<b>${pln(d.offer.instalment)}</b></div></div>
+      ${s.repays && s.repays.length ? `<div style="margin-top:8px">It still repays: ${s.repays.map((r) => `${esc(r.label)} ${pln(r.balance)}`).join(', ')}${d.offer.amount > s.repays.reduce((t, r) => t + (r.balance || 0), 0) ? `; the rest (${pln(d.offer.amount - s.repays.reduce((t, r) => t + (r.balance || 0), 0))}) is paid to you` : ''}.</div>` : ''}</div>`;
   } else if (['NEW', 'IN_REVIEW', 'ESCALATED', 'AWAITING_SECOND_APPROVAL', 'WAITING_FOR_ADDITIONAL_DOCUMENTS'].includes(s.status)) {
     cls = 'r-w';
   }
