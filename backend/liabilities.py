@@ -177,7 +177,7 @@ def bureau_fields(report: Dict[str, Any], consolidate_ids: Optional[List[str]] =
              for x in open_debts(report) if not x["revolving"]]
     # a card / overdraft chosen for consolidation is repaid and closed: its limit no longer counts
     limits = [x["limit"] for x in open_debts(report) if x["revolving"] and x["id"] not in sel]
-    repaid_rev = [{"id": x["id"], "type": x["type"], "balance": x["balance"], "instalment": 0.0,
+    repaid_rev = [{"id": x["id"], "type": x["type"], "balance": x["balance"], "instalment": 0.0, "limit": x["limit"],
                    "secured": False, "consolidate": True, "revolving_closed": True}
                   for x in open_debts(report) if x["revolving"] and x["id"] in sel]
     return {"loans": loans + repaid_rev, "revolving_limits": limits}

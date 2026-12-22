@@ -622,7 +622,9 @@ def _affordability(d, ctx: Ctx, seg: str) -> Dict[str, Any]:
     repaid = sum(float(l.get("instalment", 0)) for l in loans if consolidating and l.get("consolidate"))
     # a consolidation must still repay the chosen debts: no counter-offer below their balances
     floor_amt = max(pmin, float(math.ceil(sum(float(l.get("balance", 0)) for l in loans if consolidating and l.get("consolidate")))))
-    decl_limits = float(a.get("declared_limits") or 0)
+    # cards / overdrafts closed by the consolidation leave the client's declared limits too
+    closed_limits = sum(float(l.get("limit") or 0) for l in loans if consolidating and l.get("consolidate") and l.get("revolving_closed"))
+    decl_limits = max(0.0, float(a.get("declared_limits") or 0) - closed_limits)
     eds_declared = (max(0.0, float(a.get("declared_instalments") or 0) - repaid)
                     + C.REVOLVING_INSTALMENT_RATE * decl_limits)
     eds = max(eds_bureau, eds_declared)          # the higher of bureau and the client's declaration

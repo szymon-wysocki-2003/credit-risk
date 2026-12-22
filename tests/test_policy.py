@@ -178,3 +178,12 @@ def test_consolidation_counter_offer_never_below_the_debts_it_repays():
     r = ev(**{**over, "income.declared_net": 3500, "income.verified_net": 3500, "product.amount": 90000,
               "bureau.loans": [{"id": "L1", "balance": 80000, "instalment": 900, "consolidate": True}]})
     assert r["outcome"] == "REJECT" and r["decisive_code"] == "RS_003"
+
+
+def test_consolidated_card_leaves_declared_limits_too():
+    card = {"id": "L1", "type": "CREDIT_CARD", "balance": 9000, "instalment": 0.0, "limit": 10000,
+            "consolidate": True, "revolving_closed": True}
+    common = {"product.type": "CONSOLIDATION", "product.amount": 10000, "product.term_months": 60,
+              "applicant.declared_limits": 10000}
+    with_card = ev(**common, **{"bureau.loans": [card]})
+    assert with_card["affordability"]["existing_instalments"] == 0          # 5 % of the closed limit no longer counts
