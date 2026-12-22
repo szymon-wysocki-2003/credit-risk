@@ -230,6 +230,7 @@ function render() {
 
 // ---- Liabilities & BIK-style history (staff endpoint; the client never receives this data) -------
 const PRODUCT_MIN = { CASH_LOAN: 1000, CONSOLIDATION: 5000, OVERDRAFT: 500, CREDIT_CARD: 500, INSTALMENT_0: 300, BNPL: 50 };   // policy product minimums
+const TERM_MIN = { CASH_LOAN: 6, CONSOLIDATION: 12, OVERDRAFT: 12, CREDIT_CARD: 12, INSTALMENT_0: 3, BNPL: 1 };   // policy minimum terms (months)
 const PRODUCT_NAMES = { CASH_LOAN: 'Cash loan', CONSOLIDATION: 'Consolidation loan', OVERDRAFT: 'Overdraft', CREDIT_CARD: 'Credit card', INSTALMENT_0: '0% instalment loan', BNPL: 'Buy now, pay later' };
 let LIAB = null, LIAB_FOR = null, LIAB_TAB = 'list';
 async function renderLiabilities() {
@@ -316,7 +317,7 @@ function renderAdjust() {
           ${a.max_amount > 0 && a.max_amount < reqAmt ? `<button class="chip" data-max="1">Max affordable ${pln(a.max_amount)}</button>` : ''}</div>
         <div ${revolving ? 'hidden' : ''}><label class="mut" for="adj-term" style="display:block;margin-top:14px">Term</label>
         <div class="kpi-val" id="adj-term-v"></div>
-        <input type="range" id="adj-term" min="${Math.min(6, reqTerm)}" max="${reqTerm}" step="1" value="${c.term_months}"></div>
+        <input type="range" id="adj-term" min="${Math.min(TERM_MIN[c.product_type] || 6, reqTerm)}" max="${reqTerm}" step="1" value="${c.term_months}"></div>
         ${revolving ? '<p class="mut" style="margin:12px 0 0">Revolving product (12 months, renewable): only the limit can change.</p>' : ''}
       </div>
       <div class="rows" id="adj-out"></div>

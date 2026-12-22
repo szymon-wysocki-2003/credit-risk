@@ -692,3 +692,5 @@ def test_case_page_product_minimums_match_the_policy():
     js = re.search(r"const PRODUCT_MIN = (\{[^}]*\})", html).group(1)
     page = _json.loads(re.sub(r"(\w+):", r'"\1":', js))
     assert page == {k: v[1] for k, v in C.PRODUCTS.items()}
+    js = re.search(r"const TERM_MIN = (\{[^}]*\})", html).group(1)
+    assert _json.loads(re.sub(r"(\w+):", r'"\1":', js)) == {k: v[3] for k, v in C.PRODUCTS.items()}
