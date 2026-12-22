@@ -285,7 +285,7 @@ async function renderLiabilities() {
       <h3 style="margin:10px 0 0;font-size:14px">Payments month by month</h3>
       <div class="legend"><span><i style="background:var(--okfg);opacity:.55"></i>paid on time</span><span><i style="background:#d97706"></i>paid late</span>
         <span><i style="background:var(--bfg)"></i>missed (paid later)</span><span><i style="background:var(--line)"></i>no credit</span><span>hover a month for details</span></div>
-      <div style="overflow-x:auto" id="pgrid-wrap"><div class="pgrid" style="min-width:720px">
+      <div style="overflow-x:auto" id="pgrid-wrap"><div class="pgrid" style="min-width:720px" role="img" aria-label="Month-by-month payment grid for each credit. Every late or missed month is listed in the Delays table below.">
         <div></div>${months.map((m, i) => `<div class="yr">${m.endsWith('-01') || i === 0 ? m.slice(0, 4) : ''}</div>`).join('')}
         ${L.items.map(row).join('')}</div></div>
       <h3 style="margin:10px 0 0;font-size:14px">Delays</h3>
