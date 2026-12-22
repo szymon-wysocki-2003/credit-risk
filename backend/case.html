@@ -512,8 +512,10 @@ function renderTab(TAB, el) {
       $('msgs').innerHTML = m.items.length ? m.items.map((x) => `<li><small>${esc(x.created_at)} · ${esc(x.sender)}</small><div>${esc(x.body)}</div></li>`).join('') : '<li class="mut">No messages.</li>';
       $('audit').innerHTML = au.items.slice().reverse().map((x) => `<li><small>${esc(x.created_at)} · ${esc(x.actor)}</small><div>${esc(x.action.replace(/_/g, ' ').toLowerCase())}</div></li>`).join('');
     });
-    $('note-add').onclick = async () => { const v = $('note-in').value.trim(); if (v.length < 3) return; await post(`/decisions/${c.id}/notes`, { author: ME, body: v }); renderTab(TAB, el); };
-    $('msg-send').onclick = async () => { const v = $('msg-in').value.trim(); if (!v) return; await post(`/decisions/${c.id}/messages`, { sender: ME, body: v }); renderTab(TAB, el); };
+    // one request per click: a double click must not save the note or send the message twice
+    const once = (btn, fn) => async () => { if (btn.disabled) return; btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } };
+    $('note-add').onclick = once($('note-add'), async () => { const v = $('note-in').value.trim(); if (v.length < 3) return; await post(`/decisions/${c.id}/notes`, { author: ME, body: v }); renderTab(TAB, el); });
+    $('msg-send').onclick = once($('msg-send'), async () => { const v = $('msg-in').value.trim(); if (!v) return; await post(`/decisions/${c.id}/messages`, { sender: ME, body: v }); renderTab(TAB, el); });
   }
 }
 
