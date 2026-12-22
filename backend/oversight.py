@@ -139,6 +139,7 @@ def qc_list(include_sample: bool = Query(default=True)):
             "id": r["id"], "created_at": r["created_at"], "decided_at": r["decided_at"],
             "final_decision": r["final_decision"], "status": r["status"], "product_type": r["product_type"],
             "amount": r["amount"], "pd_percent": r["pd_percent"], "segment": pol.get("segment_label"),
+            "pd_internal": (pol.get("scores") or {}).get("pd_internal"),
             "decisive_code": pol.get("decisive_code"), "is_sample": bool(r["is_sample"]),
             "review": reviews.get(r["id"]), "claim": None if r["id"] in reviews else claims.get(r["id"]),
         })

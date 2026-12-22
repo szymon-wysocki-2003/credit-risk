@@ -86,7 +86,7 @@ async function load() {
 const ENGINE = (i) => `<span class="badge ${i.final_decision === 'APPROVE' ? 'b-ok' : 'b-bad'}">${i.final_decision === 'APPROVE' ? 'STP approval' : 'Automatic rejection'}</span>`;
 const cells = (i) => `<td><a class="lnk" href="/case?id=${i.id}">#${i.id}</a>${i.is_sample ? ' <span class="badge b-w">SAMPLE</span>' : ''}<div class="mut" style="font-size:12px">${esc(i.decided_at || i.created_at)}</div></td>
   <td>${ENGINE(i)}</td><td>${esc(PRODUCTS[i.product_type] || i.product_type)}</td><td class="num" style="white-space:nowrap">${pln(i.amount)}</td>
-  <td class="num" style="white-space:nowrap">${i.pd_percent == null ? '—' : Number(i.pd_percent).toFixed(1) + ' %'}</td>
+  <td class="num" style="white-space:nowrap">${i.pd_internal == null ? '—' : (100 * i.pd_internal).toFixed(1) + ' %'}<div class="mut" style="font-size:12px">ML ${i.pd_percent == null ? '—' : Number(i.pd_percent).toFixed(1) + ' %'}</div></td>
   <td>${esc(i.segment || '—')}<div class="mut" style="font-size:12px">${esc(i.decisive_code || '')}</div></td>`;
 const post = async (url, body) => {
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

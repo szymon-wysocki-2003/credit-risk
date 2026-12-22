@@ -79,7 +79,7 @@ let items = [], myStatus = 'avail', filter = 'ALL', statusEvents = [];
 const SORT = { mine: null, pool: null };            // { k, dir } ; null = default order
 const STATUS_ORDER = ['IN_REVIEW', 'WAITING_FOR_ADDITIONAL_DOCUMENTS', 'NEW', 'AWAITING_SECOND_APPROVAL'];
 const SORT_VAL = {
-  id: (d) => d.id, amount: (d) => +d.amount || 0, pd: (d) => d.pd_percent ?? -1,
+  id: (d) => d.id, amount: (d) => +d.amount || 0, pd: (d) => pdInt(d) ?? d.pd_percent ?? -1,
   status: (d) => STATUS_ORDER.length - STATUS_ORDER.indexOf(d.status),
   since: (d) => d.documents_submitted_at || d.created_at || '',
 };
@@ -140,7 +140,9 @@ function needed(d) {
   return '<span class="need go">Ready — recommend or reject</span>';
 }
 
-const risk = (d) => `${esc((d.policy || {}).segment_label || '—')}<div class="sub">PD ${d.pd_percent != null ? d.pd_percent.toFixed(1) : '—'} %</div>`;
+// internal PD (the one the decision uses) first, the ML model's PD beside it
+const pdInt = (d) => { const v = ((d.policy || {}).scores || {}).pd_internal; return v == null ? null : 100 * v; };
+const risk = (d) => `${esc((d.policy || {}).segment_label || '—')}<div class="sub">PD ${pdInt(d) != null ? pdInt(d).toFixed(1) + ' %' : '—'} · ML ${d.pd_percent != null ? d.pd_percent.toFixed(1) + ' %' : '—'}</div>`;
 const caseCell = (d) => `<a class="lnk who" href="/case?id=${d.id}">#${d.id}</a> ${esc(d.client_name || '')}${d.is_sample ? ' <span class="badge b-w" style="font-size:11px">SAMPLE</span>' : ''}`
   + `${d.client_flags?.blacklisted ? ' <span class="badge b-bad">BLACKLIST</span>' : ''}${d.client_flags?.bypass ? ' <span class="badge b-w">BYPASS</span>' : ''}`;
 const reqCell = (d) => `${esc(PRODUCTS[d.product_type] || d.product_type || '—')}<div class="sub">${pln(d.amount)} · ${d.term_months || '—'} m</div>`;
