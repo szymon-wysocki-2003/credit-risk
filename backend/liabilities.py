@@ -270,4 +270,8 @@ def staff_liabilities(decision_id: int, x_user: Optional[str] = Header(None)):
         "scenario_override": _scenario_overrides(dossier.get("scenario")),
         "legacy": not asof,     # application made before this generator: the engine used older bureau data
     }
+    if rep["consolidation"]["scenario_override"]:   # the sandbox scenario's own loans are what the engine repaid
+        own = [l for l in dossier.get("bureau", {}).get("loans", []) if l.get("consolidate")]
+        rep["consolidation"].update(chosen=len(own), balance=round(sum(float(l.get("balance", 0)) for l in own), 2),
+                                    instalment=round(sum(float(l.get("instalment", 0)) for l in own), 2))
     return rep
