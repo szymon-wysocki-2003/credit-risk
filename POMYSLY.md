@@ -8,3 +8,4 @@
 - Queue: icon / filter for consolidation cases.
 - Analyst could untick a debt (change the consolidation choice) with engine re-evaluation, like Adjust terms.
 - Export of the BIK-style history to PDF for the case file.
+- Product amount/term outside the product range is only rejected (PR_001) after the client uploaded documents. The UI sliders prevent it, but the API could answer 422 at pre-check instead (all products, not consolidation-specific).

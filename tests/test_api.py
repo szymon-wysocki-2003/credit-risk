@@ -561,3 +561,37 @@ def test_liabilities_are_reported_as_of_the_application_month():
     now, earlier = L.generate(pesel), L.generate(pesel, date(2025, 6, 1))
     assert now["as_of"] != earlier["as_of"]
     assert L.generate(pesel, date(2025, 6, 1)) == earlier              # same month -> identical
+
+
+def test_random_consolidations_never_crash_or_offer_below_debts():
+    """25 random clients consolidate a random subset of their debts: no server error, and the
+    engine never offers (or approves) less than the debts the loan must repay."""
+    import json as _json
+    from backend import liabilities
+    from backend.db import get_conn
+    rng, done = random.Random(11), 0
+    while done < 25:
+        ident = generate_identity()
+        ident["pesel"] = generate_pesel(min_age=25, max_age=55)
+        debts = [x for x in liabilities.open_debts(liabilities.generate(ident["pesel"])) if liabilities._consolidable(x)]
+        if not debts:
+            continue
+        pick = rng.sample(debts, rng.randint(1, len(debts)))
+        owed = sum(x["balance"] for x in pick)
+        if owed > 240_000:
+            continue
+        done += 1
+        amount = max(5000, -(-owed // 1000) * 1000 + rng.choice([0, 3000]))
+        r, _ = new_app(ident=ident, scenario=None, product_type="CONSOLIDATION", amount=amount, term_months=rng.choice([24, 60, 120]),
+                       declared_net=rng.choice([5000, 9000, 15000]), consolidate_ids=[x["id"] for x in pick])
+        assert r.status_code == 200, r.text
+        d = r.json()
+        if d["status"] == "AWAITING_DOCUMENTS":
+            upload_required(d["decision_id"], ident)
+            s = client.post(f"/client/applications/{d['decision_id']}/submit", json={"pesel": ident["pesel"], "id_number": ident["id_number"]})
+            assert s.status_code == 200, s.text
+        with get_conn() as conn:
+            row = conn.execute("SELECT amount, policy_json FROM decisions WHERE id = ?", (d["decision_id"],)).fetchone()
+        offer = (_json.loads(row["policy_json"] or "{}").get("affordability") or {}).get("offer") or {}
+        assert row["amount"] >= owed - 0.01
+        assert offer.get("amount", owed) >= owed - 0.01
