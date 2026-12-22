@@ -387,7 +387,7 @@ def _layer1(d, ctx: Ctx, on: date, mode: str = "FULL"):
     # cooling-off & blacklist
     flags = d.get("flags", {})
     if flags.get("blacklisted"):
-        ctx.fail(L, "CP_005", "Blacklist", "Client permanently blacklisted")
+        ctx.fail(L, "CP_005", "Blacklist", "Client is on the blacklist")
         return
     type_code = {"TECH": "CP_001", "HARD_STOP": "CP_002", "ANALYST_REJECT": "CP_003", "APPROVED": "CP_004"}
     for ev in d.get("history", {}).get("past", []):

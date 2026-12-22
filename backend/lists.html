@@ -29,12 +29,12 @@
       <h2 class="ctitle" data-ic="list">Add a client to a list</h2>
       <p class="mut" style="margin-top:0">A client is put on the whitelist <b>by PESEL alone, before they apply</b>: their next application is not rejected automatically
         by the bypassable rules, it goes to an analyst (TR_008) and the approver decides. The 300,000 PLN exposure cap, fraud, sanctions,
-        bankruptcy and the blacklist are never bypassed. The blacklist is permanent. Every change is kept in the history below.</p>
+        bankruptcy and the blacklist are never bypassed. A client stays on the blacklist until the approver removes them, with a reason. Every change is kept in the history below.</p>
       <form id="f" class="form" novalidate>
         <label>PESEL<input id="f-pesel" inputmode="numeric" maxlength="11" autocomplete="off"></label>
         <div class="wide choice" role="radiogroup" aria-label="List">
           <label><input type="radio" name="act" value="BYPASS" checked> Whitelist (bypass)</label>
-          <label><input type="radio" name="act" value="BLACKLIST"> Blacklist (permanent)</label>
+          <label><input type="radio" name="act" value="BLACKLIST"> Blacklist</label>
         </div>
         <label class="wide">Reason <span class="mut" style="font-weight:400">(at least 10 characters, kept in the history)</span><input id="f-reason" maxlength="500" autocomplete="off"></label>
       </form>
@@ -52,7 +52,7 @@
       </section>
       <section class="card">
         <h2 class="ctitle" data-ic="shield">Blacklist <span class="mut" id="bl-n"></span></h2>
-        <table class="t"><thead><tr><th>Client</th><th>Since</th><th>Reason</th></tr></thead><tbody id="bl"></tbody></table>
+        <table class="t"><thead><tr><th>Client</th><th>Since</th><th>Reason</th><th></th></tr></thead><tbody id="bl"></tbody></table>
       </section>
     </div>
 
@@ -68,8 +68,9 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ME = window.CR_USER;
+const APPROVER = ME === 'approver_1';
 const when = (t) => (t || '').slice(0, 16);
-const ACTION = { BYPASS: ['Whitelisted', 'b-w'], REVOKE_BYPASS: ['Bypass revoked', ''], BLACKLIST: ['Blacklisted', 'b-bad'] };
+const ACTION = { BYPASS: ['Whitelisted', 'b-w'], REVOKE_BYPASS: ['Bypass revoked', ''], BLACKLIST: ['Blacklisted', 'b-bad'], REMOVE_BLACKLIST: ['Removed from blacklist', 'b-ok'] };
 const nm = (c) => (c.first_name || c.last_name) ? `${esc(c.first_name)} ${esc(c.last_name)}` : '<span class="mut">Not a client yet</span>';
 const who = (c) => `<b>${nm(c)}</b><div class="sub">PESEL ${esc(c.pesel)}${c.id_number ? ' · ' + esc(c.id_number) : ''}${c.applications != null ? ` · ${c.applications} application${c.applications === 1 ? '' : 's'}` : ''}</div>`;
 
@@ -86,19 +87,23 @@ async function load() {
   $('wl').innerHTML = d.whitelist.length ? d.whitelist.map((c) => `<tr><td>${who(c)}</td><td class="sub">${when(c.since)}<div>${esc(c.by)}</div></td>
     <td>${esc(c.reason)}</td><td style="text-align:right"><button class="btn" type="button" data-revoke="${c.id}">Revoke</button></td></tr>`).join('')
     : '<tr><td colspan="4" class="mut">Nobody on the whitelist.</td></tr>';
-  $('bl').innerHTML = d.blacklist.length ? d.blacklist.map((c) => `<tr><td>${who(c)}</td><td class="sub">${when(c.since)}<div>${esc(c.by)}</div></td><td>${esc(c.reason)}</td></tr>`).join('')
-    : '<tr><td colspan="3" class="mut">Nobody on the blacklist.</td></tr>';
+  $('bl').innerHTML = d.blacklist.length ? d.blacklist.map((c) => `<tr><td>${who(c)}</td><td class="sub">${when(c.since)}<div>${esc(c.by)}</div></td><td>${esc(c.reason)}</td>
+    <td style="text-align:right">${APPROVER ? `<button class="btn" type="button" data-unblock="${c.id}">Remove</button>` : ''}</td></tr>`).join('')
+    : '<tr><td colspan="4" class="mut">Nobody on the blacklist.</td></tr>';
   $('hist').innerHTML = d.history.length ? d.history.map((h) => `<tr><td class="sub">${when(h.created_at)}</td><td>${nm(h)}<div class="sub">${esc(h.pesel)}</div></td>
     <td><span class="badge ${ACTION[h.action][1]}">${ACTION[h.action][0]}</span></td><td>${esc(h.reason)}</td><td class="sub">${esc(h.analyst)}</td>
     <td class="sub">${h.decision_id ? `<a class="lnk" href="/case?id=${h.decision_id}">case #${h.decision_id}</a>` : 'Client lists'}</td></tr>`).join('')
     : '<tr><td colspan="6" class="mut">No changes yet.</td></tr>';
-  document.querySelectorAll('[data-revoke]').forEach((b) => b.onclick = async () => {
-    const reason = prompt('Revoke the bypass for this client?\n\nReason (min 10 characters):');
+  const change = (sel, key, action, q) => document.querySelectorAll(sel).forEach((b) => b.onclick = async () => {
+    const reason = prompt(q + '\n\nReason (min 10 characters):');
     if (!reason) return;
     try { await api('/client-lists', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ analyst: ME, action: 'REVOKE_BYPASS', reason, client_id: +b.dataset.revoke }) }); load(); }
+      body: JSON.stringify({ analyst: ME, action, reason, client_id: +b.dataset[key] }) }); load(); }
     catch (e) { $('e-add').textContent = e.message; }
   });
+  change('[data-revoke]', 'revoke', 'REVOKE_BYPASS', 'Revoke the bypass for this client?');
+  change('[data-unblock]', 'unblock', 'REMOVE_BLACKLIST', 'Remove this client from the blacklist? New applications will be assessed normally again.');
+  if (!APPROVER && d.blacklist.length) $('bl').insertAdjacentHTML('beforeend', '<tr><td colspan="4" class="mut">Only the approver can remove a client from the blacklist.</td></tr>');
 }
 
 $('b-add').onclick = async () => {
@@ -106,7 +111,7 @@ $('b-add').onclick = async () => {
   const action = document.querySelector('input[name="act"]:checked').value;
   const body = { analyst: ME, action, reason: $('f-reason').value, pesel: $('f-pesel').value.trim(),
   };
-  if (action === 'BLACKLIST' && !confirm(`Blacklist PESEL ${body.pesel} PERMANENTLY? This cannot be undone.`)) return;
+  if (action === 'BLACKLIST' && !confirm(`Blacklist PESEL ${body.pesel}? Every application will be rejected until the approver removes the entry.`)) return;
   try {
     await api('/client-lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     $('ok-add').textContent = `PESEL ${body.pesel} added to the ${action === 'BYPASS' ? 'whitelist' : 'blacklist'}.`;

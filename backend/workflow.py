@@ -1,5 +1,5 @@
 """Analyst workflow extensions:
-- client flags: BLACKLIST (permanent block) and BYPASS (whitelist: automatic rules do not reject)
+- client flags: BLACKLIST (block until an approver removes it) and BYPASS (whitelist: automatic rules do not reject)
 - request for additional documents (status WAITING_FOR_ADDITIONAL_DOCUMENTS + chat notification)
 - applicant-side chat (client / advisor)
 All flag events are append-only.
@@ -12,13 +12,14 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from backend.db import audit, get_conn, now_utc
+from backend.policy_config import APPROVER, USERS
 from backend.documents import load_owned_application
 from backend.policy import DOCUMENT_TYPES
 
 router = APIRouter()
 
 WAITING_STATUS = "WAITING_FOR_ADDITIONAL_DOCUMENTS"
-FLAG_ACTIONS = {"BLACKLIST", "BYPASS", "REVOKE_BYPASS"}
+FLAG_ACTIONS = {"BLACKLIST", "REMOVE_BLACKLIST", "BYPASS", "REVOKE_BYPASS"}
 
 
 def init_workflow_schema(conn: sqlite3.Connection) -> None:
@@ -50,12 +51,16 @@ def client_flag_state(conn: sqlite3.Connection, client_id: Optional[int]) -> Dic
     rows = conn.execute(
         "SELECT action FROM client_flags WHERE client_id = ? ORDER BY id ASC", (client_id,)
     ).fetchall()
-    blacklisted = any(r["action"] == "BLACKLIST" for r in rows)
-    bypass = False
-    for r in rows:
-        if r["action"] == "BYPASS":
+    blacklisted = bypass = False
+    for r in rows:                       # replay the history: the latest event of each kind wins
+        a = r["action"]
+        if a == "BLACKLIST":
+            blacklisted, bypass = True, False
+        elif a == "REMOVE_BLACKLIST":
+            blacklisted = False
+        elif a == "BYPASS":
             bypass = True
-        elif r["action"] == "REVOKE_BYPASS":
+        elif a == "REVOKE_BYPASS":
             bypass = False
     return {"blacklisted": blacklisted, "bypass": bypass and not blacklisted}
 
@@ -71,7 +76,7 @@ def add_message(conn: sqlite3.Connection, decision_id: int, sender: str, role: s
 
 class ClientFlagRequest(BaseModel):
     analyst: str = Field(default="analyst_1", min_length=1, max_length=64)
-    action: str = Field(..., description="BLACKLIST (permanent), BYPASS (whitelist) or REVOKE_BYPASS")
+    action: str = Field(..., description="BLACKLIST, BYPASS (whitelist) or REVOKE_BYPASS")
     reason: str = Field(..., max_length=500)
 
 
@@ -80,7 +85,7 @@ def set_client_flag(decision_id: int, payload: ClientFlagRequest):
     action = payload.action.upper()
     reason = payload.reason.strip()
     if action not in FLAG_ACTIONS:
-        raise HTTPException(status_code=422, detail="Action must be BLACKLIST, BYPASS or REVOKE_BYPASS.")
+        raise HTTPException(status_code=422, detail="Action must be BLACKLIST, REMOVE_BLACKLIST, BYPASS or REVOKE_BYPASS.")
     if len(reason) < 10:
         raise HTTPException(status_code=422, detail="Reason must be at least 10 characters.")
     with get_conn() as conn:
@@ -98,8 +103,13 @@ def _add_flag(conn: sqlite3.Connection, client_id: int, action: str, reason: str
               decision_id: Optional[int] = None) -> Dict[str, Any]:
     """Append one flag event (the history is append-only); refuses changes that make no sense."""
     st = client_flag_state(conn, client_id)
-    if st["blacklisted"]:
-        raise HTTPException(status_code=409, detail="Client is permanently blacklisted; no further flag changes.")
+    if action == "REMOVE_BLACKLIST":
+        if not st["blacklisted"]:
+            raise HTTPException(status_code=409, detail="Client is not on the blacklist.")
+        if USERS.get(analyst) != APPROVER:
+            raise HTTPException(status_code=403, detail="Only the approver can remove a client from the blacklist.")
+    elif st["blacklisted"]:
+        raise HTTPException(status_code=409, detail="Client is blacklisted; remove them from the blacklist first.")
     if action == "BYPASS" and st["bypass"]:
         raise HTTPException(status_code=409, detail="Bypass is already active.")
     if action == "REVOKE_BYPASS" and not st["bypass"]:
@@ -116,7 +126,7 @@ def _add_flag(conn: sqlite3.Connection, client_id: int, action: str, reason: str
 
 class ClientListRequest(BaseModel):
     analyst: str = Field(default="analyst_1", min_length=1, max_length=64)
-    action: str = Field(..., description="BYPASS (whitelist), REVOKE_BYPASS or BLACKLIST (permanent)")
+    action: str = Field(..., description="BYPASS (whitelist), REVOKE_BYPASS, BLACKLIST or REMOVE_BLACKLIST (approver only)")
     reason: str = Field(..., max_length=500)
     pesel: Optional[str] = Field(default=None, description="New entry: the person's PESEL")
     client_id: Optional[int] = Field(default=None, description="Existing client on a list (e.g. to revoke a bypass)")
@@ -158,7 +168,7 @@ def add_to_client_list(payload: ClientListRequest):
     from backend.identity import validate_pesel
     action, reason = payload.action.upper(), payload.reason.strip()
     if action not in FLAG_ACTIONS:
-        raise HTTPException(status_code=422, detail="Action must be BLACKLIST, BYPASS or REVOKE_BYPASS.")
+        raise HTTPException(status_code=422, detail="Action must be BLACKLIST, REMOVE_BLACKLIST, BYPASS or REVOKE_BYPASS.")
     if len(reason) < 10:
         raise HTTPException(status_code=422, detail="Reason must be at least 10 characters.")
     with get_conn() as conn:

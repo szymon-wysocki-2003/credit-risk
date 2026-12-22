@@ -887,3 +887,17 @@ def test_client_lists_blacklist_before_the_application_rejects_it():
     r, _ = new_app(ident={**ident, "first_name": "Jan", "last_name": "Testowy"})
     assert r.status_code == 200 and r.json()["status"] == "AUTO_REJECTED"
     assert "CP_005" in json.dumps(client.get(f"/decisions/{r.json()['decision_id']}").json())
+
+
+def test_blacklist_removal_by_the_approver_only():
+    ident = {**generate_identity()}
+    cid = client.post("/client-lists", json={"analyst": "analyst_1", "action": "BLACKLIST", "reason": "Suspected document forgery",
+                                             "pesel": ident["pesel"]}).json()["client_id"]
+    body = {"action": "REMOVE_BLACKLIST", "reason": "Forgery not confirmed by police", "client_id": cid}
+    assert client.post("/client-lists", json={**body, "analyst": "analyst_1"}).status_code == 403
+    r = client.post("/client-lists", json={**body, "analyst": "approver_1"})
+    assert r.status_code == 200 and r.json()["blacklisted"] is False
+    assert client.post("/client-lists", json={**body, "analyst": "approver_1"}).status_code == 409   # not on it any more
+    assert not any(c["id"] == cid for c in client.get("/client-lists").json()["blacklist"])
+    r, _ = new_app(ident={**ident, "first_name": "Ola", "last_name": "Testowa"})
+    assert "CP_005" not in json.dumps(client.get(f"/decisions/{r.json()['decision_id']}").json())

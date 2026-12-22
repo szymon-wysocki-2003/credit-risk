@@ -114,7 +114,7 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.
 | Hard stop (Layer 1) | 30 days | CP_002 |
 | Analyst rejection | 45 days | CP_003 |
 | Approval (credit granted) | 30 days | CP_004 |
-| Client permanently blacklisted | forever | CP_005 |
+| Client on the blacklist | until the approver removes the entry (Client lists, with a reason) | CP_005 |
 
 ## Layer 2 — Anti-fraud & velocity
 
@@ -366,7 +366,7 @@ The engine approves automatically **only** when there is no trigger code. Any tr
 | TR_004 | No BIK history, amount or limit > 5,000 PLN (all products, incl. overdraft and card limits) | income stability, bank statements |
 | TR_006 | Cash-paid salary | ZUS + employer certificate (EX_01) |
 | TR_007 | Final instalment at age 70–75 **and** amount > 10,000 PLN (up to 10,000 PLN: no trigger, normal rules) | income continuity |
-| TR_008 | Whitelisted client (BYPASS) — policy would reject. Clients are put on the whitelist (or the permanent blacklist) in **Client lists**, before they apply; every change is kept (append-only) | justification; approver decision |
+| TR_008 | Whitelisted client (BYPASS) — policy would reject. Clients are put on the whitelist (or the blacklist, which only the approver can lift) in **Client lists**, before they apply; every change is kept (append-only) | justification; approver decision |
 | TR_014 | Gambling, crypto or frequent trading on the account (thresholds in Layer 2) | statement review, source of funds (EX_03) |
 | TR_015 | ≥ 3 new loans / credit lines in 90 days | over-borrowing, purpose |
 | TR_016 | 1–2 payday loans in 90 days | reason, repayment, liquidity |
