@@ -15,6 +15,7 @@
   .pgrid .m { height: 16px; border-radius: 3px; background: var(--line); }
   .pgrid .m.ok { background: var(--okfg); opacity: .55; } .pgrid .m.late { background: #d97706; } .pgrid .m.miss { background: var(--bfg); }
   .pgrid .lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; }
+  .note { border-left: 3px solid #d97706; padding-left: 8px; }
   .pgrid .yr { font-size: 11px; color: var(--mut); }
   .legend { display: flex; gap: 14px; font-size: 12px; color: var(--mut); align-items: center; flex-wrap: wrap; }
   .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
@@ -258,8 +259,8 @@ async function renderLiabilities() {
         ${tile('Open liabilities', open.length)}${tile('Total balance', pln(sumB))}${tile('Monthly instalments', pln(sumI), 'cards / limits: 5 % of the limit')}
         ${cons.requested ? tile('Chosen for consolidation', pln(cons.balance), `${cons.chosen} item(s) · ${pln(cons.instalment)} a month${C?.policy?.affordability?.requested?.instalment ? ` → new ${pln(C.policy.affordability.requested.instalment)}` : ''}`) : tile('Consolidation', 'not requested')}
       </div>
-      ${cons.legacy ? '<p class="mut">Older application: the engine assessed it on the bureau data of that time, not on this list.</p>' : ''}
-      ${cons.scenario_override ? '<p class="mut">Sandbox scenario: the engine used the scenario\'s own bureau loans, not this list.</p>' : ''}
+      ${cons.legacy ? '<p class="mut note">Older application: the engine assessed it on the bureau data of that time, not on this list.</p>' : ''}
+      ${cons.scenario_override ? '<p class="mut note">Sandbox scenario: the engine used the scenario\'s own bureau loans, not this list.</p>' : ''}
       ${open.length ? `<div class="tscroll"><table class="t"><thead><tr><th>Liability</th><th class="num">Amount / limit</th><th class="num">Balance</th><th class="num">Instalment</th><th>Term</th><th>APR</th><th></th></tr></thead><tbody>
         ${open.map((x) => `<tr class="${x.consolidate ? 'cons' : ''}"><td><b>${esc(x.label)}</b><br><small class="mut">${esc(x.lender)} · since ${x.opened}</small></td>
           <td class="num">${pln(x.original_amount)}</td><td class="num">${pln(x.balance)}</td><td class="num">${pln(x.instalment)}</td>
