@@ -1056,3 +1056,25 @@ def test_documents_are_requested_once_when_two_requests_race():
     assert sorted(codes) == [200, 409, 409, 409]
     msgs = [m for m in client.get(f"/decisions/{dec_id}/messages").json()["items"] if "Additional documents requested" in m["body"]]
     assert len(msgs) == 1
+
+
+def test_decision_and_submit_happen_once_when_requests_race():
+    import threading
+
+    def race(fn):
+        codes = []
+        ts = [threading.Thread(target=lambda: codes.append(fn().status_code)) for _ in range(4)]
+        [t.start() for t in ts]; [t.join() for t in ts]
+        return sorted(codes)
+
+    r, ident = new_app("UOP")
+    dec_id = r.json()["decision_id"]
+    upload_required(dec_id, ident)
+    assert race(lambda: client.post(f"/client/applications/{dec_id}/submit", json=ident)) == [200, 409, 409, 409]
+    client.post(f"/decisions/{dec_id}/claim", json={"analyst": "analyst_1"})
+    for doc in client.get(f"/decisions/{dec_id}/documents").json()["documents"]:
+        client.post(f"/documents/{doc['id']}/review", json={"status": "VERIFIED"})
+    body = {"analyst": "analyst_1", "action": "APPROVE", "note": "income confirmed"}
+    assert race(lambda: client.post(f"/decisions/{dec_id}/resolve", json=body)) == [200, 409, 409, 409]
+    acts = [e["action"] for e in client.get(f"/decisions/{dec_id}/audit").json()["items"]]
+    assert acts.count("DOCUMENTS_SUBMITTED") == 1 and acts.count("APPROVAL_RECOMMENDED") == 1

@@ -349,6 +349,7 @@ def submit_documents(decision_id: int, payload: ClientIdentity):
     from backend.documents import documents_summary
 
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")   # a double submit evaluates the application once
         row = load_owned_application(conn, decision_id, payload.pesel, payload.id_number)
         if row["status"] == "WAITING_FOR_ADDITIONAL_DOCUMENTS":
             ts = now_utc()

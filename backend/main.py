@@ -577,6 +577,7 @@ def claim_decision(decision_id: int, payload: ClaimRequest):
 def release_decision(decision_id: int, request: Request):
     who = request.headers.get("x-user") or request.query_params.get("user")     # checked by the staff middleware
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail=f"Application #{decision_id} not found")
@@ -616,6 +617,7 @@ def resolve_decision(decision_id: int, payload: ResolveRequest):
     level = C.USERS.get(payload.analyst, 1)
 
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")   # two clicks at once: the second sees the first one's result
         row = conn.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail=f"Application #{decision_id} not found")
