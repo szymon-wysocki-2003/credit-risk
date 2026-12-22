@@ -1,4 +1,3 @@
-import copy
 from datetime import date
 
 from backend.policy import evaluate, expected_income_window_end, required_documents_for

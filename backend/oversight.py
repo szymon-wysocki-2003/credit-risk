@@ -7,7 +7,7 @@ Dashboard: every figure is returned with its definition and the number of applic
 import json
 from collections import Counter, defaultdict
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Dict, Optional
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field

@@ -15,15 +15,13 @@ from backend.oversight import router as oversight_router, init_oversight_schema
 from backend.db import DB_PATH, audit, get_conn, init_audit_schema, now_utc
 from backend.documents import (
     documents_summary,
-    ensure_no_open_application,
     get_client,
     init_documents_schema,
     router as documents_router,
-    upsert_client,
 )
 from backend import policy_config as C
 from backend.applications import router as applications_router, set_scorer
-from backend.workflow import WAITING_STATUS, add_message as add_case_message, client_flag_state, init_workflow_schema
+from backend.workflow import client_flag_state, init_workflow_schema
 from backend.workflow import router as workflow_router
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
