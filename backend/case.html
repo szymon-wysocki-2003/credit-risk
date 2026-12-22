@@ -270,7 +270,7 @@ async function renderLiabilities() {
     for (let i = L.history_months - 1; i >= 0; i--) { const d = new Date(ref.getFullYear(), ref.getMonth() - i, 1); months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`); }
     const row = (x) => {
       const by = Object.fromEntries(x.history.map((h) => [h.month, h]));
-      return `<div class="lab" title="${esc(x.label)}"><b>${esc(x.label)}</b> <small class="mut">${x.status === 'OPEN' ? 'open' : 'repaid ' + x.closed}</small></div>` +
+      return `<div class="lab" title="${esc(x.label)}"><b>${esc(x.label)}</b> <small class="mut">${x.status === 'OPEN' ? 'open' : (x.revolving ? 'closed ' : 'repaid ') + x.closed}</small></div>` +
         months.map((m) => { const h = by[m]; if (!h) return '<div class="m" style="opacity:.35"></div>';
           const cls = h.status === 'MISSED' ? 'miss' : h.dpd > 0 ? 'late' : 'ok';
           return `<div class="m ${cls}" title="${m} · due ${pln(h.due)} · paid ${pln(h.paid)}${h.dpd ? ' · ' + h.dpd + ' days late' : ''} · balance ${pln(h.balance)}"></div>`; }).join('');
@@ -278,7 +278,7 @@ async function renderLiabilities() {
     body.innerHTML = L.items.length ? `
       <div class="tscroll"><table class="t"><thead><tr><th>Credit</th><th>Lender</th><th>Opened</th><th>Status</th><th class="num">Amount / limit</th><th>Term</th><th>Worst delay</th></tr></thead><tbody>
       ${L.items.map((x) => `<tr><td><b>${esc(x.label)}</b></td><td>${esc(x.lender)}</td><td>${x.opened}</td>
-        <td>${x.status === 'OPEN' ? '<span class="badge b-w">Open</span>' : `<span class="badge b-ok">Repaid ${x.closed}</span>`}</td>
+        <td>${x.status === 'OPEN' ? '<span class="badge b-w">Open</span>' : `<span class="badge b-ok">${x.revolving ? 'Closed' : 'Repaid'} ${x.closed}</span>`}</td>
         <td class="num">${pln(x.original_amount)}</td><td>${x.revolving ? 'renewable' : x.term_months + ' m'}</td>
         <td>${x.max_dpd ? `<span class="badge ${x.max_dpd >= 30 ? 'b-bad' : 'b-w'}">${x.max_dpd} days</span>` : '<span class="mut">none</span>'}</td></tr>`).join('')}
       </tbody></table></div>
