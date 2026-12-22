@@ -25,8 +25,13 @@ CONSENTS = {c: True for c in ["GDPR", "AML", "KYC", "BIK", "BIG", "KRD", "CRIF",
 
 def young_identity():
     ident = generate_identity()
-    ident["pesel"] = generate_pesel(min_age=25, max_age=50)
-    return ident
+    # a client with no open liabilities and a clean history, so the scenario alone drives the outcome
+    from backend import liabilities
+    while True:
+        ident["pesel"] = generate_pesel(min_age=25, max_age=50)
+        rep = liabilities.generate(ident["pesel"])
+        if not liabilities.open_debts(rep) and rep["worst_dpd_5y"] == 0:
+            return ident
 
 
 def new_app(emp="UOP", ident=None, scenario="PEP", **over):
