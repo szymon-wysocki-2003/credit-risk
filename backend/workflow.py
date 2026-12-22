@@ -118,10 +118,7 @@ class ClientListRequest(BaseModel):
     analyst: str = Field(default="analyst_1", min_length=1, max_length=64)
     action: str = Field(..., description="BYPASS (whitelist), REVOKE_BYPASS or BLACKLIST (permanent)")
     reason: str = Field(..., max_length=500)
-    pesel: Optional[str] = Field(default=None, description="New entry: client identity (PESEL + ID card + name)")
-    id_number: Optional[str] = None
-    first_name: Optional[str] = Field(default=None, max_length=64)
-    last_name: Optional[str] = Field(default=None, max_length=64)
+    pesel: Optional[str] = Field(default=None, description="New entry: the person's PESEL")
     client_id: Optional[int] = Field(default=None, description="Existing client on a list (e.g. to revoke a bypass)")
 
 
@@ -139,6 +136,8 @@ def client_lists():
             last = conn.execute("SELECT action, reason, analyst, created_at FROM client_flags WHERE client_id = ? ORDER BY id DESC LIMIT 1",
                                 (cid,)).fetchone()
             apps = conn.execute("SELECT COUNT(*) AS n FROM decisions WHERE client_id = ?", (cid,)).fetchone()["n"]
+            if c["id_number"].startswith("LIST-"):
+                c = {**dict(c), "id_number": None}
             entry = {**dict(c), "since": last["created_at"], "reason": last["reason"], "by": last["analyst"], "applications": apps}
             if st["blacklisted"]:
                 lists["blacklist"].append(entry)
@@ -155,7 +154,8 @@ def client_lists():
 @router.post("/client-lists", tags=["analyst"])
 def add_to_client_list(payload: ClientListRequest):
     """Put a client on the whitelist (before they apply) or the blacklist, or revoke a bypass."""
-    from backend.documents import upsert_client
+    from backend.documents import list_only_id
+    from backend.identity import validate_pesel
     action, reason = payload.action.upper(), payload.reason.strip()
     if action not in FLAG_ACTIONS:
         raise HTTPException(status_code=422, detail="Action must be BLACKLIST, BYPASS or REVOKE_BYPASS.")
@@ -167,9 +167,13 @@ def add_to_client_list(payload: ClientListRequest):
                 raise HTTPException(status_code=404, detail="Client not found.")
             client_id = payload.client_id
         else:
-            if not (payload.pesel and payload.id_number and (payload.first_name or "").strip() and (payload.last_name or "").strip()):
-                raise HTTPException(status_code=422, detail="Give PESEL, ID card number, first and last name.")
-            client_id = upsert_client(conn, payload.pesel.strip(), payload.id_number, payload.first_name, payload.last_name)
+            pesel = (payload.pesel or "").strip()
+            if not validate_pesel(pesel):
+                raise HTTPException(status_code=422, detail="Invalid PESEL (format, birth date or checksum).")
+            known = conn.execute("SELECT id FROM clients WHERE pesel = ?", (pesel,)).fetchone()
+            client_id = known["id"] if known else conn.execute(
+                "INSERT INTO clients (pesel, id_number, first_name, last_name, created_at) VALUES (?, ?, '', '', ?)",
+                (pesel, list_only_id(pesel), now_utc())).lastrowid
         state = _add_flag(conn, client_id, action, reason, payload.analyst)
         conn.commit()
     return {"client_id": client_id, **state}

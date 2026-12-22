@@ -856,8 +856,8 @@ def test_ordinary_applicants_include_weaker_clients():
 
 def test_client_lists_whitelist_before_the_application():
     ident = {**generate_identity()}
-    body = {"analyst": "approver_1", "action": "BYPASS", "reason": "Long-standing private banking client",
-            "pesel": ident["pesel"], "id_number": ident["id_number"], "first_name": "Anna", "last_name": "Testowa"}
+    body = {"analyst": "approver_1", "action": "BYPASS", "reason": "Long-standing private banking client", "pesel": ident["pesel"]}
+    assert client.post("/client-lists", json={**body, "pesel": "12345678901"}).status_code == 422
     assert anon.post("/client-lists", json=body).status_code == 403                     # staff only
     assert client.post("/client-lists", json={**body, "reason": "short"}).status_code == 422
     r = client.post("/client-lists", json=body)
@@ -865,12 +865,14 @@ def test_client_lists_whitelist_before_the_application():
     cid = r.json()["client_id"]
     assert client.post("/client-lists", json=body).status_code == 409                   # already whitelisted
     lists = client.get("/client-lists").json()
-    assert any(c["id"] == cid and c["applications"] == 0 for c in lists["whitelist"])  # on the list before applying
+    assert any(c["id"] == cid and c["applications"] == 0 and c["id_number"] is None for c in lists["whitelist"])  # PESEL only
     # the client applies later: the engine sees the bypass
     r, _ = new_app(ident={**ident, "first_name": "Anna", "last_name": "Testowa"})
     assert r.status_code == 200, r.text
     case = client.get(f"/decisions/{r.json()['decision_id']}").json()
     assert case["client_flags"]["bypass"] is True
+    entry = next(c for c in client.get("/client-lists").json()["whitelist"] if c["id"] == cid)
+    assert entry["first_name"] == "Anna" and entry["id_number"] == ident["id_number"]   # record completed on applying
     # revoke from the list
     r = client.post("/client-lists", json={"analyst": "approver_1", "action": "REVOKE_BYPASS",
                                            "reason": "Relationship manager left", "client_id": cid})
@@ -880,7 +882,7 @@ def test_client_lists_whitelist_before_the_application():
 def test_client_lists_blacklist_before_the_application_rejects_it():
     ident = {**generate_identity()}
     r = client.post("/client-lists", json={"analyst": "approver_1", "action": "BLACKLIST", "reason": "Confirmed identity fraud elsewhere",
-                                           "pesel": ident["pesel"], "id_number": ident["id_number"], "first_name": "Jan", "last_name": "Testowy"})
+                                           "pesel": ident["pesel"]})
     assert r.json()["blacklisted"] is True
     r, _ = new_app(ident={**ident, "first_name": "Jan", "last_name": "Testowy"})
     assert r.status_code == 200 and r.json()["status"] == "AUTO_REJECTED"

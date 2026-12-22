@@ -78,6 +78,11 @@ def init_documents_schema(conn: sqlite3.Connection) -> None:
 
 # ---------- clients ----------
 
+def list_only_id(pesel: str) -> str:
+    """Placeholder ID card number of a person known only by PESEL (put on a client list before applying)."""
+    return f"LIST-{pesel}"
+
+
 def upsert_client(conn: sqlite3.Connection, pesel: str, id_number: str, first_name: str, last_name: str) -> int:
     """Returns client id. PESEL + ID number must identify exactly one client (no duplicates)."""
     id_number = normalize_id_number(id_number)
@@ -88,6 +93,11 @@ def upsert_client(conn: sqlite3.Connection, pesel: str, id_number: str, first_na
 
     by_pesel = conn.execute("SELECT * FROM clients WHERE pesel = ?", (pesel,)).fetchone()
     by_id = conn.execute("SELECT * FROM clients WHERE id_number = ?", (id_number,)).fetchone()
+    if by_pesel and by_id is None and by_pesel["id_number"] == list_only_id(pesel):
+        # first application of a person put on a client list by PESEL alone: complete the record
+        conn.execute("UPDATE clients SET id_number = ?, first_name = ?, last_name = ? WHERE id = ?",
+                     (id_number, first_name.strip(), last_name.strip(), by_pesel["id"]))
+        return int(by_pesel["id"])
     if by_pesel or by_id:
         if not (by_pesel and by_id and by_pesel["id"] == by_id["id"]):
             raise HTTPException(
