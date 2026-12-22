@@ -139,9 +139,13 @@ function render() {
 
 
 $('rate-save').onclick = async () => {
+  // an empty field would be Number('') = 0 and switch QC sampling off without a word
+  const pct = $('rate-in').value.trim() === '' ? NaN : Number($('rate-in').value);
+  if (!(pct >= 0 && pct <= 100)) { $('rate-err').textContent = 'Enter a rate from 0 to 100 %.'; return; }
   const r = await fetch('/qc/rate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ user: USER, rate: Number($('rate-in').value) / 100 }) });
-  $('rate-err').textContent = r.ok ? '' : JSON.stringify((await r.json()).detail);
+    body: JSON.stringify({ user: USER, rate: pct / 100 }) });
+  const d = r.ok ? null : (await r.json()).detail;
+  $('rate-err').textContent = r.ok ? '' : typeof d === 'string' ? d : JSON.stringify(d);
   if (r.ok) load();
 };
 load();
