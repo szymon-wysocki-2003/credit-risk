@@ -82,7 +82,7 @@
   const path = location.pathname === '/' ? '/case' : location.pathname;
   nav.innerHTML = `
     <div class="nav-top"><div class="nav-brand">Credit Risk<br><span class="mut">Decision Engine</span></div>
-      <div class="nav-online" title="Time logged in today: all statuses added together, from your first status of the day"><span>Logged in</span><b id="nav-online">0:00:00</b></div></div>
+      <div class="nav-online" hidden title="Time logged in today: all statuses added together, from your first status of the day"><span>Logged in</span><b id="nav-online">0:00:00</b></div></div>
     <a href="/" class="nav-home" title="Back to the start page (client or analyst)">${window.ICON('home')}<span>Home</span></a>
     <nav class="nav-links" aria-label="Main">
       ${LINKS.map(([href, label, hint, ic]) => `<a href="${href}" class="${path === href ? 'on' : ''}" ${path === href ? 'aria-current="page"' : ''}>
@@ -121,6 +121,7 @@
     const { tot, since } = totals(Date.now());
     document.querySelectorAll('[data-st-time]').forEach((el) => { el.textContent = hms(tot[el.dataset.stTime] || 0); });
     document.getElementById('nav-online').textContent = hms(Object.values(tot).reduce((a, b) => a + b, 0));
+    document.querySelector('.nav-online').hidden = !since;   // shown once the first status of the day is set
     document.getElementById('nav-st-note').textContent = !since ? 'Pick a status to start today\'s time.'
       : (current === 'avail' ? 'You can claim cases.' : 'Set yourself to Available to claim cases.') + ` Today since ${new Date(since).toTimeString().slice(0, 5)}.`;
   }

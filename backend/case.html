@@ -26,6 +26,8 @@
   @media (max-width: 700px) { .adj { grid-template-columns: 1fr; } }
   .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; }
   @media (max-width: 1000px) { .grid2 { grid-template-columns: 1fr; } }
+  .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 1400px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
   .verdict b { font-size: 18px; }
   .why { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
@@ -151,14 +153,13 @@ function blockers(c) {
   if (c.status === 'NEW') out.push('Claim the case to work on it.');
   if (c.status === 'IN_REVIEW' && c.assigned_to !== ME) out.push(`Assigned to ${c.assigned_to}.`);
   const ver = d.required.filter((x) => x.review_status === 'VERIFIED').length;
-  if (d.required.length && ver < d.required.length) out.push(`Verify documents: ${ver} of ${d.required.length} verified (Documents card).`);
+  if (d.required.length && ver < d.required.length) out.push(`Verify documents: ${ver} of ${d.required.length} verified (Documents tab).`);
   return out;
 }
 
 function needsApprover(c) {
   const p = c.policy || {};
   return !IS_APPROVER;   // a risk analyst recommends; the risk approver approves (also cases they analyse)
-  return out;
 }
 
 function kpi(label, icon, value, sub, extra = '', bad = false) {
@@ -179,7 +180,8 @@ function render() {
     ${c.is_sample ? ' · <span class="badge b-w">SAMPLE</span>' : ''}</span>`;
   const req = a.requested || {};
   const bl = blockers(c);
-  const docsTodo = (c.documents?.required || []).filter((x) => x.review_status !== 'VERIFIED').length;
+  const docsReq = (c.documents?.required || []).length;
+  const docsTodo = (c.documents?.required || []).filter((x) => x.review_status !== 'VERIFIED').length, docsDone = docsReq - docsTodo;
   const failRules = (p.rules || []).filter((r) => !['PASS', 'INFO', 'SKIP'].includes(r.result)).length;
   const dstiShare = a.dsti_limit ? Math.min(100, 100 * (req.dsti || 0) / a.dsti_limit) : 0;
   const canAdjust = c.status === 'IN_REVIEW' && c.assigned_to === ME && c.policy?.affordability;
@@ -201,6 +203,8 @@ function render() {
         ${kpi('Income used', 'wallet', pln(a.income_used), a.income_haircut != null ? `after ${pct(a.income_haircut, 0)} recognition` : '')}
         ${kpi('Left after all costs', 'receipt', pln(req.disposable), '', '', req.disposable < 0)}
         ${kpi('Risk (internal PD)', 'gauge', pct(sc.pd_internal, 2), `score ${sc.internal_score ?? '—'}`)}
+        ${kpi('Max affordable', 'banknote', a.max_amount > 0 ? pln(a.max_amount) : '—', `segment ${esc(p.segment_label || '—')}`)}
+        ${kpi('Documents verified', 'check', `${docsDone} of ${docsReq}`, docsReq ? (docsDone === docsReq ? 'all verified' : 'to verify in the Documents tab') : 'none required', '', docsReq > 0 && docsDone < docsReq)}
       </div>
       ${canAdjust ? `<section class="card" id="adjust"></section>` : ''}
       ${c.product_type === 'CONSOLIDATION' ? '<section class="card" id="s-liab"></section>' : ''}
@@ -341,7 +345,7 @@ function renderAdjust() {
       </div>
       <div class="rows" id="adj-out"></div>
     </div>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;padding-top:12px;border-top:1px solid var(--line)">
       <button class="btn btn-pri" id="adj-apply" disabled>Apply new terms</button>
       <button class="btn" id="adj-reset">Back to requested</button>
       <span class="err" id="adj-err"></span>
@@ -551,7 +555,7 @@ function renderDecision() {
         <select id="rej-reason"><option value="">— choose —</option>${Object.entries(REJECT_REASONS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>
         <button class="btn" id="rej-confirm" style="border-color:var(--bfg);color:var(--bfg)">Confirm rejection</button>
       </div>
-      <label class="mut" for="note">${second ? 'Note (internal; needed to reject or return, min 10 characters)' : 'Justification (internal; needed to reject, min 10 characters)'}</label>
+      <label class="mut" for="note">${second ? 'Note for the file (internal). Required to reject or return the case, at least 10 characters; optional when you approve.' : 'Justification for the file (internal). Required when you reject, at least 10 characters; optional when you approve or recommend.'}</label>
       <textarea id="note" rows="3" maxlength="1000"></textarea>
       ${second ? `<button class="btn" id="act-return">Return to the analyst</button>` : `<button class="btn" id="act-docs">Ask for documents</button>
       <button class="btn" id="act-release" style="height:30px">Return to the queue</button>

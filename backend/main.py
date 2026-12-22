@@ -364,8 +364,22 @@ def prepare_dataframe(raw_features: Dict[str, Any]) -> pd.DataFrame:
 
 @app.get("/", include_in_schema=False)
 def serve_frontend():
-    # demo start page: client portal or analyst workspace; the policy version is filled in here
-    page = (BASE_DIR / "hub.html").read_text(encoding="utf-8").replace("{{POLICY_VERSION}}", C.POLICY_VERSION)
+    # demo start page: client portal or analyst workspace; policy version and case counts are filled in here
+    conn = get_conn()
+    try:
+        by_status = dict(conn.execute("SELECT status, COUNT(*) FROM decisions GROUP BY status").fetchall())
+    finally:
+        conn.close()
+    fill = {
+        "POLICY_VERSION": C.POLICY_VERSION,
+        "QUEUE": by_status.get("NEW", 0),
+        "IN_REVIEW": by_status.get("IN_REVIEW", 0),
+        "OPEN_CLIENT": by_status.get("AWAITING_DOCUMENTS", 0) + by_status.get("OFFER_PENDING", 0),
+        "DECIDED": by_status.get("DECIDED", 0),
+    }
+    page = (BASE_DIR / "hub.html").read_text(encoding="utf-8")
+    for key, value in fill.items():
+        page = page.replace("{{" + key + "}}", str(value))
     return HTMLResponse(page)
 
 

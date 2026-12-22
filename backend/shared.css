@@ -49,6 +49,7 @@ table.t { width: 100%; border-collapse: collapse; }
 .nav-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .nav-online { display: flex; flex-direction: column; align-items: flex-end; font-size: 11px; color: var(--mut); line-height: 1.3; }
 .nav-online b { color: var(--fg); font-size: 13px; font-variant-numeric: tabular-nums; }
+.nav-online[hidden] { display: none; }
 .nav-status { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line); padding-top: 12px; }
 .nav-status-h { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--mut); margin-bottom: 2px; }
 #nav-st { display: flex; flex-direction: column; gap: 3px; }
