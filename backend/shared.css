@@ -9,7 +9,7 @@ body { margin: 0; }
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 14px; line-height: 1.45; min-height: 100vh; font-variant-numeric: tabular-nums;
 }
-.app[data-theme="dark"] {
+.app[data-theme="dark"] { color-scheme: dark;
   --bg: #191919; --fg: #efefef; --mut: #9c9c9c; --line: #2b303a;
   --acc: #8ba3f0; --accfg: #0b1020; --sel: #232323; --inp: #1e1e1e;
   --okfg: #86efac; --okbg: #14301f; --bfg: #fca5a5; --bbg: #3a1517; --wfg: #fcd34d; --wbg: #33260a;

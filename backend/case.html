@@ -279,7 +279,7 @@ async function renderLiabilities() {
       <h3 style="margin:10px 0 0;font-size:14px">Payments month by month</h3>
       <div class="legend"><span><i style="background:var(--okfg);opacity:.55"></i>paid on time</span><span><i style="background:#d97706"></i>paid late</span>
         <span><i style="background:var(--bfg)"></i>missed (paid later)</span><span><i style="background:var(--line)"></i>no credit</span><span>hover a month for details</span></div>
-      <div style="overflow-x:auto"><div class="pgrid" style="min-width:720px">
+      <div style="overflow-x:auto" id="pgrid-wrap"><div class="pgrid" style="min-width:720px">
         <div></div>${months.map((m, i) => `<div class="yr">${i % 12 === 0 ? m.slice(0, 4) : ''}</div>`).join('')}
         ${L.items.map(row).join('')}</div></div>
       <h3 style="margin:10px 0 0;font-size:14px">Delays</h3>
@@ -287,6 +287,7 @@ async function renderLiabilities() {
         ${delays.map((d) => `<tr><td>${d.month}</td><td>${esc(d.label)}</td><td class="num">${d.dpd}</td><td class="num">${pln(d.due)}</td><td class="num">${pln(d.paid)}</td></tr>`).join('')}</tbody></table></div>`
         : '<p class="mut">No delays in the last 5 years.</p>'}`
       : '<p class="mut">No credit history in the last 5 years (thin file).</p>';
+    const w = $('pgrid-wrap'); if (w) w.scrollLeft = w.scrollWidth;      // newest months first in view
   }
 }
 
