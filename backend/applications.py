@@ -15,7 +15,7 @@ from backend.documents import ensure_no_open_application, load_owned_application
 from backend.identity import normalize_id_number, pesel_birth_date
 from backend.policy import evaluate, expected_income_window_end, required_documents_for
 from backend.registry import lookup as registry_lookup, normalize_nip
-from backend.simulation import SCENARIOS, sample_features, simulate_behaviour, simulate_bureau
+from backend.simulation import SCENARIOS, client_band, sample_features, simulate_behaviour, simulate_bureau
 from backend.workflow import add_message, client_flag_state
 
 router = APIRouter()
@@ -180,7 +180,7 @@ def build_dossier(req: ApplicationRequest, rng: random.Random) -> Dict[str, Any]
 def model_inputs(req: ApplicationRequest, dossier: Dict[str, Any], rng: random.Random) -> Dict[str, Any]:
     feats = dict(req.features)
     if not feats:
-        band = SCENARIOS.get(req.scenario or "", {}).get("band") or rng.choice("AABBBBC")
+        band = SCENARIOS.get(req.scenario or "", {}).get("band") or client_band(rng)
         feats = sample_features(band, rng)
     birth = dossier["applicant"]["birth_date"]
     if birth:

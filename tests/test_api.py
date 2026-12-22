@@ -838,3 +838,11 @@ def test_consolidation_with_extra_cash_chosen_by_the_client():
     assert r.status_code == 200, r.text
     stored = client.get(f"/decisions/{r.json()['decision_id']}").json()
     assert stored["amount"] == amount and abs(stored["amount"] - stored["consolidation_balance"] - (amount - owed)) < 0.01
+
+
+def test_ordinary_applicants_include_weaker_clients():
+    """About 45 % of ordinary applicants are in model bands above 5.5 % PD (D, E), so the queue gets weaker clients."""
+    from backend.simulation import CLIENT_BANDS, feature_pool
+    weak = sum(b in "DE" for b in CLIENT_BANDS) / len(CLIENT_BANDS)
+    assert 0.4 <= weak <= 0.5
+    assert all(feature_pool().get(b) for b in set(CLIENT_BANDS))

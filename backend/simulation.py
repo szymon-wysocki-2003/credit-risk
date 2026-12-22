@@ -20,6 +20,16 @@ def feature_pool() -> Dict[str, list]:
     return _POOL
 
 
+# Model risk band of an ordinary applicant (no sandbox scenario). Bands of the feature pool by model PD:
+# A < 2.5 %, B 2.5-4 %, C 4-5.5 %, D 5.5-7 %, E 7-10 %, F > 10 %. About 45 % of applicants are above 5.5 %,
+# so the queue also gets weaker clients to assess.
+CLIENT_BANDS = "ABBBCCDDDEE"
+
+
+def client_band(rng: random.Random) -> str:
+    return rng.choice(CLIENT_BANDS)
+
+
 def sample_features(band: str, rng: random.Random) -> Dict[str, Any]:
     rows = feature_pool().get(band) or []
     return dict(rng.choice(rows)["features"]) if rows else {}

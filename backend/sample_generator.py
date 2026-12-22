@@ -6,7 +6,7 @@ All records are flagged is_sample = 1 and documents are stamped "SAMPLE DATA".
 """
 import random
 from datetime import date
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
@@ -20,7 +20,7 @@ from backend.identity import generate_id_number, generate_pesel, pesel_for_birth
 from backend.simulation import sample_features
 from datetime import timedelta
 from backend.policy import DOCUMENT_TYPES
-from backend.simulation import SCENARIOS
+from backend.simulation import SCENARIOS, client_band
 from backend.workflow import add_message
 
 router = APIRouter()
@@ -81,11 +81,12 @@ def _product(rng: random.Random, income: float):
     return code, float(amount), term
 
 
-def _request(rng: random.Random, scenario: str) -> ApplicationRequest:
-    sc = SCENARIOS[scenario]
+def _request(rng: random.Random, scenario: Optional[str]) -> ApplicationRequest:
+    """scenario None = an ordinary applicant (no sandbox overrides), risk band drawn like in the portal."""
+    sc = SCENARIOS.get(scenario or "", {})
     ident = _identity(rng)
     src = sc.get("income", {}).get("source") or rng.choice(["UOP"] * 6 + ["MANDATE", "JDG", "COMPANY", "PENSION"])
-    feats = sample_features(sc.get("band", "B"), rng)
+    feats = sample_features(sc.get("band") or client_band(rng), rng)
     if src == "PENSION":
         ident = _identity(rng, 62, 66)
     else:
@@ -176,8 +177,8 @@ def generate_sample_data(payload: GenerateRequest):
     plan = (names * (payload.count // len(names) + 1))[: payload.count] if payload.count >= len(names) else rng.sample(names, payload.count)
     # extra weight for the most common real-life outcomes when generating many
     if payload.count > len(names):
-        plan = names + [rng.choice(["CLEAN_STANDARD", "CLEAN_PRIME", "AFFORDABILITY_TIGHT", "BETA_SEGMENT", "THIN_FILE"])
-                        for _ in range(payload.count - len(names))]
+        plan = names + [rng.choice([None] * 10 + ["CLEAN_STANDARD", "CLEAN_PRIME", "AFFORDABILITY_TIGHT",
+                                    "BETA_SEGMENT", "THIN_FILE"]) for _ in range(payload.count - len(names))]
     results: Dict[str, int] = {}
     created: List[Dict[str, Any]] = []
     for i, scenario in enumerate(plan):
