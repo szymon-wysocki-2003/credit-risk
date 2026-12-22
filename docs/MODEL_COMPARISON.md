@@ -1,5 +1,7 @@
 # Model comparison — XGBoost champion vs points scorecard challenger
 
+> **Context:** model validation of 21 December 2026. The XGBoost model and the scorecard have not been retrained since, so these figures still describe the models used by policy `retail-2.5`; policy changes after that date did not touch the models.
+
 Out-of-time validation: weeks ≥ 42 (203,929 applications, bad rate 3.60%); training on earlier weeks (799,828 applications). Both models use the same split.
 
 **Data note.** The local data holds only the first chunk of the static application table, so only 1,003,757 of 1,526,659 applications have those fields; later applications have them 100 % missing. A time split over all applications would validate on cases with no static data and understate every model. The comparison therefore uses only covered applications. The production XGBoost was validated on the uncovered period — its reported Gini should be re-measured after retraining on the full data (recommended in Appendix F).

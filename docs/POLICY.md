@@ -558,6 +558,8 @@ The dashboard shows, live from the database: number of applications, approval ra
 
 ## Appendix E — Legal and regulatory compliance review (2026-12-21)
 
+> **Dated review (21 December 2026, policy `retail-2.0`).** It has not been repeated for `retail-2.1`–`retail-2.5`; those versions tightened affordability, added intake validation and the four-eyes path, and are described in the body of this document.
+
 Review of policy `retail-2.0` against Polish law and KNF Recommendation T. **Status: desk review for a portfolio project — not legal advice; a bank would need sign-off from Compliance and Legal.** Where the source text could not be read, the item is marked *to verify* rather than assumed.
 
 | # | Requirement | Source | Policy | Status |
@@ -620,7 +622,7 @@ The scorecard is fully explainable (each bin's points can be read off a table) a
 
 `scripts/routing_test.py` runs a synthetic applicant population (bureau events, income, debt and product mix; BIK correlated with the real ML score) through the real model and engine. Results and the full breakdown: [`docs/ROUTING_TEST.md`](ROUTING_TEST.md).
 
-Calibration decisions taken from the test (v2.0 final):
+Calibration decisions taken from the test when policy 2.0 was finalised (21 December 2026; historical figures). Current results for `retail-2.5` are in [`docs/ROUTING_TEST.md`](ROUTING_TEST.md): 18.1 % of 5,000 synthetic applications reach an analyst.
 - BIK weight 0.7 / ML 0.3 and Sigma cut-offs 650 / 625 — with 0.6 / 0.4 and 660 / 630 Sigma high was unreachable, because the ML model rarely gives PD below 2 %.
 - TR_003 disagreement threshold 2.0 (was 1.5, which sent 1 in 4 analyst cases on noise).
 - Living cost (2.1): max(declared, 1,500 + 1,100 first child + 300 each next) + rent, no add-on for other adults; TR_007 only above 10,000 PLN.
