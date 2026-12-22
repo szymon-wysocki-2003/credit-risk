@@ -1,0 +1,58 @@
+"""Property checks of the fictional liabilities generator (test data rules in DANE.md)."""
+import random
+from datetime import date
+
+from backend import liabilities as L
+from backend.identity import generate_pesel
+
+
+def _months(a: str, b: str) -> int:
+    ya, ma = map(int, a.split("-")); yb, mb = map(int, b.split("-"))
+    return (yb - ya) * 12 + mb - ma
+
+
+def test_generator_rules_hold_for_many_clients():
+    rng = random.Random(2026)
+    profiles = set()
+    for _ in range(300):
+        pesel = generate_pesel(rng, 21, 70)
+        rep = L.generate(pesel)
+        assert rep == L.generate(pesel)                                   # deterministic
+        assert rep["test_data"] is True
+        profiles.add(rep["payment_profile"])
+        asof = rep["as_of"][:7]
+        assert sum(1 for x in rep["items"] if x["type"] == "MORTGAGE") <= 1
+        for x in rep["items"]:
+            h = x["history"]
+            assert all(0 <= _months(m["month"], asof) <= L.HISTORY_MONTHS for m in h)        # within 5 years
+            assert all(_months(a["month"], b["month"]) == 1 for a, b in zip(h, h[1:]))      # month after month
+            assert all((m["dpd"] > 0) == (m["status"] in ("LATE", "MISSED")) for m in h)
+            if x["status"] == "CLOSED":
+                assert x["balance"] == 0 and x["instalment"] == 0 and x["closed"]
+            if x["revolving"]:
+                assert all(0 <= m["balance"] <= x["limit"] for m in h)
+                if x["status"] == "OPEN":
+                    assert x["instalment"] == round(x["limit"] * L.REVOLVING_RATE, 2)
+            else:
+                lo, hi = L.TYPES[x["type"]][1][:2]
+                assert lo <= x["original_amount"] <= hi
+                assert abs(x["original_instalment"] - L.annuity(x["original_amount"], x["term_months"], x["apr"])) < 0.01
+                assert x["apr"] <= 0.145                                    # statutory cap (Policy, Appendix E)
+                if x["status"] == "OPEN" and h:
+                    assert abs(h[-1]["balance"] - x["balance"]) < 0.01      # balance = history
+                    assert 0 < x["remaining_months"] <= x["term_months"]
+                # balance follows the payments: b' = b * (1 + r) - paid
+                r = x["apr"] / 12
+                for a, b in zip(h, h[1:]):
+                    if b["balance"] > 0:
+                        assert abs(a["balance"] * (1 + r) - b["paid"] - b["balance"]) < 0.05
+    assert profiles == {"CLEAN", "MINOR_DELAYS", "SERIOUS_DELAYS"}         # part of the clients have delays
+
+
+def test_client_view_never_carries_history():
+    rng = random.Random(1)
+    for _ in range(100):
+        rep = L.generate(generate_pesel(rng, 25, 60))
+        for d in L.client_view(rep):
+            assert set(d) == {"id", "type", "label", "revolving", "balance", "limit", "instalment",
+                              "remaining_months", "term_months", "can_consolidate"}
