@@ -91,6 +91,19 @@ The sandbox uses synthetic identities only: `GET /identity/generate` returns a c
 
 It moves the current `backend/demo.db` and `uploads_demo` aside (`*-before-reset-<time>`, nothing is deleted) and builds a fresh database of 150 SAMPLE applications from the internal generator with a fixed seed (`reset_demo.py [count] [seed]`).
 
+## Public demo protection
+
+The demo has no login, so anyone who opens it can write to it. `backend/protection.py` keeps that safe:
+
+- **Uploads:** only the sample PDFs from the internal generator are accepted (type checked by file content, max 1 MB request); own files are refused.
+- **Rate limits per IP address:** 60 writes a minute, 20 new applications an hour, 3 bulk sample-data runs an hour. Reading is not limited.
+- **Database cap:** at most 3,000 applications; above that new applications are refused until the next reset.
+- **No links** in chat messages, notes or reasons; all text is escaped before it is shown, and every field has a length limit.
+- **Security headers:** Content-Security-Policy (no external scripts, no framing), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, HSTS behind HTTPS. No cross-origin API calls unless listed in `CRDE_CORS_ORIGINS`.
+- **Reset:** on the free hosting plan the disk is not kept, so every restart or deploy starts again from the clean demo database.
+
+Settings: `CRDE_RATE_LIMIT=off` (used by the tests), `CRDE_MAX_APPLICATIONS`, `CRDE_MAX_BODY_BYTES`, `CRDE_CORS_ORIGINS`.
+
 ## Documentation
 
 - [Technical guide and user manual](docs/guide/Credit_Risk_Technical_Guide.pdf) (editable [DOCX](docs/guide/Credit_Risk_Technical_Guide.docx)): every screen, the architecture, the API and maintenance.

@@ -11,6 +11,7 @@ import pytest
 _TMP = Path(tempfile.mkdtemp(prefix="crde_test_"))
 os.environ["CRDE_DB_PATH"] = str(_TMP / "test.db")
 os.environ["CRDE_UPLOAD_DIR"] = str(_TMP / "uploads")
+os.environ["CRDE_RATE_LIMIT"] = "off"   # the functional tests send many requests; test_protection switches it on
 
 from fastapi.testclient import TestClient  # noqa: E402
 

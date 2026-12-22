@@ -1,4 +1,5 @@
 import json
+import os
 import sqlite3
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -13,6 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
 from backend.oversight import router as oversight_router, init_oversight_schema
+from backend.protection import protect
 from backend.db import DB_PATH, audit, get_conn, init_audit_schema, now_utc
 from backend.documents import (
     documents_summary,
@@ -92,13 +94,13 @@ async def staff_only(request, call_next):
     return await call_next(request)
 
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# The pages call the API from the same origin; other sites may call it only if listed in CRDE_CORS_ORIGINS.
+CORS_ORIGINS = [o.strip() for o in os.environ.get("CRDE_CORS_ORIGINS", "").split(",") if o.strip()]
+if CORS_ORIGINS:
+    app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["GET", "POST"], allow_headers=["Content-Type", "X-User"])
+
+# outermost: security headers, body limit, rate limits and the application cap for the public demo
+app.middleware("http")(protect)
 
 
 def init_db() -> None:
