@@ -47,6 +47,13 @@
   if (USERS[qsUser]) user = qsUser;
   try { theme = localStorage.getItem('cr-theme') || 'light'; } catch (e) {}
   window.CR_USER = user;
+  // Staff API needs the signed-in user on every same-origin request.
+  const _fetch = window.fetch.bind(window);
+  window.fetch = (url, opt) => {
+    const u = typeof url === 'string' ? url : url.url;
+    if (u.startsWith('/')) { opt = { ...(opt || {}), headers: { ...((opt || {}).headers || {}), 'X-User': user } }; }
+    return _fetch(url, opt);
+  };
   const app = document.querySelector('.app');
   if (app) app.dataset.theme = theme;
   const nav = document.getElementById('nav');

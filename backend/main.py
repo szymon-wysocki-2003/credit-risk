@@ -50,6 +50,22 @@ async def no_cache_pages(request, call_next):
         response.headers["Cache-Control"] = "no-cache"
     return response
 
+STAFF_PREFIXES = ("/decisions", "/qc/", "/dashboard/data", "/analyst/", "/documents/", "/admin/")
+
+
+@app.middleware("http")
+async def staff_only(request, call_next):
+    """Staff API (queue, cases, documents, QC, dashboard) needs a staff user: X-User header, or ?user= for plain
+    links such as a document file. Client portal endpoints (/client/...) are not affected."""
+    path = request.url.path
+    if path.startswith(STAFF_PREFIXES) and request.method != "OPTIONS":
+        who = request.headers.get("x-user") or request.query_params.get("user")
+        if who not in C.USERS:
+            from fastapi.responses import JSONResponse
+            return JSONResponse({"detail": "Staff only: send X-User of a risk analyst or approver."}, status_code=403)
+    return await call_next(request)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
