@@ -658,3 +658,8 @@ def test_staff_summary_uses_scenario_loans_when_the_scenario_brings_its_own():
     assert r.status_code == 200, r.text
     cons = client.get(f"/decisions/{r.json()['decision_id']}/liabilities", headers={"X-User": "analyst_1"}).json()["consolidation"]
     assert cons["scenario_override"] and cons["chosen"] == 2 and cons["balance"] == 27_000 and cons["instalment"] == 1_170
+
+
+def test_products_name_the_scenarios_that_bring_their_own_loans():
+    own = client.get("/products").json()["scenarios_with_own_loans"]
+    assert "CONSOLIDATION" in own and "AFFORDABILITY_TIGHT" in own and "CLEAN_PRIME" not in own
