@@ -51,11 +51,11 @@ The full evaluation ends in one of four states: `DECIDED` (straight-through appr
 
 Two roles: the **risk analyst** recommends (any amount) or rejects; the **risk approver** gives every approval, or rejects, or returns the case to the analyst, and may also analyse and decide a case alone. Every required document must be `VERIFIED`.
 
-Required documents (configured in `policy.py`; bank statements are not required when PSD2/AIS succeeds; ZUS certificate added for cash salary or short tenure; debt statement for consolidation):
+Required documents (configured in `policy.py`). Income paid to the bank account is verified on the account itself: with PSD2/AIS no documents are needed, and without it only bank statements (6 months). Income not paid to the account (e.g. cash salary) needs the documents for its source, plus a ZUS certificate for a cash salary; a consolidation always adds the debt statement:
 
-| Income type | Required documents |
+| Income type (not paid to the account) | Required documents |
 |---|---|
-| UOP (employment contract) | Employment contract, proof of income, bank statement |
+| UOP (employment contract) | Employment contract, proof of income, ZUS certificate, bank statement |
 | JDG (sole trader) | Tax return (PIT/KPiR), CEIDG extract, bank statement |
 | COMPANY | Financial statements, KRS extract, bank statement |
 | MANDATE / RENTAL / ALIMONY / 800+ / FOREIGN / PENSION | Contract or decision for the income, bank statement |

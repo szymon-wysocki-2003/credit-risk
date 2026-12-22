@@ -281,7 +281,7 @@ def test_audit_log_records_workflow_and_is_append_only():
     client.post(f"/decisions/{dec_id}/request-documents", json={"analyst": "analyst_1", "doc_types": ["OTHER"]})
     actions = [e["action"] for e in client.get(f"/decisions/{dec_id}/audit").json()["items"]]
     assert actions[0] == "APPLICATION_CREATED"
-    assert actions.count("DOCUMENT_UPLOADED") >= 2
+    assert actions.count("DOCUMENT_UPLOADED") >= 1                     # income on the account: statements only
     assert {"DOCUMENTS_SUBMITTED", "CASE_CLAIMED", "DOCUMENTS_REQUESTED"} <= set(actions)
     conn = sqlite3.connect(os.environ["CRDE_DB_PATH"])
     with pytest.raises(sqlite3.IntegrityError):
@@ -935,9 +935,9 @@ def test_psd2_failure_asks_for_bank_statements(monkeypatch):
     r, ident = new_app(scenario=None, consents={**CONSENTS, "PSD2_AIS": True})
     assert r.json()["psd2"] == "FAILED" and r.json()["psd2_error"]
     req, psd2 = _required(r.json()["decision_id"], ident)
-    assert "BANK_STATEMENT" in req and psd2["status"] == "FAILED"
+    assert req == ["BANK_STATEMENT"] and psd2["status"] == "FAILED"
     r, ident = new_app(scenario=None)                                            # no PSD2 consent: statements
-    assert r.json()["psd2"] == "NOT_CONSENTED" and "BANK_STATEMENT" in _required(r.json()["decision_id"], ident)[0]
+    assert r.json()["psd2"] == "NOT_CONSENTED" and _required(r.json()["decision_id"], ident)[0] == ["BANK_STATEMENT"]
 
 
 def test_marital_status_is_stored_and_validated():

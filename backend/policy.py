@@ -75,10 +75,13 @@ def required_documents_for(dossier: Dict[str, Any]) -> List[str]:
     inc = dossier.get("income", {})
     src = (inc.get("source") or "").upper()
     docs = required_documents(src)
-    if inc.get("ais_ok"):
-        # PSD2/AIS history shows the income on the account: no income documents or statements are needed.
+    if inc.get("paid_to_account", True):
+        # Income paid to the account is verified on the account history itself: PSD2/AIS needs no documents,
+        # and without AIS the bank statements alone do the same job (no contract or payslips on top).
+        docs = [] if inc.get("ais_ok") else ["BANK_STATEMENT"]
+    elif inc.get("ais_ok"):
         # Income not paid to the account cannot be seen there, so its documents stay (statements still go).
-        docs = [] if inc.get("paid_to_account", True) else [x for x in docs if x != "BANK_STATEMENT"]
+        docs = [x for x in docs if x != "BANK_STATEMENT"]
     if src == "UOP" and not inc.get("paid_to_account", True):
         docs.append("ZUS_CERTIFICATE")
     if dossier.get("product", {}).get("type") == "CONSOLIDATION":
