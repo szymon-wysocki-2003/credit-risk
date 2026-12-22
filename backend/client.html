@@ -253,6 +253,7 @@
     <h2>Stage 1 · Loans to consolidate</h2>
     <p class="mut" style="margin-top:-6px">These are your current loans, cards and limits. Tick the ones the new loan should repay. <span class="badge">TEST DATA</span></p>
     <div class="two">
+      <p class="warnbox" id="c-scn-note" hidden>Sandbox scenario selected: the assessment uses the scenario's own loans, not this list.</p>
       <div class="debts" id="c-list"></div>
       <div id="c-side">
         <div class="est"><div class="mut">Chosen to repay</div><div class="big" id="c-sum">0 PLN</div>
@@ -505,6 +506,8 @@ function debtLine(d) {
 }
 function renderDebts() {
   $('e-cons-sel').textContent = '';
+  const own = (PRODUCTS.scenarios_with_own_loans || []).includes($('f-scn').value);
+  $('c-scn-note').hidden = !own;
   const none = !DEBTS.filter((d) => d.can_consolidate).length;
   $('c-side').hidden = none; $('b-cons-next').hidden = none;
   const items = DEBTS.map((d) => `<label class="debt ${d.can_consolidate ? '' : 'off'} ${CONS_IDS.includes(d.id) ? 'on' : ''}">
