@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>Credit Policy retail-2.2</title><style>
+<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>Credit Policy retail-2.3</title><style>
 @page { size: A4; margin: 16mm 14mm 16mm 14mm; }
 body { font: 10pt/1.45 'Segoe UI', Arial, sans-serif; color: #111827; }
 h1 { font-size: 20pt; color: #1e3a8a; border-bottom: 2px solid #1e3a8a; padding-bottom: 4px; page-break-before: always; }
@@ -17,7 +17,7 @@ pre code { background: none; }
 .cover p { font-size: 12pt; color: #4b5563; }
 .toc li { margin: 3px 0; }
 </style></head><body><div class="cover"><h1>Credit Risk Decision Engine</h1>
-<p><b>Retail Credit Policy retail-2.2</b><br>System guide · Credit policy · Routing test</p>
+<p><b>Retail Credit Policy retail-2.3</b><br>System guide · Credit policy · Routing test</p>
 <p style="font-size:10pt">Portfolio project — all identities, bureau data and documents are synthetic.</p></div>
 <h2 style="page-break-before:always">Contents</h2><ol class="toc">
 <li><b>Part I — How the system works</b>: components, life of an application, roles, glossary</li>
@@ -29,7 +29,7 @@ pre code { background: none; }
 <li>The <strong>client</strong> (or an advisor) applies in the client portal.</li>
 <li>The <strong>decision engine</strong> checks the application against the credit policy in seconds.</li>
 <li>Most applications are decided automatically: approved, rejected, or answered with a counter-offer.</li>
-<li>Only applications with a named reason (a <em>trigger code</em>) go to a <strong>credit analyst</strong>, who works in the analyst panel within their delegated authority.</li>
+<li>Only applications with a named reason (a <em>trigger code</em>) go to a <strong>credit analyst</strong>, who works in the analyst workspace (Queue → Case) within their delegated authority.</li>
 </ol>
 <p>Every step is recorded in an append-only audit log.</p>
 <h2>2. Components — what does what</h2>
@@ -48,14 +48,24 @@ pre code { background: none; }
 <td>Application form (identity, product, income, household, consents); document upload; shows the decision, counter-offer (accept / decline / ask for review) and the chat with the bank.</td>
 </tr>
 <tr>
-<td><strong>Analyst panel</strong></td>
+<td><strong>Queue</strong></td>
 <td><code>/panel</code> (<code>backend/panel.html</code>)</td>
-<td>Public queue (whole department) and private inbox; claim cases; request documents; blacklist / bypass clients; chat; switch user (analyst → committee); automation metrics; <em>Generate sample data</em> button.</td>
+<td>Analyst status; <em>My cases</em> and <em>Waiting for an analyst</em> (oldest first, filters: within my authority, second approval, escalated); column <em>What is needed</em> says what blocks each case; <em>Claim next</em>; <em>Generate 30 sample applications</em>.</td>
 </tr>
 <tr>
-<td><strong>Case view</strong></td>
-<td><code>/</code> (<code>backend/index.html</code>)</td>
-<td>One application in detail: PD and its drivers (ML explanation), the full policy decision layer by layer, scores, affordability figures, maximum amounts, documents; buttons Approve / Reject / Escalate / Override.</td>
+<td><strong>Case</strong></td>
+<td><code>/case?id=</code> (<code>backend/case.html</code>)</td>
+<td>One application on one screen. Top: engine recommendation, why (plain language), six key numbers and <em>Before you can approve</em> (documents, authority, four-eyes). Right: sticky decision panel — Approve, Reject (with the basic reason the client sees), Escalate, Ask for documents, Return to queue. Tabs: Affordability, Client &amp; employer (incl. blacklist / bypass), Account (behaviour), Rules (failed rules; all on demand), Model (PD, ML drivers, challenger scorecard), Documents (verify / reject), Notes &amp; history (internal notes, chat, audit).</td>
+</tr>
+<tr>
+<td><strong>Quality control / Dashboard</strong></td>
+<td><code>/qc</code>, <code>/dashboard</code></td>
+<td>QC sample of automatic decisions; portfolio figures with definitions and n.</td>
+</tr>
+<tr>
+<td><strong>Navigation</strong></td>
+<td><code>backend/nav.js</code></td>
+<td>Same left menu on every analyst page: Queue · Case · Quality control · Dashboard, plus <em>Signed in as</em> (user switch) and theme.</td>
 </tr>
 <tr>
 <td><strong>Application flow</strong></td>
@@ -308,7 +318,7 @@ pre code { background: none; }
 </tbody>
 </table><h1>Part II — Retail Credit Policy</h1>
 <p><strong>Scope:</strong> unsecured retail lending — cash loan, consolidation loan, overdraft, credit card, 0% instalment loan, BNPL.
-<strong>Version:</strong> <code>retail-2.2</code> (<strong>2.2:</strong> analyst path with internal notes and four-eyes approval, basic rejection reason for analyst refusals, quality control of automatic decisions with a configurable sampling rate, portfolio dashboard. 2.0: <strong>Sigma / Alpha / Beta</strong> segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. <strong>2.1:</strong> affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
+<strong>Version:</strong> <code>retail-2.3</code> (<strong>2.3:</strong> minimum living cost for children: 1,100 PLN for the first dependent child and 300 PLN for each next one. <strong>2.2:</strong> analyst path with internal notes and four-eyes approval, basic rejection reason for analyst refusals, quality control of automatic decisions with a configurable sampling rate, portfolio dashboard. 2.0: <strong>Sigma / Alpha / Beta</strong> segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. <strong>2.1:</strong> affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
 <strong>Sources:</strong> Layers 0–2 adopted from the working specification (<code>docs/policy_L0_L2_source.pdf</code>); Layers 3–4 defined in this document.
 <strong>Engine:</strong> <code>backend/policy.py</code> (rules) + <code>backend/policy_config.py</code> (every parameter). Every number below has exactly one source in <code>policy_config.py</code>.</p>
 <p><strong>Design principles</strong></p>
@@ -1079,7 +1089,7 @@ Amounts in PLN. "STP up to" = the largest amount approved without a human (above
 </tr>
 <tr>
 <td><strong>LC</strong></td>
-<td>Living cost = <strong>max(costs declared by the client, 1,500 + 1,100 per dependent child) + rent</strong>. The client must declare household costs without rent and instalments (mandatory field); the bank never uses less than 1,500 PLN plus 1,100 per dependent child. Housing (mandatory): own home or living with family → no rent; rented → + rent declared by the client. Example: 1 adult + 2 children, own home → 3,700; the same household renting for 1,800 → 5,500</td>
+<td>Living cost = <strong>max(costs declared by the client, 1,500 + 1,100 for the first dependent child + 300 for each next child) + rent</strong>. The client must declare household costs without rent and instalments (mandatory field); the bank never uses less than 1,500 PLN plus 1,100 for the first dependent child and 300 for each next one. Housing (mandatory): own home or living with family → no rent; rented → + rent declared by the client. Example: 1 adult + 2 children, own home → 2,900; the same household renting for 1,800 → 4,700</td>
 </tr>
 <tr>
 <td><strong>EDS</strong></td>
@@ -2169,7 +2179,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 <p>Calibration decisions taken from the test (v2.0 final):
 - BIK weight 0.7 / ML 0.3 and Sigma cut-offs 650 / 625 — with 0.6 / 0.4 and 660 / 630 Sigma high was unreachable, because the ML model rarely gives PD below 2 %.
 - TR_003 disagreement threshold 2.0 (was 1.5, which sent 1 in 4 analyst cases on noise).
-- Living cost (2.1): max(declared, 1,500 + 1,100 per child) + rent, no add-on for other adults; TR_007 only above 10,000 PLN.
+- Living cost (2.1): max(declared, 1,500 + 1,100 first child + 300 each next) + rent, no add-on for other adults; TR_007 only above 10,000 PLN.
 - STP limits raised to the values in 3.5 — analyst share fell from 26 % to about 17 %, without loosening any risk or affordability limit.</p>
 <h2>Appendix C — Change control</h2>
 <p>Policy parameters change only via <code>policy_config.py</code> with a new <code>POLICY_VERSION</code>. The version is stored with every decision, so each decision can be replayed against the rules in force at the time.</p>
@@ -2180,7 +2190,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 - <strong>about 40 named scenarios</strong> (e.g. <code>CLEAN_PRIME</code>, <code>BETA_SEGMENT</code>, <code>SEGMENT_STEP_UP</code>, <code>BIK_BELOW_MIN</code>, <code>HIGH_PD</code>, <code>SCORE_CONFLICT</code>, <code>PEP</code>, <code>VPN</code>) that force a specific policy path;
 - a simulated AIS transaction analysis (behaviour patterns, months of income) and a simulated business register (status by NIP, forced by scenarios such as <code>EMPLOYER_CLOSED</code>, <code>JDG_SUSPENDED</code>, <code>EMPLOYER_UNKNOWN</code>);
 - model inputs drawn from a pool of <strong>real out-of-time feature vectors</strong> (<code>ml/artifacts/sample_feature_pool.json</code>), so the ML PD is genuine model output.</p>
-<p><code>POST /admin/sample-data</code> (button <em>Generate sample data</em> in the analyst panel) creates synthetic applications through the real engine; all are flagged <strong>SAMPLE</strong>.</p><h1>Part III — Routing test (how many cases reach an analyst)</h1>
+<p><code>POST /admin/sample-data</code> (button <em>Generate 30 sample applications</em> in the Queue) creates synthetic applications through the real engine; all are flagged <strong>SAMPLE</strong>.</p><h1>Part III — Routing test (how many cases reach an analyst)</h1>
 <p>Policy <code>retail-2.2</code> · 5,000 synthetic applications · seed 42 · generated by <code>scripts/routing_test.py</code>.
 Real ML model and real policy engine; the population (bureau events, income and product mix) is synthetic.
 Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evaluated.</p>

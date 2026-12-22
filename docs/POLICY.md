@@ -1,7 +1,7 @@
 # Retail Credit Policy & Decision Model — v2.1
 
 **Scope:** unsecured retail lending — cash loan, consolidation loan, overdraft, credit card, 0% instalment loan, BNPL.
-**Version:** `retail-2.2` (**2.2:** analyst path with internal notes and four-eyes approval, basic rejection reason for analyst refusals, quality control of automatic decisions with a configurable sampling rate, portfolio dashboard. 2.0: **Sigma / Alpha / Beta** segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. **2.1:** affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
+**Version:** `retail-2.3` (**2.3:** minimum living cost for children: 1,100 PLN for the first dependent child and 300 PLN for each next one. **2.2:** analyst path with internal notes and four-eyes approval, basic rejection reason for analyst refusals, quality control of automatic decisions with a configurable sampling rate, portfolio dashboard. 2.0: **Sigma / Alpha / Beta** segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. **2.1:** affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
 **Sources:** Layers 0–2 adopted from the working specification (`docs/policy_L0_L2_source.pdf`); Layers 3–4 defined in this document.
 **Engine:** `backend/policy.py` (rules) + `backend/policy_config.py` (every parameter). Every number below has exactly one source in `policy_config.py`.
 
@@ -263,7 +263,7 @@ Existing card and overdraft limits always count in EDS at 5 % of the limit.
 | **NI** | Net monthly income = **min(verified, declared)** — income read by the system (6-month window, AIS / documents) is never used above the client's declaration; the declared figure alone is used only at pre-screen |
 | **h** | Income haircut: UoP, pension 1.0 · mandate 0.9 · JDG, company, foreign 0.8 · rental 0.7 |
 | **NI_adj** | NI × h — the income the bank relies on |
-| **LC** | Living cost = **max(costs declared by the client, 1,500 + 1,100 per dependent child) + rent**. The client must declare household costs without rent and instalments (mandatory field); the bank never uses less than 1,500 PLN plus 1,100 per dependent child. Housing (mandatory): own home or living with family → no rent; rented → + rent declared by the client. Example: 1 adult + 2 children, own home → 3,700; the same household renting for 1,800 → 5,500 |
+| **LC** | Living cost = **max(costs declared by the client, 1,500 + 1,100 for the first dependent child + 300 for each next child) + rent**. The client must declare household costs without rent and instalments (mandatory field); the bank never uses less than 1,500 PLN plus 1,100 for the first dependent child and 300 for each next one. Housing (mandatory): own home or living with family → no rent; rented → + rent declared by the client. Example: 1 adult + 2 children, own home → 2,900; the same household renting for 1,800 → 4,700 |
 | **EDS** | Existing debt service = **max(bureau, client's declaration)**: bureau = Σ instalments of loans kept + 5 % × Σ credit limits (cards, overdrafts); declaration = loan instalments the client entered (without cards / overdrafts; for consolidation the repaid instalments are deducted) + 5 % × credit card and overdraft limits the client entered (revolving products only). Both fields mandatory, 0 if none |
 | **ED** | Existing unsecured debt = Σ balances of loans kept + max(bureau limits, declared card and overdraft limits) |
 | **I(A, n)** | Instalment of the new loan: annuity `A · r / (1 − (1 + r)^−n)`, r = APR / 12; 0 % instalment loan `A / n`; card, overdraft, BNPL `5 % × A` |
@@ -580,7 +580,7 @@ The scorecard is fully explainable (each bin's points can be read off a table) a
 Calibration decisions taken from the test (v2.0 final):
 - BIK weight 0.7 / ML 0.3 and Sigma cut-offs 650 / 625 — with 0.6 / 0.4 and 660 / 630 Sigma high was unreachable, because the ML model rarely gives PD below 2 %.
 - TR_003 disagreement threshold 2.0 (was 1.5, which sent 1 in 4 analyst cases on noise).
-- Living cost (2.1): max(declared, 1,500 + 1,100 per child) + rent, no add-on for other adults; TR_007 only above 10,000 PLN.
+- Living cost (2.1): max(declared, 1,500 + 1,100 first child + 300 each next) + rent, no add-on for other adults; TR_007 only above 10,000 PLN.
 - STP limits raised to the values in 3.5 — analyst share fell from 26 % to about 17 %, without loosening any risk or affordability limit.
 
 ## Appendix C — Change control
@@ -597,4 +597,4 @@ The demo has no real bureau or AIS connection. `backend/simulation.py` provides:
 - a simulated AIS transaction analysis (behaviour patterns, months of income) and a simulated business register (status by NIP, forced by scenarios such as `EMPLOYER_CLOSED`, `JDG_SUSPENDED`, `EMPLOYER_UNKNOWN`);
 - model inputs drawn from a pool of **real out-of-time feature vectors** (`ml/artifacts/sample_feature_pool.json`), so the ML PD is genuine model output.
 
-`POST /admin/sample-data` (button *Generate sample data* in the analyst panel) creates synthetic applications through the real engine; all are flagged **SAMPLE**.
+`POST /admin/sample-data` (button *Generate 30 sample applications* in the Queue) creates synthetic applications through the real engine; all are flagged **SAMPLE**.

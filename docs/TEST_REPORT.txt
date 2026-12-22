@@ -1,81 +1,81 @@
-tests/test_api.py::test_generators_valid PASSED
-tests/test_api.py::test_predict_smoke PASSED
-tests/test_api.py::test_full_client_flow_and_queue PASSED
-tests/test_api.py::test_duplicates_blocked PASSED
-tests/test_api.py::test_invalid_identity_rejected PASSED
-tests/test_api.py::test_upload_rules_and_immutability PASSED
-tests/test_api.py::test_no_analyst_upload_route PASSED
-tests/test_api.py::test_request_additional_documents_flow PASSED
-tests/test_api.py::test_blacklist_is_permanent_and_blocks_new_applications PASSED
-tests/test_api.py::test_bypass_overrides_auto_reject PASSED
-tests/test_api.py::test_stp_auto_approve_end_to_end PASSED
-tests/test_api.py::test_prescreen_hard_stop_and_cooling_off PASSED
-tests/test_api.py::test_counter_offer_accept PASSED
-tests/test_api.py::test_doa_and_document_gate PASSED
-tests/test_api.py::test_audit_log_records_workflow_and_is_append_only PASSED
-tests/test_api.py::test_sample_generator_covers_scenarios PASSED
-tests/test_api.py::test_only_sample_documents_accepted PASSED
-tests/test_api.py::test_analyst_reject_needs_basic_reason_shown_to_client PASSED
-tests/test_api.py::test_small_approval_needs_no_second_approver_and_notes_are_internal PASSED
-tests/test_api.py::test_qc_sampling_rate_and_review PASSED
-tests/test_api.py::test_dashboard_is_consistent PASSED
-tests/test_api.py::test_challenger_scorecard PASSED
-tests/test_consistency.py::test_trigger_table_matches_config PASSED
-tests/test_consistency.py::test_exception_table_matches_config PASSED
-tests/test_consistency.py::test_rejection_table_covers_every_reason_mapping PASSED
-tests/test_consistency.py::test_every_engine_fail_code_has_a_client_reason PASSED
-tests/test_consistency.py::test_every_literal_trigger_is_catalogued PASSED
-tests/test_consistency.py::test_population_invariants PASSED
-tests/test_consistency.py::test_outcome_counts_add_up PASSED
-tests/test_consistency.py::test_routing_totals PASSED
-tests/test_edge_cases.py::test_income_window_cutoff_day PASSED
-tests/test_edge_cases.py::test_bik_ttl_boundaries PASSED
-tests/test_edge_cases.py::test_bureau_fault_boundary_and_retry PASSED
-tests/test_edge_cases.py::test_flt_codes_order PASSED
-tests/test_edge_cases.py::test_reserved_pesel_is_informational PASSED
-tests/test_edge_cases.py::test_age_boundaries PASSED
-tests/test_edge_cases.py::test_revolving_renewal_age PASSED
-tests/test_edge_cases.py::test_bik_arrears_boundaries PASSED
-tests/test_edge_cases.py::test_big_krd_boundaries PASSED
-tests/test_edge_cases.py::test_cooling_off_beats_velocity PASSED
-tests/test_edge_cases.py::test_income_source_and_tenure PASSED
-tests/test_edge_cases.py::test_income_mismatch_boundary_and_message PASSED
-tests/test_edge_cases.py::test_shared_contact_does_not_block PASSED
-tests/test_edge_cases.py::test_pd_boundaries PASSED
-tests/test_edge_cases.py::test_thin_file_trigger_boundary_all_products PASSED
-tests/test_edge_cases.py::test_product_eligibility PASSED
-tests/test_edge_cases.py::test_counter_offer_order_and_rounding PASSED
-tests/test_edge_cases.py::test_capacity_below_product_minimum PASSED
-tests/test_edge_cases.py::test_more_than_two_exceptions_goes_to_committee PASSED
-tests/test_edge_cases.py::test_affordability_is_never_exceeded PASSED
-tests/test_edge_cases.py::test_revolving_burden_is_5_percent_of_limit PASSED
-tests/test_edge_cases.py::test_lti_not_applied_to_card_but_dti_is PASSED
-tests/test_edge_cases.py::test_payday_loans_boundaries PASSED
-tests/test_edge_cases.py::test_behaviour_triggers_boundaries PASSED
-tests/test_edge_cases.py::test_income_history_on_account PASSED
-tests/test_edge_cases.py::test_employer_nip_and_status PASSED
-tests/test_edge_cases.py::test_interest_rates_within_legal_maximum PASSED
-tests/test_edge_cases.py::test_refusal_message_has_explanation_rights PASSED
-tests/test_edge_cases.py::test_pep_requires_senior_management PASSED
-tests/test_edge_cases.py::test_no_counter_offer_without_bureau_data PASSED
-tests/test_edge_cases.py::test_mandatory_living_cost PASSED
-tests/test_edge_cases.py::test_housing_and_instalments_are_required PASSED
-tests/test_edge_cases.py::test_declared_instalments_higher_of_bureau_and_declaration PASSED
-tests/test_edge_cases.py::test_income_used_never_above_declaration PASSED
-tests/test_edge_cases.py::test_declared_revolving_limits PASSED
-tests/test_edge_cases.py::test_alimony_and_800_plus_are_not_income PASSED
-tests/test_policy.py::test_stp_approve PASSED
-tests/test_policy.py::test_hold_and_identity PASSED
-tests/test_policy.py::test_hard_stops PASSED
-tests/test_policy.py::test_fraud_and_velocity PASSED
-tests/test_policy.py::test_triggers_and_authority PASSED
-tests/test_policy.py::test_scores_and_segments PASSED
-tests/test_policy.py::test_segment_maximum_is_never_exceeded PASSED
-tests/test_policy.py::test_ratios PASSED
-tests/test_policy.py::test_counter_offer_and_affordability PASSED
-tests/test_policy.py::test_bypass_and_blacklist_and_cooling PASSED
-tests/test_policy.py::test_bureau_error_paths PASSED
-tests/test_policy.py::test_prescreen_and_documents PASSED
-tests/test_policy.py::test_exposure_cap_is_never_exceeded PASSED
-tests/test_policy.py::test_bureau_fault_names_source PASSED
-============================= 80 passed in 53.90s =============================
+tests/test_api.py::test_generators_valid PASSED                          [  1%]
+tests/test_api.py::test_predict_smoke PASSED                             [  2%]
+tests/test_api.py::test_full_client_flow_and_queue PASSED                [  3%]
+tests/test_api.py::test_duplicates_blocked PASSED                        [  5%]
+tests/test_api.py::test_invalid_identity_rejected PASSED                 [  6%]
+tests/test_api.py::test_upload_rules_and_immutability PASSED             [  7%]
+tests/test_api.py::test_no_analyst_upload_route PASSED                   [  8%]
+tests/test_api.py::test_request_additional_documents_flow PASSED         [ 10%]
+tests/test_api.py::test_blacklist_is_permanent_and_blocks_new_applications PASSED [ 11%]
+tests/test_api.py::test_bypass_overrides_auto_reject PASSED              [ 12%]
+tests/test_api.py::test_stp_auto_approve_end_to_end PASSED               [ 13%]
+tests/test_api.py::test_prescreen_hard_stop_and_cooling_off PASSED       [ 15%]
+tests/test_api.py::test_counter_offer_accept PASSED                      [ 16%]
+tests/test_api.py::test_doa_and_document_gate PASSED                     [ 17%]
+tests/test_api.py::test_audit_log_records_workflow_and_is_append_only PASSED [ 18%]
+tests/test_api.py::test_sample_generator_covers_scenarios PASSED         [ 20%]
+tests/test_api.py::test_only_sample_documents_accepted PASSED            [ 21%]
+tests/test_api.py::test_analyst_reject_needs_basic_reason_shown_to_client PASSED [ 22%]
+tests/test_api.py::test_small_approval_needs_no_second_approver_and_notes_are_internal PASSED [ 23%]
+tests/test_api.py::test_qc_sampling_rate_and_review PASSED               [ 25%]
+tests/test_api.py::test_dashboard_is_consistent PASSED                   [ 26%]
+tests/test_api.py::test_challenger_scorecard PASSED                      [ 27%]
+tests/test_consistency.py::test_trigger_table_matches_config PASSED      [ 28%]
+tests/test_consistency.py::test_exception_table_matches_config PASSED    [ 30%]
+tests/test_consistency.py::test_rejection_table_covers_every_reason_mapping PASSED [ 31%]
+tests/test_consistency.py::test_every_engine_fail_code_has_a_client_reason PASSED [ 32%]
+tests/test_consistency.py::test_every_literal_trigger_is_catalogued PASSED [ 33%]
+tests/test_consistency.py::test_population_invariants PASSED             [ 35%]
+tests/test_consistency.py::test_outcome_counts_add_up PASSED             [ 36%]
+tests/test_consistency.py::test_routing_totals PASSED                    [ 37%]
+tests/test_edge_cases.py::test_income_window_cutoff_day PASSED           [ 38%]
+tests/test_edge_cases.py::test_bik_ttl_boundaries PASSED                 [ 40%]
+tests/test_edge_cases.py::test_bureau_fault_boundary_and_retry PASSED    [ 41%]
+tests/test_edge_cases.py::test_flt_codes_order PASSED                    [ 42%]
+tests/test_edge_cases.py::test_reserved_pesel_is_informational PASSED    [ 43%]
+tests/test_edge_cases.py::test_age_boundaries PASSED                     [ 45%]
+tests/test_edge_cases.py::test_revolving_renewal_age PASSED              [ 46%]
+tests/test_edge_cases.py::test_bik_arrears_boundaries PASSED             [ 47%]
+tests/test_edge_cases.py::test_big_krd_boundaries PASSED                 [ 48%]
+tests/test_edge_cases.py::test_cooling_off_beats_velocity PASSED         [ 50%]
+tests/test_edge_cases.py::test_income_source_and_tenure PASSED           [ 51%]
+tests/test_edge_cases.py::test_income_mismatch_boundary_and_message PASSED [ 52%]
+tests/test_edge_cases.py::test_shared_contact_does_not_block PASSED      [ 53%]
+tests/test_edge_cases.py::test_pd_boundaries PASSED                      [ 55%]
+tests/test_edge_cases.py::test_thin_file_trigger_boundary_all_products PASSED [ 56%]
+tests/test_edge_cases.py::test_product_eligibility PASSED                [ 57%]
+tests/test_edge_cases.py::test_counter_offer_order_and_rounding PASSED   [ 58%]
+tests/test_edge_cases.py::test_capacity_below_product_minimum PASSED     [ 60%]
+tests/test_edge_cases.py::test_more_than_two_exceptions_goes_to_committee PASSED [ 61%]
+tests/test_edge_cases.py::test_affordability_is_never_exceeded PASSED    [ 62%]
+tests/test_edge_cases.py::test_revolving_burden_is_5_percent_of_limit PASSED [ 63%]
+tests/test_edge_cases.py::test_lti_not_applied_to_card_but_dti_is PASSED [ 65%]
+tests/test_edge_cases.py::test_payday_loans_boundaries PASSED            [ 66%]
+tests/test_edge_cases.py::test_behaviour_triggers_boundaries PASSED      [ 67%]
+tests/test_edge_cases.py::test_income_history_on_account PASSED          [ 68%]
+tests/test_edge_cases.py::test_employer_nip_and_status PASSED            [ 70%]
+tests/test_edge_cases.py::test_interest_rates_within_legal_maximum PASSED [ 71%]
+tests/test_edge_cases.py::test_refusal_message_has_explanation_rights PASSED [ 72%]
+tests/test_edge_cases.py::test_pep_requires_senior_management PASSED     [ 73%]
+tests/test_edge_cases.py::test_no_counter_offer_without_bureau_data PASSED [ 75%]
+tests/test_edge_cases.py::test_mandatory_living_cost PASSED              [ 76%]
+tests/test_edge_cases.py::test_housing_and_instalments_are_required PASSED [ 77%]
+tests/test_edge_cases.py::test_declared_instalments_higher_of_bureau_and_declaration PASSED [ 78%]
+tests/test_edge_cases.py::test_income_used_never_above_declaration PASSED [ 80%]
+tests/test_edge_cases.py::test_declared_revolving_limits PASSED          [ 81%]
+tests/test_edge_cases.py::test_alimony_and_800_plus_are_not_income PASSED [ 82%]
+tests/test_policy.py::test_stp_approve PASSED                            [ 83%]
+tests/test_policy.py::test_hold_and_identity PASSED                      [ 85%]
+tests/test_policy.py::test_hard_stops PASSED                             [ 86%]
+tests/test_policy.py::test_fraud_and_velocity PASSED                     [ 87%]
+tests/test_policy.py::test_triggers_and_authority PASSED                 [ 88%]
+tests/test_policy.py::test_scores_and_segments PASSED                    [ 90%]
+tests/test_policy.py::test_segment_maximum_is_never_exceeded PASSED      [ 91%]
+tests/test_policy.py::test_ratios PASSED                                 [ 92%]
+tests/test_policy.py::test_counter_offer_and_affordability PASSED        [ 93%]
+tests/test_policy.py::test_bypass_and_blacklist_and_cooling PASSED       [ 95%]
+tests/test_policy.py::test_bureau_error_paths PASSED                     [ 96%]
+tests/test_policy.py::test_prescreen_and_documents PASSED                [ 97%]
+tests/test_policy.py::test_exposure_cap_is_never_exceeded PASSED         [ 98%]
+tests/test_policy.py::test_bureau_fault_names_source PASSED              [100%]
+============================= 80 passed in 53.41s =============================

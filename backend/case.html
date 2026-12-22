@@ -180,7 +180,7 @@ function renderTab() {
     el.innerHTML = `<dl class="kv">
       <dt>Net income</dt><dd>${pln(a.net_income)} <small>lower of declared and verified</small></dd>
       <dt>Income used</dt><dd>${pln(a.income_used)} <small>after the ${pct(a.income_haircut, 0)} recognition rate for this income type</small></dd>
-      <dt>Living costs</dt><dd>${pln(a.living_cost)} <small>${a.housing === 'RENT' ? `incl. rent ${pln(a.rent)}` : 'own home / family'}; at least 1,500 + 1,100 per child</small></dd>
+      <dt>Living costs</dt><dd>${pln(a.living_cost)} <small>${a.housing === 'RENT' ? `incl. rent ${pln(a.rent)}` : 'own home / family'}; at least 1,500 + 1,100 for the first child + 300 for each next</small></dd>
       <dt>Existing instalments</dt><dd>${pln(a.existing_instalments)} <small>higher of bureau (${pln(a.instalments_bureau)}) and declared (${pln(a.instalments_declared)}); cards and overdrafts at 5 % of the limit</small></dd>
       <dt>Safety buffer</dt><dd>${pln(a.buffer)}</dd>
       <dt>New instalment</dt><dd><b>${pln(req.instalment)}</b> <small>${a.requested_term} months${a.apr ? " at " + pct(a.apr) : ""}</small></dd>

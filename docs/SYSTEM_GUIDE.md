@@ -7,7 +7,7 @@ The **Credit Risk Decision Engine** simulates the whole lending process of a ret
 1. The **client** (or an advisor) applies in the client portal.
 2. The **decision engine** checks the application against the credit policy in seconds.
 3. Most applications are decided automatically: approved, rejected, or answered with a counter-offer.
-4. Only applications with a named reason (a *trigger code*) go to a **credit analyst**, who works in the analyst panel within their delegated authority.
+4. Only applications with a named reason (a *trigger code*) go to a **credit analyst**, who works in the analyst workspace (Queue → Case) within their delegated authority.
 
 Every step is recorded in an append-only audit log.
 
@@ -16,8 +16,10 @@ Every step is recorded in an append-only audit log.
 | Component | Where | What it does |
 |---|---|---|
 | **Client portal** | `/client` (`backend/client.html`) | Application form (identity, product, income, household, consents); document upload; shows the decision, counter-offer (accept / decline / ask for review) and the chat with the bank. |
-| **Analyst panel** | `/panel` (`backend/panel.html`) | Public queue (whole department) and private inbox; claim cases; request documents; blacklist / bypass clients; chat; switch user (analyst → committee); automation metrics; *Generate sample data* button. |
-| **Case view** | `/` (`backend/index.html`) | One application in detail: PD and its drivers (ML explanation), the full policy decision layer by layer, scores, affordability figures, maximum amounts, documents; buttons Approve / Reject / Escalate / Override. |
+| **Queue** | `/panel` (`backend/panel.html`) | Analyst status; *My cases* and *Waiting for an analyst* (oldest first, filters: within my authority, second approval, escalated); column *What is needed* says what blocks each case; *Claim next*; *Generate 30 sample applications*. |
+| **Case** | `/case?id=` (`backend/case.html`) | One application on one screen. Top: engine recommendation, why (plain language), six key numbers and *Before you can approve* (documents, authority, four-eyes). Right: sticky decision panel — Approve, Reject (with the basic reason the client sees), Escalate, Ask for documents, Return to queue. Tabs: Affordability, Client & employer (incl. blacklist / bypass), Account (behaviour), Rules (failed rules; all on demand), Model (PD, ML drivers, challenger scorecard), Documents (verify / reject), Notes & history (internal notes, chat, audit). |
+| **Quality control / Dashboard** | `/qc`, `/dashboard` | QC sample of automatic decisions; portfolio figures with definitions and n. |
+| **Navigation** | `backend/nav.js` | Same left menu on every analyst page: Queue · Case · Quality control · Dashboard, plus *Signed in as* (user switch) and theme. |
 | **Application flow** | `backend/applications.py` | Pre-screen on submission → documents → full evaluation → status, chat message to the client, audit entry. Handles counter-offer responses. |
 | **Policy engine** | `backend/policy.py` | Pure function: application dossier in, decision out. Implements Layers 0–4 described in Part II. No database, no side effects — every decision can be replayed. |
 | **Policy parameters** | `backend/policy_config.py` | Every threshold, limit, segment, exception and message. Changing policy = changing this file + version number. |

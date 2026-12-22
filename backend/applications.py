@@ -41,7 +41,7 @@ class ApplicationRequest(BaseModel):
     residency: str = Field(default="PL", description="PL, EU, PERMIT or NONE")
     adults: int = Field(default=1, ge=1, le=10)
     children: int = Field(default=0, ge=0, le=15)
-    household_cost: float = Field(..., ge=0, description="Declared monthly household costs (bank uses at least 1,500 + rent + 1,100 per child)")
+    household_cost: float = Field(..., ge=0, description="Declared monthly household costs (bank uses at least 1,500 + rent + 1,100 first child + 300 each next)")
     housing: str = Field(..., description="OWN, FAMILY or RENT")
     rent: Optional[float] = Field(default=None, ge=0, description="Monthly rent (required for RENT)")
     declared_instalments: float = Field(..., ge=0, description="Monthly instalments of current loans (without cards / overdrafts)")

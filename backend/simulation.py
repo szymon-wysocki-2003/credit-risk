@@ -31,7 +31,7 @@ SCENARIOS: Dict[str, Dict[str, Any]] = {
                     "bureau": {"bik_score": 552}},
     "CLEAN_STANDARD": {"label": "Standard client, Alpha segment (typically: STP approve)", "band": "B",
                        "bureau": {"bik_score": 505}},
-    "AFFORDABILITY_TIGHT": {"label": "Request too high for income (typically: counter-offer)", "band": "B",
+    "AFFORDABILITY_TIGHT": {"label": "Request too high for income: amount is set to 12 x declared net income (typically: counter-offer)", "band": "B",
                             "bureau": {"bik_score": 510, "loans": [], "revolving_limits": []}, "product": {"amount_factor": 12, "term_months": 24},
                             "income": {"source": "UOP", "declared_net": 4_200}},
     "HIGH_AMOUNT": {"label": "Large loan above the segment STP limit (typically: manual review TR_002)", "band": "A",

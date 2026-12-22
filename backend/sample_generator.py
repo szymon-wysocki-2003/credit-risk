@@ -103,16 +103,25 @@ def _request(rng: random.Random, scenario: str) -> ApplicationRequest:
         ptype, term = "CASH_LOAN", prod.get("term_months", 36)
     elif ptype in ("CASH_LOAN", "CONSOLIDATION") and term < 12:
         term = 36
+    # household costs in proportion to income, so a "clean" client is not rejected by its own cost draw
+    children = 0 if src == "PENSION" or income < 6_000 else rng.choice([0, 0, 1, 2])
+    housing = rng.choice(["OWN", "OWN", "FAMILY", "RENT"])
+    rent = rng.choice([r for r in (1_200, 1_800, 2_500) if r <= income * 0.25] or [None]) if housing == "RENT" else None
+    if rent is None:
+        housing = "OWN" if housing == "RENT" else housing
+    while children and 1_500 + (1_100 + 300 * (children - 1)) + (rent or 0) > income * 0.6:
+        children -= 1
+    household_cost = float(max(1_200, round(income * rng.uniform(0.2, 0.35), -2)))
     return ApplicationRequest(
         **ident, residency="PL", adults=1 if src == "PENSION" else rng.choice([1, 1, 2]),
-        children=0 if src == "PENSION" or income < 6_000 else rng.choice([0, 0, 1, 2]),
+        children=children,
         product_type=ptype, amount=amount, term_months=term, income_source=src, declared_net=income,
         paid_to_account=True, tenure_months=sc.get("income", {}).get("tenure_months") or rng.randint(14, 180),
         employer_name=(f"{rng.choice(LAST_NAMES)} {rng.choice(['Sp. z o.o.', 'S.A.', 'Logistics Sp. z o.o.', 'Services'])}"
                        if src not in ("JDG", "COMPANY") else f"{ident['first_name']} {ident['last_name']} - own business"),
         employer_nip=generate_nip(rng),
-        housing=(h := rng.choice(["OWN", "OWN", "FAMILY", "RENT"])), rent=rng.choice([1_200, 1_800, 2_500]) if h == "RENT" else None,
-        declared_instalments=0.0, declared_limits=0.0, household_cost=float(rng.choice([1_200, 1_800, 2_500, 3_000])),
+        housing=housing, rent=rent,
+        declared_instalments=0.0, declared_limits=0.0, household_cost=household_cost,
         consents={c: True for c in C.REQUIRED_CONSENTS}, channel=rng.choice(["CLIENT", "CLIENT", "ADVISOR"]),
         scenario=scenario, is_sample=True, features=feats,
     )

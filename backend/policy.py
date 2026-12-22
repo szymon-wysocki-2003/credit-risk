@@ -61,6 +61,11 @@ REQUIRED_DOCUMENTS: Dict[str, List[str]] = {
 }
 
 
+
+def child_cost(children: int) -> float:
+    """Minimum living cost for dependent children: first child 1,100 PLN, each next child 300 PLN."""
+    return 0 if children <= 0 else C.LIVING_COST["first_child"] + C.LIVING_COST["next_child"] * (children - 1)
+
 def required_documents(employment_type: str) -> List[str]:
     return list(REQUIRED_DOCUMENTS.get((employment_type or "").upper(), []))
 
@@ -622,8 +627,8 @@ def _affordability(d, ctx: Ctx, seg: str) -> Dict[str, Any]:
     existing_exp = sum(float(l.get("balance", 0)) for l in keep) + max(sum(limits), decl_limits)
     children = int(a.get("children", 0))
     rent = float(a.get("rent") or 0) if a.get("housing") == "RENT" else 0.0
-    # LC = max(declared costs, 1,500 + 1,100 per child) + rent (rented home)
-    living = max(C.LIVING_COST["household"] + C.LIVING_COST["child"] * children, float(a.get("household_cost") or 0)) + rent
+    # LC = max(declared costs, 1,500 + 1,100 first child + 300 each next) + rent (rented home)
+    living = max(C.LIVING_COST["household"] + child_cost(children), float(a.get("household_cost") or 0)) + rent
     buffer = C.DISPOSABLE_BUFFER + C.BUFFER_PER_CHILD * children
     lim = dsti_limit(income, seg)
     annual = 12 * income

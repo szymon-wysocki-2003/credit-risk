@@ -7,10 +7,10 @@ End-to-end credit risk scoring and underwriting workflow system built with **XGB
 - **ML Inference (`ml/artifacts/`)**: XGBoost booster (`xgb_model.json`) with 168 features (including categorical features), threshold configuration, and SHAP reason codes.
 - **Backend & Workflow API (`backend/main.py`)**: FastAPI service handling scoring (`POST /predict`), decision history (`GET /decisions`), atomic queue claiming (`POST /decisions/claim-next`, `POST /decisions/{id}/claim`), releasing (`POST /decisions/{id}/release`), resolution/overrides (`POST /decisions/{id}/resolve`), analyst status tracking, and per-case messaging.
 - **Persistence (`backend/decisions.db`)**: SQLite database with automatic non-destructive migrations for workflow columns, `analyst_status_events`, and `case_messages`.
-- **Frontend Views**:
-  - `/` (`backend/index.html`): Case review screen with Simple, Advanced (input diff + SHAP drivers + override form), and Step-by-step modes, client history grouping, theme switcher (`light`, `gray`, `dark`), and a test application modal.
-  - `/panel` (`backend/panel.html`): Analyst queue panel with availability status, queue filters, claim/return actions, per-case chat, external registry links, and live metrics.
-
+- **Analyst workspace** (shared left navigation `backend/nav.js` + `backend/shared.css`):
+  - `/panel` (`backend/panel.html`) **Queue**: my status, *My cases* and *Waiting for an analyst* with a "What is needed" column (documents to verify, authority level, ready for decision), *Claim next*, *Generate 30 sample applications*.
+  - `/case?id=` (`backend/case.html`, also `/`) **Case**: summary card (engine recommendation, plain-language reasons, key numbers, "Before you can approve" blockers), sticky decision panel (Approve / Reject with client reason / Escalate / Ask for documents), detail tabs: Affordability, Client & employer, Account, Rules (failed only by default), Model (PD, drivers, challenger scorecard), Documents, Notes & history.
+  - `/qc` **Quality control** and `/dashboard` **Dashboard**.
 - **Client portal** `/client` (`backend/client.html`): applicant (client or advisor) submits an application, uploads documents and chats with the analyst.
 - **Clients & documents** (`backend/identity.py`, `backend/documents.py`): PESEL + ID card validation and de-duplication, immutable document metadata, append-only analyst reviews.
 - **Workflow** (`backend/workflow.py`): client BLACKLIST / BYPASS flags, requests for additional documents, applicant chat.
@@ -51,14 +51,15 @@ python -m venv .venv
 .venv\Scripts\python -m uvicorn backend.main:app --reload
 ```
 
-- Case review: http://localhost:8000/
-- Analyst panel: http://localhost:8000/panel
+- Queue: http://localhost:8000/panel
+- Case: http://localhost:8000/case
+- Quality control / Dashboard: http://localhost:8000/qc, http://localhost:8000/dashboard
 - Client portal: http://localhost:8000/client
 - API docs: http://localhost:8000/docs
 
 The sandbox uses synthetic identities only: `GET /identity/generate` returns a checksum-valid PESEL and ID card number.
 
-**Try it in 2 minutes:** open the analyst panel → *Generate sample data*; then open the client portal → *Fill with sample data* → pick a scenario (e.g. `AFFORDABILITY_TIGHT`) → *Submit* → *Upload sample documents* → *Send documents for assessment*. Switch the *User* selector (analyst / senior / manager) to see delegated-authority rules.
+**Try it in 2 minutes:** open the Queue → *Generate 30 sample applications* → *Claim* a case → check *What is needed* and decide in the panel on the right; then open the client portal → *Fill with sample data* → pick a scenario (e.g. `AFFORDABILITY_TIGHT`) → *Submit* → *Upload sample documents* → *Send documents for assessment*. Switch *Signed in as* in the left navigation (analyst / senior / manager) to see delegated-authority rules.
 
 ## Tests
 

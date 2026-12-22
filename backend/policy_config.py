@@ -1,6 +1,6 @@
 """All credit policy parameters (single source of truth, mirrored in docs/POLICY.md)."""
 
-POLICY_VERSION = "retail-2.2"
+POLICY_VERSION = "retail-2.3"
 
 # ---- Layer 0 ----
 REQUIRED_CONSENTS = ["GDPR", "AML", "KYC", "BIK", "BIG", "KRD", "CRIF", "TRUTHFULNESS"]
@@ -104,8 +104,8 @@ INCOME_HAIRCUT = {"UOP": 1.0, "PENSION": 1.0, "MANDATE": 0.9, "JDG": 0.8, "COMPA
 DSTI_BANDS = [(3_000, 0.40), (6_000, 0.50), (float("inf"), 0.60)]  # (income upper bound, max DSTI)
 REVOLVING_INSTALMENT_RATE = 0.05   # monthly burden of a card / overdraft limit
 # Living cost: the client must declare monthly household costs; the bank uses
-# LC = max(declared costs, 1,500 + 1,100 per dependent child) + declared rent (rented home).
-LIVING_COST = {"household": 1_500, "child": 1_100}
+# LC = max(declared costs, 1,500 + 1,100 first child + 300 each next child) + declared rent (rented home).
+LIVING_COST = {"household": 1_500, "first_child": 1_100, "next_child": 300}
 HOUSING_TYPES = {"OWN": "Own home", "FAMILY": "Living with family", "RENT": "Rented"}
 DISPOSABLE_BUFFER = 300
 BUFFER_PER_CHILD = 100

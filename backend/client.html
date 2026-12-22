@@ -245,8 +245,8 @@ function livingCost() {
   $('l-rent').hidden = h !== 'RENT';
   if (!h) { $('h-lc').textContent = ''; return; }
   const rent = h === 'RENT' ? (parseFloat($('f-rent').value) || 0) : 0;
-  const floor = 1500 + 1100 * ch, decl = parseFloat($('f-cost').value) || 0;
-  $('h-lc').textContent = `Living cost used: ${(Math.max(floor, decl) + rent).toLocaleString('en-US')} PLN / month (max(your costs, 1,500 + 1,100 per child) + rent)`;
+  const floor = 1500 + (ch > 0 ? 1100 + 300 * (ch - 1) : 0), decl = parseFloat($('f-cost').value) || 0;
+  $('h-lc').textContent = `Living cost used: ${(Math.max(floor, decl) + rent).toLocaleString('en-US')} PLN / month (max(your costs, 1,500 + 1,100 for the first child + 300 for each next) + rent)`;
 }
 function genNip() {
   const w = [6, 5, 7, 2, 3, 4, 5, 6, 7];

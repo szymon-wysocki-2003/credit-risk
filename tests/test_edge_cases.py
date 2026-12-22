@@ -301,7 +301,7 @@ def test_no_counter_offer_without_bureau_data():
 # ---------------------------------------------------------------- living cost and declared instalments
 def test_mandatory_living_cost():
     lc = lambda **o: ev(**o)["affordability"]["living_cost"]
-    assert lc(**{"applicant.children": 2}) == 3_700                                   # own home, 1 adult + 2 children
+    assert lc(**{"applicant.children": 2}) == 2_900                                   # own home, 1 adult + 2 children (1,500 + 1,100 + 300)
     assert lc(**{"applicant.housing": "FAMILY"}) == 1_500
     assert lc(**{"applicant.housing": "RENT", "applicant.rent": 1_800}) == 3_300      # 1,500 + rent
     assert lc(**{"applicant.housing": "RENT", "applicant.rent": 1_800, "applicant.children": 1}) == 4_400
