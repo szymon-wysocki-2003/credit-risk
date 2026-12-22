@@ -319,7 +319,9 @@ def client_application_status(decision_id: int, pesel: str = Query(...), id_numb
         _loans = _json.loads(row["application_json"]).get("bureau", {}).get("loans", [])
         repays = [{"label": _L.TYPES.get(l.get("type"), ("Loan",))[0], "balance": l.get("balance"),
                    "instalment": l.get("instalment")} for l in _loans if l.get("consolidate")]
-    return {"decision_id": decision_id, "status": row["status"], "created_at": row["created_at"], "repays": repays,
+    acc = _json.loads(row["application_json"]).get("account", {}) if row["application_json"] else {}
+    psd2 = {"status": acc.get("status"), "error": acc.get("error"), "months": len(acc.get("months") or [])} if acc else None
+    return {"decision_id": decision_id, "status": row["status"], "created_at": row["created_at"], "repays": repays, "psd2": psd2,
             "product_type": row["product_type"], "amount": row["amount"], "term_months": row["term_months"],
             "decision": decision_view, "is_sample": bool(row["is_sample"]),
             "docs_requested_at": row["docs_requested_at"],

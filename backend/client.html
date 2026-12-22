@@ -104,6 +104,14 @@
   .cons-list { display:flex; flex-direction:column; gap:8px; margin:10px 0; }
   .cons-item { border:1px solid var(--line); border-radius:6px; padding:10px 12px; }
   .cons-item b { display:block; }
+  .psd2 { border:1px solid var(--line); border-radius:6px; padding:10px 12px; margin:0 0 10px; }
+  .psd2 legend { font-weight:600; padding:0 4px; }
+  .psd2-opt { display:flex; gap:10px; align-items:flex-start; padding:6px 0; cursor:pointer; }
+  .psd2-opt input { margin-top:3px; height:auto; }
+  .psd2-opt b { display:block; }
+  .psd2-note { border-radius:6px; padding:8px 12px; margin:8px 0; }
+  .psd2-note.ok { background:var(--okbg); color:var(--okfg); }
+  .psd2-note.bad { background:var(--wbg); color:var(--wfg); }
   .screen-actions { display:flex; gap:10px; margin-top:14px; flex-wrap:wrap; }
   .screen-actions .btn { min-width:160px; height:40px; }
   .btn.neg { color:var(--b); border-color:var(--b); }
@@ -277,6 +285,14 @@
     <h2>Stage 2 · Consents</h2>
     <p class="mut">To assess your application we need your authorization for the checks below. Nothing is queried until you authorize. If you reject, the application is not created and no data is checked.</p>
     <div class="cons-list" id="consents"></div>
+    <fieldset class="psd2" id="psd2">
+      <legend>Your bank account history</legend>
+      <p class="mut" style="margin:0 0 8px">We need the last 6 months of the account your income is paid to.</p>
+      <label class="psd2-opt"><input type="radio" name="psd2" value="1" checked>
+        <span><b>Download it from my bank (PSD2) - recommended</b><span class="mut">One-time read-only access to your account history through the bank's PSD2 interface. No bank statements to upload. Sandbox: no real bank is contacted.</span></span></label>
+      <label class="psd2-opt"><input type="radio" name="psd2" value="0">
+        <span><b>I will upload bank statements</b><span class="mut">PDF statements for the last 6 months, added at stage 3.</span></span></label>
+    </fieldset>
     <div class="screen-actions">
       <button class="btn pri" id="b-auth" type="button">Authorize consents</button>
       <button class="btn neg" id="b-rejc" type="button">Reject</button>
@@ -303,6 +319,7 @@
   <section id="sec-docs" hidden>
     <h2 id="docs-title">Stage 3 · Income verification</h2>
     <p class="mut" id="docs-status"></p>
+    <div id="psd2-note" class="psd2-note" role="status" hidden></div>
     <table>
       <thead><tr><th>Required document</th><th>Status</th></tr></thead>
       <tbody id="req-body"></tbody>
@@ -686,6 +703,7 @@ $('b-auth').onclick = async () => {
   $('e-cons').textContent = '';
   const consents = {};
   PRODUCTS.consents.forEach((c) => { consents[c] = true; });
+  consents.PSD2_AIS = document.querySelector('input[name="psd2"]:checked').value === '1';
   const num = (id) => parseFloat($(id).value);
   const body = {
     first_name: $('f-first').value.trim(), last_name: $('f-last').value.trim(),
@@ -812,6 +830,11 @@ async function refresh() {
   $(secId).scrollIntoView({ behavior: 'smooth' });
   $('docs-title').textContent = `Stage 3 · Income verification · Application #${s.decision_id}`;
   $('docs-status').textContent = STATUS_TEXT[s.status] || s.status;
+  const pn = $('psd2-note'), ps = s.psd2 && s.psd2.status;
+  pn.hidden = !ps;
+  if (ps === 'OK') { pn.className = 'psd2-note ok'; pn.textContent = `Your account history (${s.psd2.months} months) was downloaded from your bank through PSD2. You do not need to upload bank statements.`; }
+  else if (ps === 'FAILED') { pn.className = 'psd2-note bad'; pn.textContent = `We could not download your account history through PSD2: ${s.psd2.error} Please upload bank statements for the last 6 months instead.`; }
+  else if (ps === 'NOT_CONSENTED') { pn.className = 'psd2-note bad'; pn.textContent = 'You chose to upload bank statements for the last 6 months.'; }
   if (waiting && s.docs_requested_at) {
     const lbl = s.docs_requested_types.map((t) => META.types[t] || t).join(', ');
     $('docs-status').textContent += ` Requested at ${s.docs_requested_at} UTC` + (lbl ? `: ${lbl}.` : '.');

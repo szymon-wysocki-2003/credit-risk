@@ -352,8 +352,12 @@ def _layer0(d, ctx: Ctx, mode: str, on: date):
             return
         ctx.add(L, "DQ_008", "Employer NIP", "PASS", f"{emp['name']} · NIP {emp['nip']} (checksum valid)")
 
-    if not inc.get("ais_ok", True):
-        ctx.add(L, "DQ_006", "PSD2 / AIS", "INFO", "AIS download failed - bank statement upload required")
+    acc = d.get("account") or {}
+    if acc.get("status") == "OK":
+        ctx.add(L, "DQ_006", "PSD2 / AIS", "PASS", f"Account history downloaded ({len(acc.get('months', []))} months) - no bank statements needed")
+    elif not inc.get("ais_ok", True):
+        why = "client chose bank statements" if acc.get("status") == "NOT_CONSENTED" else "PSD2 download failed"
+        ctx.add(L, "DQ_006", "PSD2 / AIS", "INFO", f"{why} - bank statement upload required")
     if a.get("pesel_reserved"):
         ctx.add(L, "DQ_007", "PESEL reservation", "INFO", "PESEL reserved - must be lifted before signing")
 
@@ -889,6 +893,7 @@ def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] 
         "affordability": offer_info,
         "employer": dossier.get("employer"),
         "behaviour": dossier.get("behaviour"),
+        "account": dossier.get("account"),
         "income_history_months": dossier.get("income", {}).get("history_months"),
         "rules": [r.as_dict() for r in ctx.rules],
     }

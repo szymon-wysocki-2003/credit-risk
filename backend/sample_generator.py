@@ -147,7 +147,7 @@ def _request(rng: random.Random, scenario: Optional[str]) -> ApplicationRequest:
         employer_nip=generate_nip(rng),
         housing=housing, rent=rent,
         declared_instalments=declared[0], declared_limits=declared[1], household_cost=household_cost,
-        consents={c: True for c in C.REQUIRED_CONSENTS}, channel=rng.choice(["CLIENT", "CLIENT", "ADVISOR"]),
+        consents={**{c: True for c in C.REQUIRED_CONSENTS}, "PSD2_AIS": rng.random() < 0.8}, channel=rng.choice(["CLIENT", "CLIENT", "ADVISOR"]),
         scenario=scenario, is_sample=True, features=feats,
     )
 

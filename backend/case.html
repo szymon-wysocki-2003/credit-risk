@@ -56,6 +56,10 @@
   .picker { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .hl { color: var(--bfg); font-weight: 600; }
   .pill { font-size: 12px; padding: 1px 8px; border-radius: 10px; background: var(--sel); }
+  .psd2-src { border-radius: 8px; padding: 8px 12px; margin: 0 0 10px; }
+  .psd2-src.ok { background: var(--okbg); color: var(--okfg); }
+  .psd2-src.bad { background: var(--wbg); color: var(--wfg); }
+  .sub-h { font-size: 13px; margin: 12px 0 6px; }
 </style>
 </head>
 <body>
@@ -217,7 +221,7 @@ function render() {
     <aside class="card dec" id="dec"></aside>
   </div>`;
   const heads = { afford: ['wallet', 'Affordability'], client: ['users', 'Client & employer'], rules: ['alert', 'Rules', failRules],
-    model: ['cpu', 'Model'], docs: ['file', 'Documents', docsTodo], account: ['card', 'Account'], history: ['history', 'Notes & history'] };
+    model: ['cpu', 'Model'], docs: ['file', 'Documents', docsTodo], account: ['card', 'Account history'], history: ['history', 'Notes & history'] };
   Object.entries(heads).forEach(([k, [ic, t, n]]) => {
     const card = $('s-' + k);
     card.innerHTML = cardHead(ic, t, n) + '<div></div>';
@@ -420,13 +424,31 @@ function renderTab(TAB, el) {
   } else if (TAB === 'account') {
     const b = p.behaviour || {};
     const row = (l, v, bad, note) => `<dt>${l}</dt><dd><span class="${bad ? 'hl' : ''}">${v}</span> <small>${note}</small></dd>`;
-    el.innerHTML = p.behaviour ? `<p class="mut" style="margin:0 0 8px">Last 90 days of the client's account (bank data / statements).</p><dl class="kv">
+    const behaviour = p.behaviour ? `<h3 class="sub-h">Behaviour, last 90 days</h3><dl class="kv">
       ${row('Payday loans', b.payday_loans, b.payday_loans >= 1, '1–2 → analyst, 3 or more → reject')}
       ${row('New credit', b.new_credit, b.new_credit >= 3, '3 or more → analyst')}
       ${row('Gambling', `${b.gambling_tx} transactions · ${pct(b.gambling_share)} of spending`, b.gambling_tx >= 5 || b.gambling_share >= 0.05, '5+ transactions or 5 %+ → analyst')}
       ${row('Crypto exchanges', pct(b.crypto_share) + ' of spending', b.crypto_share >= 0.2, '20 %+ → analyst')}
       ${row('Investment transfers', b.investment_tx, b.investment_tx >= 10, '10+ → analyst')}
-      </dl>` : '<p class="mut">Account data arrives after the client submits documents (stage 3).</p>';
+      </dl>` : '<p class="mut">Behaviour analysis arrives after the client submits documents (stage 3).</p>';
+    const ac = p.account || {};
+    let src;
+    if (ac.status === 'OK') {
+      const m = ac.months || [], t = ac.transactions || [];
+      src = `<p class="psd2-src ok">Downloaded from the client's bank through <b>PSD2</b> on ${esc(ac.fetched_at)} · ${esc(ac.bank)} · ${esc(ac.account)}. No bank statements needed.</p>
+      <h3 class="sub-h">Last ${m.length} months</h3>
+      <div style="overflow-x:auto"><table class="t"><thead><tr><th>Month</th><th class="num">${esc(ac.income_label)}</th><th class="num">Other inflows</th><th class="num">Outflows</th><th class="num">End balance</th></tr></thead>
+      <tbody>${m.map((x) => `<tr><td>${esc(x.month)}</td><td class="num">${x.income ? pln(x.income) : '<span class="hl">none</span>'}</td><td class="num">${pln(x.other_in)}</td><td class="num">${pln(x.outflow)}</td><td class="num">${pln(x.end_balance)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="mut" style="margin:6px 0 0">Average ${esc((ac.income_label || 'income').toLowerCase())}: <b>${pln(ac.average_income)}</b> a month.</p>
+      <details style="margin-top:8px"><summary class="mut">Latest transactions (${t.length})</summary><table class="t"><tbody>${t.map((x) => `<tr><td class="sub">${esc(x.date)}</td><td>${esc(x.description)}</td><td class="num" style="color:${x.amount > 0 ? 'var(--okfg)' : 'inherit'}">${x.amount > 0 ? '+' : ''}${pln(x.amount)}</td></tr>`).join('')}</tbody></table></details>`;
+    } else if (ac.status === 'FAILED') {
+      src = `<p class="psd2-src bad">PSD2 download <b>failed</b>: ${esc(ac.error)} The client uploads bank statements instead: check them in the <b>Documents</b> tab.</p>`;
+    } else if (ac.status === 'NOT_CONSENTED') {
+      src = '<p class="psd2-src bad">The client chose bank statements instead of PSD2: check them in the <b>Documents</b> tab.</p>';
+    } else {
+      src = '<p class="mut">No PSD2 data for this application (created before PSD2 was offered): see the bank statements in the Documents tab.</p>';
+    }
+    el.innerHTML = src + behaviour;
   } else if (TAB === 'rules') {
     const LAYERS = { L0_DATA_QUALITY: 'Data quality', L1_HARD_STOPS: 'Hard stops', L2_FRAUD_VELOCITY: 'Fraud & behaviour', L3_RISK_AFFORDABILITY: 'Risk & affordability', L4_ROUTING: 'Routing' };
     const rules = (p.rules || []).filter((r) => SHOW_ALL_RULES || !['PASS', 'INFO', 'SKIP'].includes(r.result));

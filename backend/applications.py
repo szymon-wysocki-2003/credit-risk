@@ -15,7 +15,7 @@ from backend.documents import ensure_no_open_application, load_owned_application
 from backend.identity import normalize_id_number, pesel_birth_date
 from backend.policy import evaluate, expected_income_window_end, required_documents_for
 from backend.registry import lookup as registry_lookup, normalize_nip
-from backend.simulation import SCENARIOS, client_band, sample_features, simulate_behaviour, simulate_bureau
+from backend.simulation import SCENARIOS, client_band, sample_features, simulate_behaviour, simulate_bureau, psd2_account_history
 from backend.workflow import add_message, client_flag_state
 
 router = APIRouter()
@@ -280,6 +280,13 @@ def create_application(req: ApplicationRequest):
         req.consolidate_ids = ids
     rng = random.Random()
     dossier = build_dossier(req, rng)
+    # PSD2 (AIS): with the client's consent the account history is downloaded instead of bank statements
+    if dossier["consents"].get("PSD2_AIS"):
+        dossier["account"] = psd2_account_history(req.pesel, req.declared_net, req.income_source.upper(),
+                                                  req.paid_to_account, rng)
+    else:
+        dossier["account"] = {"status": "NOT_CONSENTED"}
+    dossier["income"]["ais_ok"] = dossier["account"]["status"] == "OK"
     sc_prod = SCENARIOS.get(req.scenario or "", {}).get("product", {})
     if sc_prod.get("amount_factor"):
         pmax = C.PRODUCTS[dossier["product"]["type"]][2]
@@ -325,7 +332,8 @@ def create_application(req: ApplicationRequest):
         else:
             status = apply_result(conn, decision_id, result, dossier)
         conn.commit()
-    return {"decision_id": decision_id, "status": status, "prescreen": result["outcome"],
+    return {"decision_id": decision_id, "status": status, "prescreen": result["outcome"], "psd2": dossier["account"]["status"],
+            "psd2_error": dossier["account"].get("error"),
             "client_message": _outcome_message(result) if result["outcome"] != "PASS" else None}
 
 

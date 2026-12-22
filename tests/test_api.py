@@ -906,3 +906,33 @@ def test_blacklist_removal_by_the_approver_only():
     assert not any(c["id"] == cid for c in client.get("/client-lists").json()["blacklist"])
     r, _ = new_app(ident={**ident, "first_name": "Ola", "last_name": "Testowa"})
     assert "CP_005" not in json.dumps(client.get(f"/decisions/{r.json()['decision_id']}").json())
+
+
+def _required(dec_id, ident):
+    s = client.get(f"/client/applications/{dec_id}", params={"pesel": ident["pesel"], "id_number": ident["id_number"]}).json()
+    return [c["doc_type"] for c in s["required"]], s["psd2"]
+
+
+def test_psd2_history_replaces_bank_statements(monkeypatch):
+    from backend import policy_config as C
+    monkeypatch.setattr(C, "PSD2_FAILURE_RATE", 0.0)
+    r, ident = new_app(scenario=None, consents={**CONSENTS, "PSD2_AIS": True})
+    assert r.status_code == 200 and r.json()["psd2"] == "OK", r.text
+    dec_id = r.json()["decision_id"]
+    req, psd2 = _required(dec_id, ident)
+    assert "BANK_STATEMENT" not in req and psd2["status"] == "OK" and psd2["months"] == C.PSD2_MONTHS
+    acc = client.get(f"/decisions/{dec_id}").json()["policy"]["account"]       # analyst sees the history
+    assert len(acc["months"]) == C.PSD2_MONTHS and acc["transactions"] and acc["average_income"] > 0
+    upload_required(dec_id, ident)
+    assert client.post(f"/client/applications/{dec_id}/submit", json=ident).status_code == 200
+
+
+def test_psd2_failure_asks_for_bank_statements(monkeypatch):
+    from backend import policy_config as C
+    monkeypatch.setattr(C, "PSD2_FAILURE_RATE", 1.0)
+    r, ident = new_app(scenario=None, consents={**CONSENTS, "PSD2_AIS": True})
+    assert r.json()["psd2"] == "FAILED" and r.json()["psd2_error"]
+    req, psd2 = _required(r.json()["decision_id"], ident)
+    assert "BANK_STATEMENT" in req and psd2["status"] == "FAILED"
+    r, ident = new_app(scenario=None)                                            # no PSD2 consent: statements
+    assert r.json()["psd2"] == "NOT_CONSENTED" and "BANK_STATEMENT" in _required(r.json()["decision_id"], ident)[0]

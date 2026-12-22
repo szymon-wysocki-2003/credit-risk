@@ -158,3 +158,51 @@ def simulate_bureau(pesel: str, scenario: Optional[str] = None, consolidate_ids=
             override.pop("revolving_limits", None)
         report.update(override)
     return report
+
+
+PSD2_ERRORS = [
+    "The bank's PSD2 interface did not respond (timeout).",
+    "The bank's PSD2 interface is under maintenance.",
+    "Authorisation at the bank was not completed.",
+]
+_SPEND = [("Grocery store", 60, 420), ("Fuel station", 90, 330), ("Online shop", 40, 600), ("Pharmacy", 15, 140),
+          ("Restaurant", 35, 220), ("Mobile phone bill", 45, 120), ("Electricity bill", 120, 380), ("Cash withdrawal", 100, 600)]
+
+
+def psd2_account_history(pesel: str, declared_net: float, source: str, paid_to_account: bool,
+                         rng: Optional[random.Random] = None, fail: Optional[bool] = None) -> Dict[str, Any]:
+    """Simulated PSD2 (AIS) download of the client's account history. Sometimes the bank's interface fails:
+    the client must then upload bank statements. Nothing real is queried."""
+    from datetime import date, timedelta
+    from backend import policy_config as C
+    rng = rng or random.Random()
+    if fail is None:
+        fail = rng.random() < C.PSD2_FAILURE_RATE
+    if fail:
+        return {"status": "FAILED", "error": rng.choice(PSD2_ERRORS)}
+    h = random.Random("psd2-" + pesel)            # the same person always has the same account
+    today = date.today()
+    label = {"PENSION": "Pension (ZUS)", "RENTAL": "Rent received", "JDG": "Business income", "COMPANY": "Business income",
+             "FOREIGN": "Salary from abroad"}.get(source, "Salary")
+    months, tx = [], []
+    balance = round(declared_net * h.uniform(0.3, 1.5), 2)
+    for k in range(C.PSD2_MONTHS, 0, -1):
+        y, m = today.year, today.month - k
+        while m <= 0:
+            y, m = y - 1, m + 12
+        income = round(declared_net * h.uniform(0.97, 1.03), 2) if paid_to_account else 0.0
+        other_in = round(h.choice([0, 0, 0, h.uniform(50, 900)]), 2)
+        spend = round((income or declared_net) * h.uniform(0.6, 0.97), 2)
+        balance = round(max(0.0, balance + income + other_in - spend), 2)
+        months.append({"month": f"{y}-{m:02d}", "income": income, "other_in": other_in, "outflow": spend, "end_balance": balance})
+    day = today
+    for _ in range(14):
+        day -= timedelta(days=h.randint(0, 3))
+        name, lo, hi = h.choice(_SPEND)
+        tx.append({"date": day.isoformat(), "description": name, "amount": -round(h.uniform(lo, hi), 2)})
+    if paid_to_account:
+        tx.append({"date": today.replace(day=min(10, today.day)).isoformat(), "description": label, "amount": months[-1]["income"]})
+    tx.sort(key=lambda t: t["date"], reverse=True)
+    return {"status": "OK", "bank": "Client's bank (sandbox)", "account": "PL** **** **** **** " + str(h.randint(1000, 9999)),
+            "fetched_at": today.isoformat(), "months": months, "transactions": tx[:15],
+            "income_label": label, "average_income": round(sum(x["income"] for x in months) / len(months), 2)}
