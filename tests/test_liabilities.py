@@ -66,3 +66,17 @@ def test_client_view_never_carries_history():
         for d in L.client_view(rep):
             assert set(d) == {"id", "type", "label", "revolving", "balance", "limit", "instalment",
                               "remaining_months", "term_months", "can_consolidate"}
+
+
+def test_stored_data_mismatch_is_detected():
+    rng = random.Random(5)
+    while True:
+        rep = L.generate(generate_pesel(rng, 30, 60))
+        if L.open_debts(rep):
+            break
+    stored = L.bureau_fields(rep)["loans"]
+    assert not L._differs(stored, rep, None)
+    if stored:
+        changed = [{**stored[0], "balance": stored[0]["balance"] + 100}] + stored[1:]
+        assert L._differs(changed, rep, None)
+    assert L._differs([{"id": "L9", "balance": 1.0}], rep, None)          # a loan the new list no longer has
