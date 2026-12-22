@@ -5,7 +5,7 @@ Nothing is queried from BIK or any bank. `backend/liabilities.py` generates ever
 portal, in the analyst case view and in the policy engine. Every API response carries `"test_data": true`.
 
 **Reference date** = first day of the current month (data is stable within a month). History window = 60 months.
-The case view shows the data **as of the month of the application** (stored in the dossier), so it matches what the engine assessed. Applications made before the generator existed are marked as older data.
+The case view shows the data **as of the month of the application** (stored in the dossier), so it matches what the engine assessed. Applications made before the generator existed, or whose stored balances differ from the regenerated list (after generator fixes), are marked as older data.
 
 ## How many and which
 - Number of facilities (open or closed in the last 5 years): 0–5, weights 15/25/25/18/11/6 % → ~15 % of clients have none.
@@ -15,7 +15,7 @@ The case view shows the data **as of the month of the application** (stored in t
 |---|---|---|---|
 | Cash loan | 5,000–60,000 (1,000) | 24–96 m (12) | 9.5–14.4 % |
 | Car loan | 20,000–120,000 (5,000) | 36–84 m (12) | 8–12 % |
-| Mortgage | 150,000–600,000 (10,000) | 240–360 m (60) | 6.5–8.5 % |
+| Mortgage | 150,000–600,000 (10,000) | 240–360 m (60), shorter to end by age 75 | 6.5–8.5 % |
 | Credit card | limit 2,000–20,000 | renewable | 14.4 % |
 | Overdraft | limit 1,000–10,000 (500) | renewable | 12–14.4 % |
 
