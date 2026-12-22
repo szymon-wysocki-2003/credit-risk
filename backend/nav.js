@@ -38,6 +38,7 @@
     ['/panel', 'Queue', 'Claim and work on cases', 'inbox'],
     ['/case', 'Case', 'Review one application', 'file'],
     ['/qc', 'Quality control', 'Check automatic decisions', 'shield'],
+    ['/lists', 'Client lists', 'Whitelist and blacklist', 'list'],
     ['/dashboard', 'Dashboard', 'Portfolio figures', 'chart'],
   ];
   let user = 'analyst_1', theme = 'light';

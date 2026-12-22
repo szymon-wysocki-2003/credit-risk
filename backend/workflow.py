@@ -89,20 +89,90 @@ def set_client_flag(decision_id: int, payload: ClientFlagRequest):
             raise HTTPException(status_code=404, detail=f"Application #{decision_id} not found")
         if row["client_id"] is None:
             raise HTTPException(status_code=422, detail="Application has no client identity.")
-        st = client_flag_state(conn, row["client_id"])
-        if st["blacklisted"]:
-            raise HTTPException(status_code=409, detail="Client is permanently blacklisted; no further flag changes.")
-        if action == "BYPASS" and st["bypass"]:
-            raise HTTPException(status_code=409, detail="Bypass is already active.")
-        if action == "REVOKE_BYPASS" and not st["bypass"]:
-            raise HTTPException(status_code=409, detail="No active bypass to revoke.")
-        conn.execute(
-            "INSERT INTO client_flags (client_id, action, reason, analyst, decision_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (row["client_id"], action, reason, payload.analyst, decision_id, now_utc()),
-        )
-        audit(conn, payload.analyst, "ANALYST", f"CLIENT_{action}", decision_id, row["client_id"], reason=reason)
+        state = _add_flag(conn, row["client_id"], action, reason, payload.analyst, decision_id)
         conn.commit()
-        return {"client_id": row["client_id"], **client_flag_state(conn, row["client_id"])}
+        return {"client_id": row["client_id"], **state}
+
+
+def _add_flag(conn: sqlite3.Connection, client_id: int, action: str, reason: str, analyst: str,
+              decision_id: Optional[int] = None) -> Dict[str, Any]:
+    """Append one flag event (the history is append-only); refuses changes that make no sense."""
+    st = client_flag_state(conn, client_id)
+    if st["blacklisted"]:
+        raise HTTPException(status_code=409, detail="Client is permanently blacklisted; no further flag changes.")
+    if action == "BYPASS" and st["bypass"]:
+        raise HTTPException(status_code=409, detail="Bypass is already active.")
+    if action == "REVOKE_BYPASS" and not st["bypass"]:
+        raise HTTPException(status_code=409, detail="No active bypass to revoke.")
+    conn.execute(
+        "INSERT INTO client_flags (client_id, action, reason, analyst, decision_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (client_id, action, reason, analyst, decision_id, now_utc()),
+    )
+    audit(conn, analyst, "ANALYST", f"CLIENT_{action}", decision_id, client_id, reason=reason)
+    return client_flag_state(conn, client_id)
+
+
+# ---------- client lists (whitelist / blacklist), kept apart from applications ----------
+
+class ClientListRequest(BaseModel):
+    analyst: str = Field(default="analyst_1", min_length=1, max_length=64)
+    action: str = Field(..., description="BYPASS (whitelist), REVOKE_BYPASS or BLACKLIST (permanent)")
+    reason: str = Field(..., max_length=500)
+    pesel: Optional[str] = Field(default=None, description="New entry: client identity (PESEL + ID card + name)")
+    id_number: Optional[str] = None
+    first_name: Optional[str] = Field(default=None, max_length=64)
+    last_name: Optional[str] = Field(default=None, max_length=64)
+    client_id: Optional[int] = Field(default=None, description="Existing client on a list (e.g. to revoke a bypass)")
+
+
+@router.get("/client-lists", tags=["analyst"])
+def client_lists():
+    """Clients on the whitelist (active bypass) and the blacklist, with the full flag history."""
+    with get_conn() as conn:
+        ids = [r["client_id"] for r in conn.execute("SELECT DISTINCT client_id FROM client_flags").fetchall()]
+        lists = {"whitelist": [], "blacklist": []}
+        for cid in ids:
+            c = conn.execute("SELECT id, pesel, id_number, first_name, last_name FROM clients WHERE id = ?", (cid,)).fetchone()
+            if not c:
+                continue
+            st = client_flag_state(conn, cid)
+            last = conn.execute("SELECT action, reason, analyst, created_at FROM client_flags WHERE client_id = ? ORDER BY id DESC LIMIT 1",
+                                (cid,)).fetchone()
+            apps = conn.execute("SELECT COUNT(*) AS n FROM decisions WHERE client_id = ?", (cid,)).fetchone()["n"]
+            entry = {**dict(c), "since": last["created_at"], "reason": last["reason"], "by": last["analyst"], "applications": apps}
+            if st["blacklisted"]:
+                lists["blacklist"].append(entry)
+            elif st["bypass"]:
+                lists["whitelist"].append(entry)
+        history = conn.execute(
+            "SELECT f.*, c.first_name, c.last_name, c.pesel FROM client_flags f JOIN clients c ON c.id = f.client_id "
+            "ORDER BY f.id DESC LIMIT 50").fetchall()
+    for k in lists:
+        lists[k].sort(key=lambda e: e["since"], reverse=True)
+    return {**lists, "history": [dict(r) for r in history]}
+
+
+@router.post("/client-lists", tags=["analyst"])
+def add_to_client_list(payload: ClientListRequest):
+    """Put a client on the whitelist (before they apply) or the blacklist, or revoke a bypass."""
+    from backend.documents import upsert_client
+    action, reason = payload.action.upper(), payload.reason.strip()
+    if action not in FLAG_ACTIONS:
+        raise HTTPException(status_code=422, detail="Action must be BLACKLIST, BYPASS or REVOKE_BYPASS.")
+    if len(reason) < 10:
+        raise HTTPException(status_code=422, detail="Reason must be at least 10 characters.")
+    with get_conn() as conn:
+        if payload.client_id is not None:
+            if not conn.execute("SELECT id FROM clients WHERE id = ?", (payload.client_id,)).fetchone():
+                raise HTTPException(status_code=404, detail="Client not found.")
+            client_id = payload.client_id
+        else:
+            if not (payload.pesel and payload.id_number and (payload.first_name or "").strip() and (payload.last_name or "").strip()):
+                raise HTTPException(status_code=422, detail="Give PESEL, ID card number, first and last name.")
+            client_id = upsert_client(conn, payload.pesel.strip(), payload.id_number, payload.first_name, payload.last_name)
+        state = _add_flag(conn, client_id, action, reason, payload.analyst)
+        conn.commit()
+    return {"client_id": client_id, **state}
 
 
 @router.get("/clients/{client_id}/flags", tags=["analyst"])

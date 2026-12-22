@@ -48,7 +48,7 @@ async def no_cache_pages(request, call_next):
         response.headers["Cache-Control"] = "no-cache"
     return response
 
-STAFF_PREFIXES = ("/decisions", "/qc/", "/dashboard/data", "/analyst/", "/documents/", "/admin/")
+STAFF_PREFIXES = ("/decisions", "/qc/", "/dashboard/data", "/analyst/", "/documents/", "/admin/", "/client-lists", "/clients/")
 
 
 @app.middleware("http")
@@ -359,6 +359,11 @@ def nav_js():
 @app.get("/static/shared.css", include_in_schema=False)
 def shared_css():
     return FileResponse(BASE_DIR / "shared.css", media_type="text/css")
+
+
+@app.get("/lists", include_in_schema=False)
+def lists_page():
+    return FileResponse(BASE_DIR / "lists.html")
 
 
 @app.get("/qc", include_in_schema=False)

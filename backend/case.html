@@ -415,18 +415,8 @@ function renderTab(TAB, el) {
       ${e.name ? `<dt>Employer / business</dt><dd>${esc(e.name)} <small>NIP ${esc(e.nip)} · REGON ${esc(r.regon || '—')} · ${esc(r.register || '')}${r.registered_since ? ' since ' + esc(r.registered_since) : ''}</small></dd>
       <dt>Register status</dt><dd><span class="badge ${r.status === 'ACTIVE' ? 'b-ok' : 'b-bad'}">${esc(r.status_label || r.status || '—')}</span> <small>checked ${esc(r.checked_on || '')} (sandbox)</small></dd>` : '<dt>Employer</dt><dd class="mut">Not applicable for this income source</dd>'}
       <dt>Client flags</dt><dd>${c.client_flags?.blacklisted ? '<span class="badge b-bad">Blacklisted</span>' : ''}${c.client_flags?.bypass ? '<span class="badge b-w">Bypass (rules do not auto-reject)</span>' : ''}${!c.client_flags?.blacklisted && !c.client_flags?.bypass ? 'None' : ''}
-        ${c.status === 'IN_REVIEW' && c.assigned_to === ME && !c.client_flags?.blacklisted ? `<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
-          <button class="btn" data-flag="BLACKLIST">Blacklist client</button>
-          ${c.client_flags?.bypass ? '<button class="btn" data-flag="REVOKE_BYPASS">Revoke bypass</button>' : '<button class="btn" data-flag="BYPASS">Bypass rules for client</button>'}</div>` : ''}
-        <div class="err" id="flag-err"></div></dd>
+        <div style="margin-top:4px"><a class="lnk" href="/lists">Whitelist and blacklist are managed in Client lists</a></div></dd>
     </dl>`;
-    el.querySelectorAll('[data-flag]').forEach((b) => b.onclick = async () => {
-      const q = { BLACKLIST: 'Blacklist this client PERMANENTLY? This cannot be undone.', BYPASS: 'Automatic rules will no longer reject this client; an analyst still decides.', REVOKE_BYPASS: 'Revoke the bypass?' }[b.dataset.flag];
-      const reason = prompt(q + '\n\nReason (min 10 characters):');
-      if (!reason || reason.trim().length < 10) return;
-      try { await post(`/decisions/${c.id}/client-flag`, { analyst: ME, action: b.dataset.flag, reason }); await reload(); }
-      catch (e) { $('flag-err').textContent = e.message; }
-    });
   } else if (TAB === 'account') {
     const b = p.behaviour || {};
     const row = (l, v, bad, note) => `<dt>${l}</dt><dd><span class="${bad ? 'hl' : ''}">${v}</span> <small>${note}</small></dd>`;

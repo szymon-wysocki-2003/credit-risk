@@ -852,3 +852,36 @@ def test_ordinary_applicants_include_weaker_clients():
     weak = sum(b in "DE" for b in CLIENT_BANDS) / len(CLIENT_BANDS)
     assert 0.4 <= weak <= 0.5
     assert all(feature_pool().get(b) for b in set(CLIENT_BANDS))
+
+
+def test_client_lists_whitelist_before_the_application():
+    ident = {**generate_identity()}
+    body = {"analyst": "approver_1", "action": "BYPASS", "reason": "Long-standing private banking client",
+            "pesel": ident["pesel"], "id_number": ident["id_number"], "first_name": "Anna", "last_name": "Testowa"}
+    assert anon.post("/client-lists", json=body).status_code == 403                     # staff only
+    assert client.post("/client-lists", json={**body, "reason": "short"}).status_code == 422
+    r = client.post("/client-lists", json=body)
+    assert r.status_code == 200 and r.json()["bypass"] is True
+    cid = r.json()["client_id"]
+    assert client.post("/client-lists", json=body).status_code == 409                   # already whitelisted
+    lists = client.get("/client-lists").json()
+    assert any(c["id"] == cid and c["applications"] == 0 for c in lists["whitelist"])  # on the list before applying
+    # the client applies later: the engine sees the bypass
+    r, _ = new_app(ident={**ident, "first_name": "Anna", "last_name": "Testowa"})
+    assert r.status_code == 200, r.text
+    case = client.get(f"/decisions/{r.json()['decision_id']}").json()
+    assert case["client_flags"]["bypass"] is True
+    # revoke from the list
+    r = client.post("/client-lists", json={"analyst": "approver_1", "action": "REVOKE_BYPASS",
+                                           "reason": "Relationship manager left", "client_id": cid})
+    assert r.json()["bypass"] is False and not any(c["id"] == cid for c in client.get("/client-lists").json()["whitelist"])
+
+
+def test_client_lists_blacklist_before_the_application_rejects_it():
+    ident = {**generate_identity()}
+    r = client.post("/client-lists", json={"analyst": "approver_1", "action": "BLACKLIST", "reason": "Confirmed identity fraud elsewhere",
+                                           "pesel": ident["pesel"], "id_number": ident["id_number"], "first_name": "Jan", "last_name": "Testowy"})
+    assert r.json()["blacklisted"] is True
+    r, _ = new_app(ident={**ident, "first_name": "Jan", "last_name": "Testowy"})
+    assert r.status_code == 200 and r.json()["status"] == "AUTO_REJECTED"
+    assert "CP_005" in json.dumps(client.get(f"/decisions/{r.json()['decision_id']}").json())
