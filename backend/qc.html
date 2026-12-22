@@ -90,7 +90,10 @@ const cells = (i) => `<td><a class="lnk" href="/case?id=${i.id}">#${i.id}</a>${i
   <td>${esc(i.segment || '—')}<div class="mut" style="font-size:12px">${esc(i.decisive_code || '')}</div></td>`;
 const post = async (url, body) => {
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.status);
+  if (!r.ok) {
+    const d = (await r.json().catch(() => ({}))).detail;   // a validation error is a list, not a sentence
+    throw new Error(typeof d === 'string' ? d : Array.isArray(d) ? d.map((x) => `${(x.loc || []).slice(-1)[0]}: ${x.msg}`).join('; ') : r.status);
+  }
 };
 
 function render() {
@@ -110,7 +113,7 @@ function render() {
         <label><input type="radio" name="r-${i.id}" value="AGREE"> Yes, the decision and its reasons are right</label>
         <label><input type="radio" name="r-${i.id}" value="DISAGREE"> No, the system got it wrong</label>
         <select aria-label="What went wrong" disabled><option value="">what went wrong</option>${Object.entries(d.findings).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>
-        <textarea rows="2" aria-label="Justification" placeholder="Justification (at least 10 characters)"></textarea>
+        <textarea rows="2" maxlength="1000" aria-label="Justification" placeholder="Justification (at least 10 characters)"></textarea>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-pri" type="button" data-save>Save assessment</button>
           <button class="btn" type="button" data-release>Put back in the inbox</button><span class="err" data-err></span></div>
       </fieldset></div>`).join('')
