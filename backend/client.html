@@ -328,7 +328,7 @@
     <div class="row">
       <button class="btn" id="b-sampledocs" type="button" title="Uploads generated sample PDFs for every missing document">Upload sample documents</button>
     </div>
-    <p class="mut note">Demo environment: uploading your own files is disabled. The button attaches sample PDFs from the internal generator, marked SAMPLE DATA. Uploaded files cannot be changed or deleted.</p>
+    <p class="mut note" id="demo-note">Demo environment: uploading your own files is disabled. The button attaches sample PDFs from the internal generator, marked SAMPLE DATA. Uploaded files cannot be changed or deleted.</p>
     <h3>Uploaded files</h3>
     <table><thead><tr><th>File</th><th>Type</th><th>Uploaded (UTC)</th><th>Status</th></tr></thead><tbody id="up-body"></tbody></table>
     <div class="row"><button class="btn pri" id="b-submit" type="button">Send documents for assessment</button></div>
@@ -832,7 +832,7 @@ async function refresh() {
   if (waiting) $('sec-result').hidden = false;
   $(secId).scrollIntoView({ behavior: 'smooth' });
   $('docs-title').textContent = `Stage 3 · Income verification · Application #${s.decision_id}`;
-  $('docs-status').textContent = STATUS_TEXT[s.status] || s.status;
+  $('docs-status').textContent = s.status === 'AWAITING_DOCUMENTS' && !s.required.length ? 'Pre-check passed.' : (STATUS_TEXT[s.status] || s.status);
   const pn = $('psd2-note'), ps = s.psd2 && s.psd2.status;
   pn.hidden = !ps;
   if (ps === 'OK') { pn.className = 'psd2-note ok'; pn.textContent = `Your account history (${s.psd2.months} months) was downloaded from your bank through PSD2${s.required.length ? '. You do not need to upload bank statements.' : ': it confirms your income, so no documents are needed.'}`; }
@@ -851,7 +851,7 @@ async function refresh() {
       <td><span class="badge ${d.review_status}">${esc(d.review_status)}</span>${d.review_reason ? `<div class="mut note">${esc(d.review_reason)}</div>` : ''}</td></tr>`).join('')
     : '<tr><td colspan="4" class="mut">No files yet.</td></tr>';
   $('b-sampledocs').disabled = !open;
-  $('b-sampledocs').hidden = !s.required.length && !waiting;
+  $('b-sampledocs').hidden = $('demo-note').hidden = !s.required.length && !waiting;
   $('b-submit').textContent = s.required.length || waiting ? 'Send documents for assessment' : 'Send for assessment';
   $('b-submit').hidden = !(s.status === 'AWAITING_DOCUMENTS' || waiting);
   $('b-submit').disabled = s.status === 'AWAITING_DOCUMENTS' && !s.all_required_provided;
