@@ -8,7 +8,7 @@
 <style>
   .cgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
   .ccol { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-  .cpair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .cpair { display: grid; grid-template-columns: 1fr; gap: 16px; }
   .adj { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px; align-items: start; }
   @media (max-width: 1250px) { .cgrid, .cpair { grid-template-columns: 1fr; } }
   .pgrid { display: grid; grid-template-columns: 190px repeat(60, minmax(6px, 1fr)); gap: 2px; align-items: center; font-size: 12px; }
@@ -137,6 +137,7 @@ function blockers(c) {
   const p = c.policy || {}, d = c.documents || { required: [] };
   const req = c.required_authority || p.required_authority || 1;
   const out = [];
+  if (!['NEW', 'IN_REVIEW', 'AWAITING_SECOND_APPROVAL', 'ESCALATED'].includes(c.status)) return out;   // decided / closed: nothing blocks
   if (c.status === 'NEW') out.push('Claim the case to work on it.');
   if (c.status === 'IN_REVIEW' && c.assigned_to !== ME) out.push(`Assigned to ${c.assigned_to}.`);
   const ver = d.required.filter((x) => x.review_status === 'VERIFIED').length;
