@@ -251,6 +251,7 @@ async function renderLiabilities() {
         ${tile('Open liabilities', open.length)}${tile('Total balance', pln(sumB))}${tile('Monthly instalments', pln(sumI), 'cards / limits: 5 % of the limit')}
         ${cons.requested ? tile('Chosen for consolidation', pln(cons.balance), `${cons.chosen} item(s) · ${pln(cons.instalment)} a month`) : tile('Consolidation', 'not requested')}
       </div>
+      ${cons.legacy ? '<p class="mut">Older application: the engine assessed it on the bureau data of that time, not on this list.</p>' : ''}
       ${cons.scenario_override ? '<p class="mut">Sandbox scenario: the engine used the scenario\'s own bureau loans, not this list.</p>' : ''}
       ${open.length ? `<div class="tscroll"><table class="t"><thead><tr><th>Liability</th><th class="num">Amount / limit</th><th class="num">Balance</th><th class="num">Instalment</th><th>Term</th><th>APR</th><th></th></tr></thead><tbody>
         ${open.map((x) => `<tr class="${x.consolidate ? 'cons' : ''}"><td><b>${esc(x.label)}</b><br><small class="mut">${esc(x.lender)} · since ${x.opened}</small></td>

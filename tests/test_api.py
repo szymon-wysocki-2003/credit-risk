@@ -543,3 +543,17 @@ def test_analyst_cannot_cut_consolidation_below_the_debts_it_repays():
     r = adj(int(d["balance"] // 1000) * 1000 - 1000)
     assert r.status_code == 422 and "repay the chosen debts" in r.text
     assert adj(amount - 1000).status_code == 200
+
+
+def test_liabilities_are_reported_as_of_the_application_month():
+    from backend import liabilities as L
+    from datetime import date
+    import random
+    rng = random.Random(9)
+    while True:
+        pesel = generate_pesel(rng, 25, 50)
+        if any(not x["revolving"] for x in L.open_debts(L.generate(pesel))):
+            break
+    now, earlier = L.generate(pesel), L.generate(pesel, date(2025, 6, 1))
+    assert now["as_of"] != earlier["as_of"]
+    assert L.generate(pesel, date(2025, 6, 1)) == earlier              # same month -> identical

@@ -132,10 +132,11 @@ def _revolving(rng, kind, idx, ref, profile) -> Dict[str, Any]:
             "balance": balance, "history": history, "max_dpd": max([h["dpd"] for h in history] or [0])}
 
 
-def generate(pesel: str) -> Dict[str, Any]:
-    """All liabilities of the client (open and closed in the last 5 years), deterministic per PESEL."""
+def generate(pesel: str, ref: Optional[date] = None) -> Dict[str, Any]:
+    """All liabilities of the client (open and closed in the last 5 years), deterministic per PESEL.
+    ref = report month (default: current month); the case view passes the month of the application."""
     rng = random.Random("liabilities-" + pesel)
-    ref = as_of()
+    ref = ref or as_of()
     n = rng.choices([0, 1, 2, 3, 4, 5], weights=[15, 25, 25, 18, 11, 6])[0]
     kinds = [rng.choices(list(TYPES), weights=[40, 14, 8, 24, 14])[0] for _ in range(n)]
     if kinds.count("MORTGAGE") > 1:
@@ -246,7 +247,8 @@ def staff_liabilities(decision_id: int, x_user: Optional[str] = Header(None)):
         raise HTTPException(status_code=404, detail=f"Application #{decision_id} not found")
     dossier = _json.loads(row["application_json"])
     pesel = dossier["applicant"]["pesel"]
-    rep = generate(pesel)
+    asof = dossier.get("bureau", {}).get("liabilities_as_of")
+    rep = generate(pesel, date.fromisoformat(asof) if asof else None)     # as on the day of the application
     chosen = {l.get("id") for l in dossier.get("bureau", {}).get("loans", []) if l.get("consolidate")}
     for x in rep["items"]:
         x["consolidate"] = x["id"] in chosen
@@ -257,5 +259,6 @@ def staff_liabilities(decision_id: int, x_user: Optional[str] = Header(None)):
         "balance": round(sum(x["balance"] for x in sel), 2),
         "instalment": round(sum(x["instalment"] or (x.get("limit") or 0) * REVOLVING_RATE for x in sel), 2),
         "scenario_override": _scenario_overrides(dossier.get("scenario")),
+        "legacy": not asof,     # application made before this generator: the engine used older bureau data
     }
     return rep

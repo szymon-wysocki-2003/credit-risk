@@ -5,6 +5,7 @@ Nothing is queried from BIK or any bank. `backend/liabilities.py` generates ever
 portal, in the analyst case view and in the policy engine. Every API response carries `"test_data": true`.
 
 **Reference date** = first day of the current month (data is stable within a month). History window = 60 months.
+The case view shows the data **as of the month of the application** (stored in the dossier), so it matches what the engine assessed. Applications made before the generator existed are marked as older data.
 
 ## How many and which
 - Number of facilities (open or closed in the last 5 years): 0–5, weights 15/25/25/18/11/6 % → ~15 % of clients have none.
