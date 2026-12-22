@@ -286,7 +286,8 @@ def authority_for_amount(exposure: float) -> int:
 
 
 def _round_down(x: float, step: int = 100) -> int:
-    return int(max(0, x) // step * step)
+    # to the grosz first: 1.4 x 138,000 must give 193,200, not 193,199.99999 floored to 193,100
+    return int(max(0, round(x, 2)) // step * step)
 
 
 # --------------------------------------------------------------------------------------

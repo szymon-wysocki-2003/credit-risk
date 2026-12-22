@@ -354,7 +354,7 @@ Cash loan 80,000 PLN / 60 m; UoP 7,000 PLN declared and verified, 36 months tenu
 | I(80,000; 60) | annuity at 14.4 % | 1,878 |
 | DSTI / DTI / LTI | 2,578 / 7,000; 97,000 / 84,000; 80,000 / 84,000 | 36.8 % ✓ · 1.15 ✓ · 0.95 ✓ |
 | Residual income | 7,000 − 2,600 − 700 − 1,878 | 1,822 ≥ 400 ✓ |
-| A_max | min(250k, 200k, 250k − 17k, 1.4 · 84k, 1.8 · 84k − 17k, PV(3,300; 60)) | **117,500** (LTI binds) |
+| A_max | min(250k, 200k, 250k − 17k, 1.4 · 84k, 1.8 · 84k − 17k, PV(3,300; 60)) | **117,600** (LTI binds) |
 | Routing | 80,000 ≤ Sigma low STP 100,000, no trigger | **APPROVE (STP)** — the same request for 110,000 would get TR_002 → MANUAL, approver |
 
 ---

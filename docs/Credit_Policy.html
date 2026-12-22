@@ -55,7 +55,7 @@ pre code { background: none; }
 <tr>
 <td><strong>Case</strong></td>
 <td><code>/case?id=</code> (<code>backend/case.html</code>)</td>
-<td>One application on one screen, in cards. Top: engine recommendation, why (plain language), <em>Before you can approve</em>, and six key-figure cards (amount, instalment, DSTI with its limit bar, income used, money left, PD). <em>Adjust terms</em>: amount and term sliders with a live recalculation of instalment, DSTI, DTI, LTI and who approves (Part II, 4.3b). Right: sticky decision panel — <em>Recommend approval</em>, Reject (with the basic reason the client sees), Ask for documents, Return to queue; the risk approver sees <em>Approve</em>, <em>Reject</em> and <em>Return to the analyst</em> on recommended cases. Cards: Affordability, Client &amp; employer (incl. blacklist / bypass), Rules (failed rules; all on demand), Model (PD, ML drivers, challenger scorecard), Documents (verify / reject), Account (behaviour), <em>Liabilities &amp; credit history</em> (tab Liabilities: open debts with balance, instalment, term and the ones chosen for consolidation; tab Credit history (5 years): all credits incl. repaid, payments month by month, delays — staff-only API <code>GET /decisions/{id}/liabilities</code> with <code>X-User</code>; for a consolidation the card sits under Adjust terms and compares the replaced and the new instalment; an application whose stored bureau data differs from today's list is marked as older data), Notes &amp; history (internal notes, chat, audit).</td>
+<td>One application on one screen, in cards. Top: engine recommendation, why (plain language), <em>Before you can approve</em>, and eight key-figure cards (amount, instalment, DSTI with its limit bar, income used, money left, PD, max affordable amount, documents verified). <em>Adjust terms</em>: amount and term sliders with a live recalculation of instalment, DSTI, DTI, LTI and who approves (Part II, 4.3b). Right: sticky decision panel — <em>Recommend approval</em>, Reject (with the basic reason the client sees), Ask for documents, Return to queue; the risk approver sees <em>Approve</em>, <em>Reject</em> and <em>Return to the analyst</em> on recommended cases. Cards: Affordability, Client &amp; employer (incl. blacklist / bypass), Rules (failed rules; all on demand), Model (PD, ML drivers, challenger scorecard), Documents (verify / reject), Account (behaviour), <em>Liabilities &amp; credit history</em> (tab Liabilities: open debts with balance, instalment, term and the ones chosen for consolidation; tab Credit history (5 years): all credits incl. repaid, payments month by month, delays — staff-only API <code>GET /decisions/{id}/liabilities</code> with <code>X-User</code>; for a consolidation the card sits under Adjust terms and compares the replaced and the new instalment; an application whose stored bureau data differs from today's list is marked as older data), Notes &amp; history (internal notes, chat, audit).</td>
 </tr>
 <tr>
 <td><strong>Quality control / Client lists / Dashboard</strong></td>
@@ -65,12 +65,12 @@ pre code { background: none; }
 <tr>
 <td><strong>Start page</strong></td>
 <td><code>/</code> (<code>backend/hub.html</code>)</td>
-<td>Choose the client portal or the analyst workspace; shows the policy version in force.</td>
+<td>Choose the client portal or the analyst workspace; live case counts from the database and the policy version in force.</td>
 </tr>
 <tr>
 <td><strong>Navigation</strong></td>
 <td><code>backend/nav.js</code></td>
-<td>Same left menu on every analyst page: <em>Home</em> · Queue · Case · Quality control · Client lists · Dashboard; <strong>My status</strong> (Available, Break, Meeting, Training, Admin tasks with today's time; only <em>Available</em> may claim cases); <em>Logged in</em> total for today; <em>Signed in as</em> (demo user switch, sent as <code>X-User</code>) and theme.</td>
+<td>Same left menu on every analyst page: <em>Home</em> · Queue · Case · Quality control · Client lists · Dashboard; <strong>My status</strong> (Available, Break, Meeting, Training, Admin tasks with today's time; only <em>Available</em> may claim cases); <em>Logged in</em> total for today (shown once the first status is set); <em>Signed in as</em> (demo user switch, sent as <code>X-User</code>) and theme.</td>
 </tr>
 <tr>
 <td><strong>Application flow</strong></td>
@@ -1275,7 +1275,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 <tr>
 <td>A_max</td>
 <td>min(250k, 200k, 250k − 17k, 1.4 · 84k, 1.8 · 84k − 17k, PV(3,300; 60))</td>
-<td><strong>117,500</strong> (LTI binds)</td>
+<td><strong>117,600</strong> (LTI binds)</td>
 </tr>
 <tr>
 <td>Routing</td>
