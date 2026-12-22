@@ -39,7 +39,7 @@ All rates stay within the statutory maximum (14.5 %, Policy Appendix E).
 - BIK score in the engine: −8 for minor, −25 for serious history (score itself is generated separately, 470–560).
 
 ## Who sees what
-- **Client** `POST /client/liabilities` (PESEL + ID card): open debts only — type, remaining amount, instalment, remaining /
+- **Client** `POST /client/liabilities` (PESEL + ID card + `bik_consent: true`, otherwise 403 — nothing is queried before the client authorizes the BIK check): open debts only — type, remaining amount, instalment, remaining /
   total term, whether it can be consolidated. Strict response model: no history, no delays, no lender, no score.
 - **Staff** `GET /decisions/{id}/liabilities` with header `X-User` = `analyst_1` / `approver_1` (403 otherwise): all items,
   monthly history, delays, consolidation marks.

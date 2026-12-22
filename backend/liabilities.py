@@ -199,6 +199,7 @@ router = APIRouter()
 class LiabilityRequest(BaseModel):
     pesel: str
     id_number: str
+    bik_consent: bool = False      # the bureau is queried only with the client's authorization
 
 
 class ClientDebt(BaseModel):
@@ -227,6 +228,8 @@ def client_liabilities(req: LiabilityRequest):
     """Open debts of the applicant for the consolidation choice (no history, no delays, no BIK data)."""
     if not validate_pesel(req.pesel) or not validate_id_number(normalize_id_number(req.id_number)):
         raise HTTPException(status_code=422, detail="Enter a valid PESEL and ID card number first.")
+    if not req.bik_consent:
+        raise HTTPException(status_code=403, detail="We need your authorization to check your current loans in BIK.")
     rep = generate(req.pesel)
     return {"test_data": True, "as_of": rep["as_of"], "items": client_view(rep)}
 

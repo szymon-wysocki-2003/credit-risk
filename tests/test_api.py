@@ -447,6 +447,8 @@ def test_liabilities_client_sees_only_open_debts_staff_sees_history():
         if rep["worst_dpd_5y"] > 0 and any(x["status"] == "CLOSED" for x in rep["items"]) and L.open_debts(rep):
             break
     ident = {"pesel": pesel, "id_number": generate_id_number(rng)}
+    assert client.post("/client/liabilities", json=ident).status_code == 403          # no BIK authorization
+    ident["bik_consent"] = True
     r = client.post("/client/liabilities", json=ident)
     assert r.status_code == 200
     body = r.json()

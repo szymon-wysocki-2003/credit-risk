@@ -271,7 +271,7 @@ Existing card and overdraft limits always count in EDS at 5 % of the limit.
 
 For **consolidation**, debts being repaid are removed from EDS and ED.
 
-**Consolidation choice (client portal, stage 1).** The client sees their open liabilities from the bureau report — type, remaining amount, instalment, remaining term — and ticks the ones the new loan repays; they never see the payment history, delays or the score. Rules, enforced by the API:
+**Consolidation choice (client portal, stage 1).** After authorizing the BIK check on that screen, the client sees their open liabilities from the bureau report — type, remaining amount, instalment, remaining term — and ticks the ones the new loan repays; they never see the payment history, delays or the score. Rules, enforced by the API:
 - at least one debt; only debts of this client; a **mortgage cannot be consolidated** (secured on property);
 - the loan amount must cover the chosen balances (the rest is extra cash for the client);
 - a chosen card / overdraft is repaid and **closed**: its limit leaves EDS and exposure;

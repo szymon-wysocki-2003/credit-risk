@@ -476,16 +476,25 @@ $('b-back').onclick = () => { if ($('f-prod').value === 'CONSOLIDATION') { showO
 
 // ---- Stage 1c: consolidation (client sees open debts only; served by /client/liabilities) ----------
 let DEBTS = [], CONS_IDS = [], DEBTS_FOR = '';
-async function openConsolidation() {
+async function openConsolidation(consent) {
   const who = $('f-pesel').value.trim() + '|' + $('f-idn').value.trim().toUpperCase();
+  if (who !== DEBTS_FOR && !consent) {          // nothing is queried before the client authorizes it
+    $('c-side').hidden = true; $('b-cons-next').hidden = true; $('e-cons-sel').textContent = '';
+    $('c-list').innerHTML = `<div class="card"><b>Check your current loans</b>
+      <p class="mut">To list the loans, cards and limits you can consolidate we check the credit bureau (BIK) with your PESEL. We show you only the type, the amount left, the instalment and the term.</p>
+      <button class="btn pri" type="button" id="c-consent">I authorize the BIK check and show my loans</button></div>`;
+    $('c-consent').onclick = () => openConsolidation(true);
+    showOnly('sec-cons'); setStage(1); window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
   try {
     if (who !== DEBTS_FOR) {
       const r = await api('/client/liabilities', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pesel: $('f-pesel').value.trim(), id_number: $('f-idn').value.trim().toUpperCase() }) });
+        body: JSON.stringify({ pesel: $('f-pesel').value.trim(), id_number: $('f-idn').value.trim().toUpperCase(), bik_consent: true }) });
       DEBTS = r.items; DEBTS_FOR = who;
       CONS_IDS = DEBTS.filter((d) => d.can_consolidate).map((d) => d.id);     // all consolidable ticked at first
     }
-  } catch (e) { $('e-new').textContent = e.message; return; }
+  } catch (e) { $('e-cons-sel').textContent = e.message; return; }
   renderDebts(); showOnly('sec-cons'); setStage(1); window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function debtLine(d) {
