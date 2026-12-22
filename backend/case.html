@@ -576,7 +576,11 @@ function renderDecision() {
     if (!$('rej-reason').value) return err(new Error('Choose the reason the client will see.'));
     resolve('REJECT', { reject_reason: $('rej-reason').value });
   };
-  if ($('act-release')) $('act-release').onclick = async () => { try { await post(`/decisions/${c.id}/release`, {}); await reload(); } catch (e) { err(e); } };
+  if ($('act-release')) $('act-release').onclick = async () => {
+    if ($('act-release').disabled) return;
+    $('act-release').disabled = true;   // a double click releases once
+    try { await post(`/decisions/${c.id}/release`, {}); await reload(); } catch (e) { $('act-release').disabled = false; err(e); }
+  };
   if ($('act-return')) $('act-return').onclick = () => resolve('RETURN');
   if ($('act-docs')) $('act-docs').onclick = () => {
     const box = $('docs-box'); box.hidden = false; box.style.display = 'flex';

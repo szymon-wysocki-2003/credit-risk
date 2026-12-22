@@ -131,8 +131,11 @@ function render() {
     f.querySelector('[data-save]').onclick = async () => {
       const r = f.querySelector('input[type=radio]:checked');
       if (!r) { err.textContent = 'Choose yes or no.'; return; }
+      const btn = f.querySelector('[data-save]');
+      if (btn.disabled) return;
+      btn.disabled = true;   // a double click saves once
       try { await post(`/qc/${id}`, { reviewer: USER, result: r.value, finding: sel.value || null, note: f.querySelector('textarea').value }); load(); }
-      catch (e) { err.textContent = e.message; }
+      catch (e) { btn.disabled = false; err.textContent = e.message; }
     };
     f.querySelector('[data-release]').onclick = async () => {
       try { await post(`/qc/${id}/release`, { reviewer: USER }); load(); } catch (e) { err.textContent = e.message; }
