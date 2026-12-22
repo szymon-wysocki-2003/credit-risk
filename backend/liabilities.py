@@ -171,9 +171,13 @@ def generate(pesel: str, ref: Optional[date] = None) -> Dict[str, Any]:
     items = [(_revolving if k in REVOLVING else _instalment_loan)(rng, k, i, ref, profile) for i, k in enumerate(kinds)]
     items = [x for x in items if x["status"] == "OPEN" or (x["closed"] and _months_between(date.fromisoformat(x["closed"] + "-01"), ref) <= HISTORY_MONTHS)]
     worst = max([x["max_dpd"] for x in items] or [0])
+
+    def worst_within(months: int) -> int:     # worst delay in the last `months` months before the report month
+        return max([h["dpd"] for x in items for h in x["history"]
+                    if h.get("dpd") and _months_between(date.fromisoformat(h["month"] + "-01"), ref) <= months] or [0])
     return {"test_data": True, "as_of": ref.isoformat(), "history_months": HISTORY_MONTHS,
             "payment_profile": "CLEAN" if worst == 0 else "MINOR_DELAYS" if worst < 30 else "SERIOUS_DELAYS",
-            "worst_dpd_5y": worst, "items": items}
+            "worst_dpd_5y": worst, "worst_dpd_12m": worst_within(12), "worst_dpd_24m": worst_within(24), "items": items}
 
 
 def open_debts(report: Dict[str, Any]) -> List[Dict[str, Any]]:

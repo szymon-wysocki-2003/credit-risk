@@ -40,6 +40,9 @@ All rates stay within the statutory maximum (14.5 %, Policy Appendix E).
   ~78 % clean, ~18 % minor (1–2 late payments, 5–26 days), ~4 % serious (1–3 consecutive missed instalments on one loan,
   30–90 days, then caught up). All episodes are in the past and cured.
 - BIK score in the engine: −8 for minor, −25 for serious history (score itself is generated separately, 470–560).
+- Engine decision on the history (policy HS_014 / TR_018 / TR_019), measured on 3,000 clients: 90+ days in 24 months or 30+
+  days in 12 months -> automatic rejection (~2 %); older 30+ days -> analyst, TR_018 (~2 %); any shorter delay -> analyst,
+  TR_019 (~18 %); clean -> no flag (~78 %).
 
 ## Who sees what
 - **Client** `POST /client/liabilities` (PESEL + ID card + `bik_consent: true`, otherwise 403 — nothing is queried before the client authorizes the BIK check): open debts only — type, remaining amount, instalment, remaining /

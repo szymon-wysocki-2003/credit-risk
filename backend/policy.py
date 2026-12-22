@@ -545,6 +545,19 @@ def unsecured_exposure(d) -> float:
     return sum(float(l.get("balance", 0)) for l in keep if l.get("type") != "MORTGAGE") + max(sum(limits), decl_limits)
 
 
+def _delay_stop(d, ctx: Ctx):
+    """Recent serious delays in the 5-year history (even if cured): 90+ days in 24 months or 30+ days in 12 months."""
+    b = d.get("bureau", {})
+    if not b.get("available", True):
+        return
+    m12, m24 = int(b.get("worst_dpd_12m") or 0), int(b.get("worst_dpd_24m") or 0)
+    if m24 >= C.DPD_REJECT_24M or m12 >= C.DPD_REJECT_12M:
+        ctx.fail("L1_HARD_STOPS", "HS_014", "Recent serious delay", f"Worst delay {m12} days in 12 months, {m24} days in 24 months "
+                 f"(limits {C.DPD_REJECT_12M} / {C.DPD_REJECT_24M})")
+    else:
+        ctx.add("L1_HARD_STOPS", "HS_014", "Recent serious delay", "PASS", f"Worst delay {m12} days in 12 months, {m24} days in 24 months")
+
+
 def _exposure_stop(d, ctx: Ctx):
     """The bank never lends above 300,000 PLN total unsecured exposure: a client who already owes that much
     (and does not consolidate it) is rejected at once."""
@@ -754,7 +767,7 @@ def _affordability(d, ctx: Ctx, seg: str) -> Dict[str, Any]:
 # Public API
 # --------------------------------------------------------------------------------------
 EXCEPTION_TRIGGER = {"EX_01": "TR_006", "EX_02": "TR_017", "EX_03": "TR_014", "EX_04": "TR_013"}
-BYPASSABLE = {"RS_001", "RS_002", "RS_003", "RS_004", "RS_005", "RS_006", "HS_003", "HS_004", "HS_007", "HS_010"}
+BYPASSABLE = {"RS_001", "RS_002", "RS_003", "RS_004", "RS_005", "RS_006", "HS_003", "HS_004", "HS_007", "HS_010", "HS_014"}
 
 
 def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] = None) -> Dict[str, Any]:
@@ -768,6 +781,8 @@ def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] 
     _layer0(dossier, ctx, mode, on)
     if ctx.stop is None:
         _layer1(dossier, ctx, on, mode)
+    if ctx.stop is None:
+        _delay_stop(dossier, ctx)
     if ctx.stop is None:
         _exposure_stop(dossier, ctx)
     if ctx.stop is None:
@@ -809,6 +824,8 @@ def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] 
         worst = dossier.get("bureau", {}).get("worst_dpd_5y") or 0
         if worst >= C.SERIOUS_DPD:
             ctx.add(L, "TR_018", C.TRIGGERS["TR_018"], "TRIGGER", f"Worst delay {worst} days in the last 5 years (cured)")
+        elif worst > 0:
+            ctx.add(L, "TR_019", C.TRIGGERS["TR_019"], "TRIGGER", f"Worst delay {worst} days in the last 5 years (cured)")
         # bureau data missing (DQ_005b): no automatic counter-offer - the analyst queries the bureau first
         if basis == "COUNTER_OFFER" and not bypass_applied and "DQ_005b" not in ctx.triggers:
             outcome = "COUNTER_OFFER"

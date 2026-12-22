@@ -228,3 +228,16 @@ def test_consolidation_must_repay_enough_to_stay_under_the_bank_maximum():
     r = ev(**base, **{"product.amount": 250000, "bureau.loans": both})
     assert [x for x in r["rules"] if x["code"] == "HS_013"][0]["result"] == "PASS"
     assert r["affordability"]["requested"]["exposure_after"] <= 300000
+
+
+def test_delays_in_history_reject_recent_serious_and_flag_the_rest():
+    def run(m12, m24, m5y):
+        r = ev(**{"bureau.worst_dpd_12m": m12, "bureau.worst_dpd_24m": m24, "bureau.worst_dpd_5y": m5y})
+        return r["outcome"], {x["code"] for x in r["rules"] if x["result"] in ("FAIL", "TRIGGER")}
+    assert run(30, 30, 30) == ("REJECT", {"HS_014"})          # 30+ days in 12 months
+    assert run(0, 90, 90)[0] == "REJECT"                     # 90+ days in 24 months
+    assert run(0, 60, 60)[1] >= {"TR_018"} and run(0, 60, 60)[0] == "MANUAL_REVIEW"   # 60 days, 13-24 months ago
+    assert run(0, 0, 90)[0] == "MANUAL_REVIEW"               # 90 days, more than 2 years ago
+    out, codes = run(7, 7, 7)                                # a 7-day delay last month: analyst with a flag
+    assert out == "MANUAL_REVIEW" and "TR_019" in codes and "HS_014" not in codes
+    assert run(0, 0, 0)[0] == "APPROVE"

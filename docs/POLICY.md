@@ -88,7 +88,9 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.
 | HS_010 | Employment tenure below the minimum (table below) — **no shortened-tenure exception**; checked on the declaration at stage 1 (pre-screen) and again on verified data | REJECT |
 | HS_011 | Employer / own business **suspended or closed** in the register (CEIDG, KRS, REGON, VAT white list), looked up by the NIP the client entered | REJECT |
 | TR_017 | Employer / own business **not found** in any register, or register unavailable | MANUAL REVIEW + EX_02 |
-| TR_018 | Serious past delay: 30+ days past due on any credit in the 5-year bureau history (even if cured) | MANUAL REVIEW |
+| HS_014 | Recent serious delay on any credit, even if cured: **90+ days past due in the last 24 months**, or **30+ days in the last 12 months** | REJECT |
+| TR_018 | Older serious past delay: 30+ days past due in the 5-year bureau history, not caught by HS_014 | MANUAL REVIEW |
+| TR_019 | Past delay under 30 days (e.g. 7 days) in the 5-year bureau history | MANUAL REVIEW |
 | HS_012 | Verified income history on the account (AIS / statements) **shorter than 6 months** (all sources except pension) | REJECT (full assessment) |
 | HS_013 | Unsecured debt the client keeps **≥ 300,000 PLN** (bank maximum): bureau loans without mortgages, card / overdraft limits, loans already granted by this bank; on a consolidation only the debts it does not repay. Checked already at stage 1 (pre-screen) | REJECT |
 
@@ -369,7 +371,8 @@ The engine approves automatically **only** when there is no trigger code. Any tr
 | TR_015 | ≥ 3 new loans / credit lines in 90 days | over-borrowing, purpose |
 | TR_016 | 1–2 payday loans in 90 days | reason, repayment, liquidity |
 | TR_017 | Employer / own business not found in the register, or register unavailable | KRS / CEIDG extract, employer certificate (EX_02) |
-| TR_018 | Serious past delay in the 5-year history | Analyst reads the payment history in the case (Liabilities & credit history) and the reason for the delay |
+| TR_018 | Older serious past delay in the 5-year history | Analyst reads the payment history in the case (Liabilities & credit history) and the reason for the delay |
+| TR_019 | Past delay under 30 days in the 5-year history | Payment history in the case: one-off or repeated, how long ago |
 
 ### 4.2 Exception catalogue
 
@@ -382,7 +385,7 @@ Since 2.1 exceptions are **documentary / verification exceptions only**: they le
 | EX_03 | Behavioural risk on the account accepted after statement review (gambling, crypto, trading) | TR_014 | 2 |
 | EX_04 | More than 2 exceptions on one case | 3 of EX_01–EX_03; raises TR_013 | 4 |
 
-**Never exceptionable:** all affordability limits (AF_001–AF_006), excessive payday loans (BH_001), employer suspended / closed (HS_011), shorter tenure or income history (HS_010, HS_012), Layer 0–2 rules (data, hard stops, fraud), BIK < 400, PD_INT > 12.5 %, PD_ML > 25 %, product range (PR_001), BNPL in Beta (RS_004). Rules that cannot be excepted can be overridden only by BYPASS (whitelist), and only for RS_001–RS_006, HS_003, HS_004, HS_007, HS_010 — never for fraud, sanctions, bankruptcy or the blacklist, and never above the bank maximum of 300,000 PLN total unsecured exposure (HS_013, or AF_005 failing behind RS_003 / RS_006).
+**Never exceptionable:** all affordability limits (AF_001–AF_006), excessive payday loans (BH_001), employer suspended / closed (HS_011), shorter tenure or income history (HS_010, HS_012), Layer 0–2 rules (data, hard stops, fraud), BIK < 400, PD_INT > 12.5 %, PD_ML > 25 %, product range (PR_001), BNPL in Beta (RS_004). Rules that cannot be excepted can be overridden only by BYPASS (whitelist), and only for RS_001–RS_006, HS_003, HS_004, HS_007, HS_010, HS_014 — never for fraud, sanctions, bankruptcy or the blacklist, and never above the bank maximum of 300,000 PLN total unsecured exposure (HS_013, or AF_005 failing behind RS_003 / RS_006).
 
 ### 4.3 Delegation of authority (DoA)
 
@@ -437,6 +440,7 @@ The analyst working on the case may change the terms **only downwards**: a lower
 | HS_010 | 1 | Tenure below minimum | RJ_ELIG |
 | HS_011 | 1 | Employer / own business suspended or closed | RJ_ELIG |
 | HS_012 | 1 | Verified income history < 6 months | RJ_ELIG |
+| HS_014 | 1 | Recent serious delay (90+ days in 24 months / 30+ days in 12 months) | RJ_BIK |
 | HS_013 | 1 | Unsecured debt kept ≥ 300,000 PLN (bank maximum; for a consolidation: the debts it does not repay) | RJ_AFF |
 | CP_001–CP_004 | 1 | Cooling-off period | RJ_COOL |
 | CP_005 | 1 | Blacklisted client | RJ_GEN |

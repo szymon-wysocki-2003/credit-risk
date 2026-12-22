@@ -137,7 +137,8 @@ def simulate_bureau(pesel: str, scenario: Optional[str] = None, consolidate_ids=
         "collection_12m": False, "debt_sale_36m": False, "litigation_36m": False, "bankruptcy_60m": False,
         "big_krd_amount": 0, "big_krd_days_since": None,
         **liabilities.bureau_fields(liab, consolidate_ids),
-        "worst_dpd_5y": worst, "liabilities_as_of": liab["as_of"],
+        "worst_dpd_5y": worst, "worst_dpd_12m": liab["worst_dpd_12m"], "worst_dpd_24m": liab["worst_dpd_24m"],
+        "liabilities_as_of": liab["as_of"],
     }
     if scenario and scenario in SCENARIOS:
         override = dict(SCENARIOS[scenario].get("bureau", {}))

@@ -720,7 +720,8 @@ def test_serious_past_delay_sends_the_case_to_an_analyst():
     rng = random.Random(31)
     for _ in range(5000):
         pesel = generate_pesel(rng, 30, 50)
-        if L.generate(pesel)["worst_dpd_5y"] >= 30:
+        rep = L.generate(pesel)
+        if rep["worst_dpd_5y"] >= 30 and rep["worst_dpd_12m"] < 30 and rep["worst_dpd_24m"] < 90:   # older one: analyst
             break
     else:
         raise AssertionError("no test client with a serious past delay found")
