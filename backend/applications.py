@@ -258,6 +258,8 @@ def create_application(req: ApplicationRequest):
         raise HTTPException(status_code=422, detail=f"income_source must be one of {', '.join(C.INCOME_SOURCES)}")
     if req.scenario and req.scenario not in SCENARIOS:
         raise HTTPException(status_code=422, detail="Unknown scenario")
+    if req.channel.upper() not in ("CLIENT", "ADVISOR"):
+        raise HTTPException(status_code=422, detail="channel must be CLIENT or ADVISOR")
     if req.housing.upper() not in C.HOUSING_TYPES:
         raise HTTPException(status_code=422, detail=f"housing must be one of {', '.join(C.HOUSING_TYPES)}")
     if req.housing.upper() == "RENT" and not req.rent:

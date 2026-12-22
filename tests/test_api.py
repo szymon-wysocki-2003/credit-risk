@@ -961,3 +961,11 @@ def test_non_finite_numbers_are_rejected():
         assert r.status_code == 422, (field, r.status_code, r.text[:200])
     raw = '{"user": "approver_1", "rate": NaN}'
     assert client.post("/qc/rate", content=raw, headers={"Content-Type": "application/json"}).status_code == 422
+
+
+def test_channel_must_be_client_or_advisor():
+    """The channel names the actor in the audit log: a free text there would let anyone write as anyone."""
+    r, _ = new_app(scenario=None, channel="approver_1")
+    assert r.status_code == 422
+    r, _ = new_app(scenario=None, channel="advisor")
+    assert r.status_code == 200
