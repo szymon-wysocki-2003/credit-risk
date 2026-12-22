@@ -258,6 +258,9 @@
       <div id="c-side">
         <div class="est"><div class="mut">Chosen to repay</div><div class="big" id="c-sum">0 PLN</div>
           <div class="mut" id="c-inst"></div></div>
+        <label class="f" style="margin:12px 0 4px">Extra cash you want on top (PLN)
+          <input id="c-extra" type="number" min="0" step="500" value="0" inputmode="numeric" aria-describedby="h-extra">
+          <span class="hint" id="h-extra">The loan repays the chosen debts; this is paid to your account. 0 = repay the debts only.</span></label>
         <div class="sumrows" id="c-rows"></div>
         <p class="mut" style="font-size:12px;margin:8px 0 0">A lower instalment over a longer term can mean more interest in total. The total cost is shown before you sign.</p>
         <div id="c-warn"></div>
@@ -478,7 +481,7 @@ $('b-next').onclick = () => {
 $('b-back').onclick = () => { if ($('f-prod').value === 'CONSOLIDATION') { showOnly('sec-cons'); } else { showOnly('sec-new'); } setStage(1); };
 
 // ---- Stage 1c: consolidation (client sees open debts only; served by /client/liabilities) ----------
-let DEBTS = [], CONS_IDS = [], DEBTS_FOR = '';
+let DEBTS = [], CONS_IDS = [], DEBTS_FOR = '', EXTRA = 0;
 async function openConsolidation(consent) {
   const who = $('f-pesel').value.trim() + '|' + $('f-idn').value.trim().toUpperCase();
   if (who !== DEBTS_FOR && !consent) {          // nothing is queried before the client authorizes it
@@ -495,7 +498,7 @@ async function openConsolidation(consent) {
       const r = await api('/client/liabilities', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pesel: $('f-pesel').value.trim(), id_number: $('f-idn').value.trim().toUpperCase(), bik_consent: true }) });
       DEBTS = r.items; DEBTS_FOR = who;
-      CONS_IDS = [];      // the client ticks the debts themselves
+      CONS_IDS = []; EXTRA = 0; $('c-extra').value = 0;      // the client ticks the debts themselves
     }
   } catch (e) { $('e-cons-sel').textContent = e.message; return; }
   renderDebts(); showOnly('sec-cons'); setStage(1); window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -529,24 +532,33 @@ function renderDebts() {
   }
   const sel = DEBTS.filter((d) => CONS_IDS.includes(d.id));
   const bal = sel.reduce((s, d) => s + d.balance, 0), inst = sel.reduce((s, d) => s + d.instalment, 0);
-  const amount = +$('f-amount').value, term = +$('f-term').value, p = PRODUCTS.products.CONSOLIDATION, r = p.apr / 12;
+  const term = +$('f-term').value, p = PRODUCTS.products.CONSOLIDATION, r = p.apr / 12;
+  // loan amount = chosen debts (rounded up to full PLN) + the extra cash the client asks for, within the product limits
+  const base = Math.ceil(bal), maxExtra = Math.max(0, p.max - Math.max(base, p.min));
+  if (EXTRA > maxExtra) { EXTRA = maxExtra; $('c-extra').value = EXTRA; }
+  $('c-extra').max = maxExtra; $('c-extra').disabled = !sel.length || base > p.max;
+  $('h-extra').textContent = !sel.length ? 'Tick the debts first.' : base > p.max ? '' :
+    `Up to ${plnS(maxExtra)}. The loan repays the chosen debts; this is paid to your account.`;
+  let amount = +$('f-amount').value;
+  if (sel.length && base <= p.max) {
+    amount = Math.min(p.max, Math.max(p.min, base + EXTRA));
+    $('f-amount').value = amount; $('p-amt').value = amount;
+  }
   const newInst = amount * r / (1 - Math.pow(1 + r, -term));
   $('c-sum').textContent = plnS(bal);
   $('c-inst').textContent = sel.length ? `${sel.length} chosen · instalments now ${plnS(inst)} a month` : 'Nothing chosen yet';
   $('c-rows').innerHTML = [['Amount to repay', plnS(bal)], ['Their monthly instalments', plnS(inst)],
-    ['New loan', `${plnS(amount)} for ${term} months`], ...(bal < amount ? [['Extra cash for you', plnS(amount - bal)]] : []),
+    ['New loan', `${plnS(amount)} for ${term} months`], ...(amount - bal >= 1 ? [['Extra cash for you', plnS(amount - bal)]] : []),
     ['New monthly instalment', `<b>${plnS(newInst)}</b>`],
     ...(sel.length ? [[newInst <= inst ? 'You pay less each month' : 'You pay more each month', plnS(Math.abs(inst - newInst))]] : [])]
     .map(([l, v]) => `<div><span>${l}</span><span>${v}</span></div>`).join('');
-  const need = Math.ceil(bal / 1000) * 1000;
-  $('c-warn').innerHTML = sel.length && bal > amount
-    ? `<div class="warnbox">The loan amount (${plnS(amount)}) does not cover the chosen debts (${plnS(bal)}).
-       ${need <= p.max ? `<button class="btn" type="button" id="c-fit">Raise the amount to ${plnS(Math.max(need, p.min))}</button>` : 'Choose fewer debts.'}</div>` : '';
-  const fit = Math.max(need, p.min);
-  if (sel.length && bal <= amount && fit < amount && fit <= p.max)
-    $('c-warn').innerHTML = `<p class="mut" style="margin:12px 0 6px">Only want to repay these debts?</p><button class="btn" type="button" id="c-fit">Set the loan to ${plnS(fit)}</button>`;
-  if ($('c-fit')) $('c-fit').onclick = () => { $('p-amt').value = Math.max(need, p.min); params(); renderDebts(); };
+  $('c-warn').innerHTML = sel.length && base > p.max
+    ? `<div class="warnbox">The chosen debts (${plnS(bal)}) are more than the maximum consolidation loan (${plnS(p.max)}). Choose fewer debts.</div>` : '';
 }
+$('c-extra').oninput = () => {
+  const v = Math.max(0, Math.round((+$('c-extra').value || 0) / 100) * 100);
+  EXTRA = v; renderDebts();
+};
 $('b-cons-back').onclick = () => { showOnly('sec-new'); setStage(1); };
 $('b-cons-next').onclick = () => {
   const sel = DEBTS.filter((d) => CONS_IDS.includes(d.id));

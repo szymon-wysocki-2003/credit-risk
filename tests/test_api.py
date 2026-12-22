@@ -1,3 +1,4 @@
+import math
 import json
 import os
 import random
@@ -807,3 +808,20 @@ def test_consolidation_under_a_no_loans_scenario_keeps_the_chosen_debts():
     assert case["amount"] >= owed
     rep = client.get(f"/decisions/{dec_id}/liabilities").json()
     assert rep["consolidation"]["scenario_override"] is False and rep["consolidation"]["chosen"] == len(debts)
+
+
+def test_consolidation_with_extra_cash_chosen_by_the_client():
+    from backend import liabilities as L
+    rng = random.Random(61)
+    while True:
+        pesel = generate_pesel(rng, 30, 50)
+        debts = [x for x in L.open_debts(L.generate(pesel)) if L._consolidable(x)]
+        if debts and 5_000 < sum(x["balance"] for x in debts) < 40_000:
+            break
+    owed = sum(x["balance"] for x in debts)
+    amount = math.ceil(owed) + 7_000                         # debts (full PLN) + 7,000 extra cash, as the portal sends it
+    r, _ = new_app(ident={**generate_identity(), "pesel": pesel}, scenario=None, product_type="CONSOLIDATION",
+                   amount=amount, term_months=60, declared_net=15_000, consolidate_ids=[x["id"] for x in debts])
+    assert r.status_code == 200, r.text
+    stored = client.get(f"/decisions/{r.json()['decision_id']}").json()
+    assert stored["amount"] == amount and abs(stored["amount"] - stored["consolidation_balance"] - (amount - owed)) < 0.01
