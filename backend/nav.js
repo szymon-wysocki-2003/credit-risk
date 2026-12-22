@@ -55,6 +55,16 @@
     if (u.startsWith('/')) { opt = { ...(opt || {}), headers: { ...((opt || {}).headers || {}), 'X-User': user } }; }
     return _fetch(url, opt);
   };
+  // Cases for the queue and the case picker: the latest 200 plus every open case, however old
+  // (a plain latest-200 list silently dropped older open cases from "My cases" and the queue).
+  window.fetchCases = async () => {
+    const open = ['NEW', 'IN_REVIEW', 'ESCALATED', 'AWAITING_SECOND_APPROVAL', 'WAITING_FOR_ADDITIONAL_DOCUMENTS'];
+    const lists = await Promise.all(['/decisions?limit=200', ...open.map((s) => `/decisions?limit=200&status=${s}`)]
+      .map((u) => window.fetch(u).then((r) => r.json())));
+    const byId = new Map();
+    lists.forEach((l) => (l.items || []).forEach((d) => byId.set(d.id, d)));
+    return [...byId.values()].sort((a, b) => b.id - a.id);
+  };
   const app = document.querySelector('.app');
   if (app) app.dataset.theme = theme;
   const nav = document.getElementById('nav');

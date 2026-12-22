@@ -111,7 +111,7 @@ async function api(url, opt) {
 const post = (url, body) => api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 async function loadPicker(curId) {
-  const items = (await api('/decisions?limit=200')).items;
+  const items = await window.fetchCases();
   const open = ['IN_REVIEW', 'NEW', 'ESCALATED', 'AWAITING_SECOND_APPROVAL', 'WAITING_FOR_ADDITIONAL_DOCUMENTS'];
   const mine = items.filter((d) => d.assigned_to === ME && open.includes(d.status));
   const queue = items.filter((d) => open.includes(d.status) && d.assigned_to !== ME);

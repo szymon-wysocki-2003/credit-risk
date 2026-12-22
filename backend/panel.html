@@ -204,8 +204,8 @@ async function claim(url) {
 }
 
 async function load() {
-  const [d, s] = await Promise.all([fetch('/decisions?limit=200').then((r) => r.json()), fetch(`/analyst/status?analyst=${ME}`).then((r) => r.json())]);
-  items = d.items; myStatus = s.current || 'avail'; statusEvents = s.events || [];
+  const [d, s] = await Promise.all([window.fetchCases(), fetch(`/analyst/status?analyst=${ME}`).then((r) => r.json())]);
+  items = d; myStatus = s.current || 'avail'; statusEvents = s.events || [];
   render();
 }
 
