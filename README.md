@@ -4,6 +4,8 @@
 
 <sub>Start page at `/` · [mobile view (375 px)](screenshots/start_page_mobile.png)</sub>
 
+**Live demo:** https://credit-risk-ehb1.onrender.com/ (free hosting: after a quiet spell the first page can take up to a minute to load; the demo data resets on every restart).
+
 > **Sandbox demo.** All identities, bureau reports, bank data and documents are synthetic, and no real BIK, BIG, KRD, CRIF or PSD2 service is queried. There is no login: the user switch in the left menu exists only to demonstrate the four-eyes approval between the risk analyst and the risk approver.
 
 End-to-end credit risk scoring and underwriting workflow system built with **XGBoost**, **FastAPI**, **SQLite**, and a zero-dependency **HTML/CSS/Vanilla JS** frontend.
