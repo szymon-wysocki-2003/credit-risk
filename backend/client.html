@@ -578,7 +578,7 @@ function renderDebts() {
   $('c-sum').textContent = plnS(bal);
   $('c-inst').textContent = sel.length ? `${sel.length} chosen · instalments now ${plnS(inst)} a month` : 'Nothing chosen yet';
   $('c-rows').innerHTML = [['Amount to repay', plnS(bal)], ['Their monthly instalments', plnS(inst)],
-    ['New loan', `${plnS(amount)} for ${term} months`], ...(amount - bal >= 1 ? [['Extra cash for you', plnS(amount - bal)]] : []),
+    ['New loan', `${plnS(amount)} for ${term} months`], ...(sel.length && amount - base >= 1 ? [['Extra cash for you', plnS(amount - base)]] : []),
     ['New monthly instalment', `<b>${plnS(newInst)}</b>`],
     ...(sel.length ? [[newInst <= inst ? 'You pay less each month' : 'You pay more each month', plnS(Math.abs(inst - newInst))]] : [])]
     .map(([l, v]) => `<div><span>${l}</span><span>${v}</span></div>`).join('');
