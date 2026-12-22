@@ -376,8 +376,10 @@ function renderAdjust() {
   el.querySelectorAll('[data-max]').forEach((b) => b.onclick = () => { A.value = Math.floor(a.max_amount / A.step) * A.step; preview(); });
   $('adj-reset').onclick = () => { A.value = reqAmt; T.value = reqTerm; preview(); };
   $('adj-apply').onclick = async () => {
+    if ($('adj-apply').disabled) return;
+    $('adj-apply').disabled = true;   // a double click applies the terms once
     try { await post(`/decisions/${c.id}/adjust`, { analyst: ME, amount: +A.value, term_months: +T.value, apply: true }); await reload(); }
-    catch (e) { $('adj-err').textContent = e.message; }
+    catch (e) { $('adj-apply').disabled = false; $('adj-err').textContent = e.message; }
   };
   preview();
 }
