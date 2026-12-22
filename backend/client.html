@@ -253,7 +253,7 @@
     <p class="mut" style="margin-top:-6px">These are your current loans, cards and limits. Tick the ones the new loan should repay. <span class="badge">TEST DATA</span></p>
     <div class="two">
       <div class="debts" id="c-list"></div>
-      <div>
+      <div id="c-side">
         <div class="est"><div class="mut">Chosen to repay</div><div class="big" id="c-sum">0 PLN</div>
           <div class="mut" id="c-inst"></div></div>
         <div class="sumrows" id="c-rows"></div>
@@ -494,16 +494,19 @@ function debtLine(d) {
 }
 function renderDebts() {
   $('e-cons-sel').textContent = '';
-  if (!DEBTS.filter((d) => d.can_consolidate).length) {
-    $('c-list').innerHTML = `<div class="card"><b>We found no loans that can be consolidated.</b>
+  const none = !DEBTS.filter((d) => d.can_consolidate).length;
+  $('c-side').hidden = none; $('b-cons-next').hidden = none;
+  const items = DEBTS.map((d) => `<label class="debt ${d.can_consolidate ? '' : 'off'} ${CONS_IDS.includes(d.id) ? 'on' : ''}">
+      <input type="checkbox" data-debt="${d.id}" ${CONS_IDS.includes(d.id) ? 'checked' : ''} ${d.can_consolidate ? '' : 'disabled'}>
+      <div><b>${esc(d.label)}</b><small>${debtLine(d)}${d.can_consolidate ? '' : ' · cannot be consolidated'}</small></div>
+      <div class="amt"><b>${plnS(d.balance)}</b><small>${plnS(d.instalment)} / month</small></div></label>`).join('');
+  if (none) {
+    $('c-list').innerHTML = items + `<div class="card"><b>We found no loans that can be consolidated.</b>
       <p class="mut">${DEBTS.length ? 'A mortgage cannot be consolidated.' : 'You have no current loans, cards or limits.'} You can apply for a cash loan instead.</p>
       <button class="btn pri" type="button" id="c-to-cash">Switch to a cash loan</button></div>`;
     $('c-to-cash').onclick = () => { chooseProduct('CASH_LOAN'); };
   } else {
-    $('c-list').innerHTML = DEBTS.map((d) => `<label class="debt ${d.can_consolidate ? '' : 'off'} ${CONS_IDS.includes(d.id) ? 'on' : ''}">
-      <input type="checkbox" data-debt="${d.id}" ${CONS_IDS.includes(d.id) ? 'checked' : ''} ${d.can_consolidate ? '' : 'disabled'}>
-      <div><b>${esc(d.label)}</b><small>${debtLine(d)}${d.can_consolidate ? '' : ' · cannot be consolidated'}</small></div>
-      <div class="amt"><b>${plnS(d.balance)}</b><small>${plnS(d.instalment)} / month</small></div></label>`).join('');
+    $('c-list').innerHTML = items;
     document.querySelectorAll('[data-debt]').forEach((c) => c.onchange = () => {
       CONS_IDS = [...document.querySelectorAll('[data-debt]:checked')].map((x) => x.dataset.debt); renderDebts();
     });

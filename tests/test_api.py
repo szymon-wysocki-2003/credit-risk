@@ -488,3 +488,37 @@ def test_consolidation_choice_reaches_engine_and_case():
     for x in rep["items"]:
         if not x["revolving"] and x["history"]:
             assert abs(x["history"][-1]["balance"] - x["balance"]) < 0.01
+
+
+def test_consolidation_application_is_validated_on_the_server():
+    from backend import liabilities as L
+    import random
+    rng = random.Random(5)
+
+    def debtor():
+        while True:
+            ident = generate_identity(rng)
+            ident["pesel"] = generate_pesel(rng, 25, 50)
+            debts = [x for x in L.open_debts(L.generate(ident["pesel"])) if x["type"] != "MORTGAGE"]
+            if debts and debts[0]["balance"] < 60_000:
+                return ident, debts[0]
+    ident, d = debtor()
+    need = max(5_000, int(d["balance"] // 1000 + 1) * 1000)
+    base = dict(ident=ident, scenario=None, product_type="CONSOLIDATION", term_months=60, declared_net=12000)
+    r, _ = new_app(**base, amount=need, consolidate_ids=["L99"])
+    assert r.status_code == 422 and "cannot be consolidated" in r.text
+    r, _ = new_app(**base, amount=need, consolidate_ids=[])
+    assert r.status_code == 422
+    if d["balance"] > 5_000:
+        r, _ = new_app(**base, amount=5_000, consolidate_ids=[d["id"]])
+        assert r.status_code == 422 and "cover" in r.text
+    r, _ = new_app(**base, amount=need, consolidate_ids=[d["id"], d["id"]])
+    assert r.status_code == 200, r.text
+    full = client.get(f"/decisions/{r.json()['decision_id']}/liabilities", headers={"X-User": "approver_1"}).json()
+    assert full["consolidation"]["chosen"] == 1 and full["consolidation"]["requested"]
+    # switching to another product drops the old choice
+    ident2, d2 = debtor()
+    r, _ = new_app(**{**base, "ident": ident2, "product_type": "CASH_LOAN", "term_months": 36}, amount=10_000, consolidate_ids=[d2["id"]])
+    assert r.status_code == 200, r.text
+    full = client.get(f"/decisions/{r.json()['decision_id']}/liabilities", headers={"X-User": "analyst_1"}).json()
+    assert full["consolidation"]["chosen"] == 0 and not full["consolidation"]["requested"]

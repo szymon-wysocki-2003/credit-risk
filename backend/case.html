@@ -292,7 +292,7 @@ function renderAdjust() {
   const revolving = ['OVERDRAFT', 'CREDIT_CARD'].includes(c.product_type);
   const el = $('adjust');
   el.innerHTML = `${cardHead('sliders', 'Adjust terms')}
-    <p class="mut" style="margin:0">Cut the amount or shorten the term. The engine recalculates the instalment, DSTI and DTI as you move the sliders.</p>
+    <p class="mut" style="margin:0">Cut the amount or shorten the term. The engine recalculates the instalment, DSTI and DTI as you move the sliders.${c.product_type === 'CONSOLIDATION' ? ' For a consolidation the amount cannot go below the debts it repays.' : ''}</p>
     <div class="adj">
       <div>
         <label class="mut" for="adj-amt">Amount</label>

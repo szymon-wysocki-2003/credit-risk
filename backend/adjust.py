@@ -65,6 +65,9 @@ def adjust_terms(decision_id: int, payload: AdjustRequest):
             raise HTTPException(status_code=422, detail=f"The amount can only be cut: at most the requested {requested:,.0f} PLN.")
         if amount < pmin:
             raise HTTPException(status_code=422, detail=f"{label}: minimum amount is {pmin:,} PLN.")
+        to_repay = sum(float(l.get("balance", 0)) for l in dossier.get("bureau", {}).get("loans", []) if l.get("consolidate"))
+        if prod["type"] == "CONSOLIDATION" and amount < to_repay:
+            raise HTTPException(status_code=422, detail=f"Consolidation: the amount must still repay the chosen debts ({to_repay:,.0f} PLN).")
         if term > requested_term:
             raise HTTPException(status_code=422, detail=f"The term can only be shortened: at most the requested {requested_term} months.")
         if term < tmin:

@@ -221,6 +221,21 @@ def create_application(req: ApplicationRequest):
         raise HTTPException(status_code=422, detail=f"housing must be one of {', '.join(C.HOUSING_TYPES)}")
     if req.housing.upper() == "RENT" and not req.rent:
         raise HTTPException(status_code=422, detail="rent: monthly rent is required for a rented home")
+    if req.product_type.upper() != "CONSOLIDATION":
+        req.consolidate_ids = None                   # switched away from consolidation: the old choice is dropped
+    elif req.consolidate_ids is not None:
+        from backend import liabilities
+        debts = {x["id"]: x for x in liabilities.open_debts(liabilities.generate(req.pesel))}
+        ids = list(dict.fromkeys(req.consolidate_ids))
+        bad = [i for i in ids if i not in debts or debts[i]["type"] == "MORTGAGE"]
+        if bad:
+            raise HTTPException(status_code=422, detail=f"These debts cannot be consolidated: {', '.join(bad)}")
+        if not ids:
+            raise HTTPException(status_code=422, detail="Consolidation: choose at least one debt to repay.")
+        total = sum(debts[i]["balance"] for i in ids)
+        if req.amount < total:
+            raise HTTPException(status_code=422, detail=f"Consolidation: the amount must cover the chosen debts ({total:,.0f} PLN).")
+        req.consolidate_ids = ids
     rng = random.Random()
     dossier = build_dossier(req, rng)
     sc_prod = SCENARIOS.get(req.scenario or "", {}).get("product", {})
