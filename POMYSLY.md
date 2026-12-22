@@ -1,7 +1,6 @@
 # POMYSLY (not built)
 
-- Real authentication (sessions / tokens) for all staff endpoints; today only `/decisions/{id}/liabilities` checks the staff role.
-- Engine rules reading the 5-year payment history (e.g. serious delays → manual review) instead of only a score adjustment.
+- Real authentication (sessions / tokens) for staff endpoints; today the staff role comes from the `X-User` header.
 - Client endpoint `/client/liabilities` identifies the client by PESEL + ID card number only (as the rest of the demo portal). A real bank would use an authenticated session (bank login / mObywatel) so nobody can list someone else's debts knowing their PESEL; also rate limiting.
 - Dashboard: consolidation share and average monthly saving.
 - Queue: icon / filter for consolidation cases.
