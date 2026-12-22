@@ -88,3 +88,18 @@ def test_stored_data_mismatch_is_detected():
         changed = [{**stored[0], "balance": stored[0]["balance"] + 100}] + stored[1:]
         assert L._differs(changed, rep, None)
     assert L._differs([{"id": "L9", "balance": 1.0}], rep, None)          # a loan the new list no longer has
+
+
+def test_client_sees_real_card_repayment_not_bank_burden():
+    rng = random.Random(8)
+    seen = 0
+    for _ in range(400):
+        rep = L.generate(generate_pesel(rng, 25, 60))
+        view = {d["id"]: d for d in L.client_view(rep)}
+        for x in L.open_debts(rep):
+            if x["revolving"] and x["balance"] > 0:
+                seen += 1
+                assert view[x["id"]]["instalment"] == x["history"][-1]["due"]          # what the client really pays
+                assert view[x["id"]]["instalment"] <= x["balance"]
+                assert x["instalment"] == round(x["limit"] * L.REVOLVING_RATE, 2)      # bank burden stays for staff
+    assert seen > 20
