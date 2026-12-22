@@ -625,9 +625,13 @@ def resolve_decision(decision_id: int, payload: ResolveRequest):
             return serialize_decision(updated)
         if second and action not in ("APPROVE", "REJECT"):
             raise HTTPException(status_code=422, detail="Risk approver: APPROVE, REJECT or RETURN to the analyst.")
+        if second and C.USERS.get(payload.analyst, 0) < C.APPROVER:
+            raise HTTPException(status_code=403, detail="Only the risk approver gives the second approval.")
         if not second and payload.analyst not in C.USERS:
             raise HTTPException(status_code=403, detail="Unknown user.")
-        if not second and row["status"] == "IN_REVIEW" and row["assigned_to"] != payload.analyst:
+        if not second and row["status"] != "IN_REVIEW":
+            raise HTTPException(status_code=409, detail=f"Take the case first: it is {row['status']}.")
+        if not second and row["assigned_to"] != payload.analyst:
             raise HTTPException(status_code=409, detail=f"The case is assigned to {row['assigned_to']}.")
         if action == "ESCALATE":
             raise HTTPException(status_code=422, detail="There is no escalation: APPROVE sends the case to the approver when it is above your authority.")

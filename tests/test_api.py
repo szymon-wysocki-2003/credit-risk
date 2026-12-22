@@ -194,7 +194,8 @@ def test_blacklist_is_permanent_and_blocks_new_applications():
     assert r.json()["blacklisted"] is True
     # cannot be undone or changed
     assert client.post(f"/decisions/{dec_id}/client-flag", json={"action": "BYPASS", "reason": "Trying to whitelist"}).status_code == 409
-    # close the open case, then a new application is auto-rejected
+    # close the open case (the analyst takes it first), then a new application is auto-rejected
+    client.post(f"/decisions/{dec_id}/claim", json={"analyst": "analyst_1"})
     assert client.post(f"/decisions/{dec_id}/resolve", json={"action": "REJECT", "note": "Fraud confirmed by analyst", "reject_reason": "RJ_GEN"}).status_code == 200
     r2, _ = new_app("UOP", ident)
     assert r2.json()["status"] == "AUTO_REJECTED"
@@ -969,3 +970,30 @@ def test_channel_must_be_client_or_advisor():
     assert r.status_code == 422
     r, _ = new_app(scenario=None, channel="advisor")
     assert r.status_code == 200
+
+
+def test_case_cannot_be_decided_without_taking_it():
+    """Only the analyst holding the case (IN_REVIEW) or the approver at the second step can decide it."""
+    r, ident = new_app(scenario="HIGH_AMOUNT", amount=130000, term_months=120, declared_net=16000)
+    dec_id = r.json()["decision_id"]                                    # client still uploading documents
+    from backend import policy_config as C
+    rej = {"action": "REJECT", "note": "Not convinced by the income", "reject_reason": list(C.ANALYST_REJECT_REASONS)[0]}
+    assert client.post(f"/decisions/{dec_id}/resolve", json={**rej, "analyst": "approver_1"}).status_code == 409
+    upload_required(dec_id, ident)
+    assert client.post(f"/client/applications/{dec_id}/submit", json=ident).json()["status"] == "NEW"
+    assert client.post(f"/decisions/{dec_id}/resolve", json={**rej, "analyst": "analyst_1"}).status_code == 409   # in the queue
+    assert client.get(f"/decisions/{dec_id}").json()["status"] == "NEW"
+
+
+def test_second_approval_needs_the_approver():
+    r, ident = new_app(scenario="HIGH_AMOUNT", amount=130000, term_months=120, declared_net=16000)
+    dec_id = r.json()["decision_id"]
+    upload_required(dec_id, ident)
+    client.post(f"/client/applications/{dec_id}/submit", json=ident)
+    client.post(f"/decisions/{dec_id}/claim", json={"analyst": "analyst_1"})
+    for doc in client.get(f"/decisions/{dec_id}/documents").json()["documents"]:
+        client.post(f"/documents/{doc['id']}/review", json={"status": "VERIFIED"})
+    assert client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "analyst_1", "action": "APPROVE"}).json()["status"] == "AWAITING_SECOND_APPROVAL"
+    r = client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "someone_else", "action": "APPROVE", "note": "looks fine to me"})
+    assert r.status_code == 403
+    assert client.get(f"/decisions/{dec_id}").json()["status"] == "AWAITING_SECOND_APPROVAL"
