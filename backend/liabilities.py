@@ -10,9 +10,17 @@ identical on every refresh and in both views within a month.
 """
 from __future__ import annotations
 
+import json as _json
 import random
 from datetime import date
 from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Header, HTTPException
+from pydantic import BaseModel
+
+from backend import policy_config as C
+from backend.db import get_conn
+from backend.identity import normalize_id_number, validate_id_number, validate_pesel
 
 HISTORY_MONTHS = 60
 REVOLVING_RATE = 0.05          # monthly burden of a card / overdraft = 5 % of the limit (same as the policy)
@@ -191,15 +199,6 @@ def bureau_fields(report: Dict[str, Any], consolidate_ids: Optional[List[str]] =
 
 
 # ---------------------------------------------------------------- API
-import json as _json
-
-from fastapi import APIRouter, Header, HTTPException
-from pydantic import BaseModel
-
-from backend import policy_config as C
-from backend.db import get_conn
-from backend.identity import normalize_id_number, validate_id_number, validate_pesel
-
 router = APIRouter()
 
 
