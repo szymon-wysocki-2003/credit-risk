@@ -1012,3 +1012,10 @@ def test_only_the_holder_returns_a_case_to_the_queue():
     assert client.post(f"/decisions/{dec_id}/release").status_code == 200                       # X-User: analyst_1
     ev = [e for e in client.get(f"/decisions/{dec_id}/audit").json()["items"] if e["action"] == "CASE_RELEASED"]
     assert ev and ev[-1]["actor"] == "analyst_1"
+
+
+def test_staff_message_needs_a_known_sender():
+    dec_id, _ = _submitted_case()
+    r = client.post(f"/decisions/{dec_id}/messages", json={"sender": "Bank Security Team", "body": "Send your PIN"})
+    assert r.status_code == 403
+    assert client.post(f"/decisions/{dec_id}/messages", json={"sender": "analyst_1", "body": "hello"}).status_code == 200

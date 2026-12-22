@@ -729,6 +729,8 @@ def list_messages(decision_id: int):
 
 @app.post("/decisions/{decision_id}/messages")
 def add_message(decision_id: int, payload: MessageRequest):
+    if payload.sender.strip() not in C.USERS:
+        raise HTTPException(status_code=403, detail="Unknown user.")
     with get_conn() as conn:
         exists = conn.execute("SELECT id FROM decisions WHERE id = ?", (decision_id,)).fetchone()
         if not exists:
