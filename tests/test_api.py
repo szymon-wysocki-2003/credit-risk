@@ -1078,3 +1078,20 @@ def test_decision_and_submit_happen_once_when_requests_race():
     assert race(lambda: client.post(f"/decisions/{dec_id}/resolve", json=body)) == [200, 409, 409, 409]
     acts = [e["action"] for e in client.get(f"/decisions/{dec_id}/audit").json()["items"]]
     assert acts.count("DOCUMENTS_SUBMITTED") == 1 and acts.count("APPROVAL_RECOMMENDED") == 1
+
+
+def test_qc_take_and_review_survive_requests_racing():
+    import threading
+
+    def race(fn):
+        codes = []
+        ts = [threading.Thread(target=lambda: codes.append(fn().status_code)) for _ in range(4)]
+        [t.start() for t in ts]; [t.join() for t in ts]
+        return sorted(codes)
+
+    client.post("/admin/sample-data", json={"count": 20})
+    assert client.post("/qc/rate", json={"user": "approver_1", "rate": 1.0}).status_code == 200
+    free = [i["id"] for i in client.get("/qc/data").json()["items"] if not i["review"] and not i["claim"]]
+    assert race(lambda: client.post(f"/qc/{free[0]}/take", json={"reviewer": "analyst_1"})) == [200, 200, 200, 200]
+    body = {"reviewer": "analyst_1", "result": "AGREE", "note": "engine decision is right"}
+    assert race(lambda: client.post(f"/qc/{free[0]}", json=body)) == [200, 409, 409, 409]

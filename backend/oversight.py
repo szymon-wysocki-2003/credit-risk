@@ -190,6 +190,7 @@ def qc_take(decision_id: int, payload: QcClaimRequest):
     if payload.reviewer not in C.USERS:
         raise HTTPException(status_code=403, detail="Unknown user.")
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")   # requests sent at once: the second sees the first one's result
         _qc_case(conn, decision_id)
         held = conn.execute("SELECT reviewer FROM qc_claims WHERE decision_id = ?", (decision_id,)).fetchone()
         if held and held["reviewer"] != payload.reviewer:
@@ -227,6 +228,7 @@ def qc_review(decision_id: int, payload: QcReviewRequest):
     if result == "DISAGREE" and finding not in QC_FINDINGS:
         raise HTTPException(status_code=422, detail="Say what the system got wrong (finding category).")
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")   # requests sent at once: the second sees the first one's result
         _qc_case(conn, decision_id)
         held = conn.execute("SELECT reviewer FROM qc_claims WHERE decision_id = ?", (decision_id,)).fetchone()
         if not held or held["reviewer"] != payload.reviewer:
