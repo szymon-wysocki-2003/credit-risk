@@ -609,3 +609,20 @@ def test_demo_identity_for_consolidation_has_debts():
         g = client.get("/identity/generate?with_debts=true").json()
         assert validate_pesel(g["pesel"])
         assert any(liabilities._consolidable(x) for x in liabilities.open_debts(liabilities.generate(g["pesel"])))
+
+
+def test_closed_loan_cannot_be_consolidated():
+    from backend import liabilities as L
+    rng = random.Random(4)
+    for _ in range(3000):
+        pesel = generate_pesel(rng, 30, 50)
+        rep = L.generate(pesel)
+        closed = [x for x in rep["items"] if x["status"] == "CLOSED"]
+        if closed and any(L._consolidable(x) for x in L.open_debts(rep)):
+            break
+    else:
+        raise AssertionError("no test client with a closed and an open loan found")
+    ident = {**generate_identity(), "pesel": pesel}
+    r, _ = new_app(ident=ident, scenario=None, product_type="CONSOLIDATION", amount=20000, term_months=60,
+                   declared_net=9000, consolidate_ids=[closed[0]["id"]])
+    assert r.status_code == 422 and "cannot be consolidated" in r.text
