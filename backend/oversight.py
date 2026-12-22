@@ -307,6 +307,6 @@ def dashboard(include_sample: bool = Query(default=True)):
             "pd_bands": "Model PD (probability of default, ML model) at application time, split by route.",
             "reject_codes": "Decisive policy rule of automatic rejections (first failing rule).",
             "client_reasons": "Basic reason the client receives (no rule details, art. 70a Banking Law).",
-            "four_eyes": f"Analyst approvals >= {C.FOUR_EYES_AMOUNT:,} PLN or with exceptions are confirmed by the approver; so are approvals above the analyst limit, with PEP or bypass.",
+            "four_eyes": "Every approval: the risk analyst recommends, the risk approver approves, rejects or returns the case.",
         },
     }

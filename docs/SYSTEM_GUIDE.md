@@ -16,8 +16,8 @@ Every step is recorded in an append-only audit log.
 | Component | Where | What it does |
 |---|---|---|
 | **Client portal** | `/client` (`backend/client.html`) | Application form (identity, product, income, household, consents); document upload; shows the decision, counter-offer (accept / decline / ask for review) and the chat with the bank. |
-| **Queue** | `/panel` (`backend/panel.html`) | Analyst status; analyst: *My cases* and *Waiting for an analyst* (oldest first, filters: I decide alone / goes to approver); approver: *For my approval*; column *What is needed* says what blocks each case; *Claim next*; *Generate 30 sample applications*. |
-| **Case** | `/case?id=` (`backend/case.html`) | One application on one screen. Top: engine recommendation, why (plain language), six key numbers and *Before you can approve* (documents, authority, four-eyes). Right: sticky decision panel — Approve (or *Recommend approval* when above the analyst's authority), Reject (with the basic reason the client sees), Ask for documents, Return to queue; the approver sees *Approve* / *Reject* on recommended cases. Tabs: Affordability, Client & employer (incl. blacklist / bypass), Account (behaviour), Rules (failed rules; all on demand), Model (PD, ML drivers, challenger scorecard), Documents (verify / reject), Notes & history (internal notes, chat, audit). |
+| **Queue** | `/panel` (`backend/panel.html`) | Analyst status; risk analyst: *My cases* and *Waiting for an analyst* (oldest first); risk approver: *For my approval*; column *What is needed* says what blocks each case; *Claim next*; *Generate 30 sample applications*. |
+| **Case** | `/case?id=` (`backend/case.html`) | One application on one screen, in cards. Top: engine recommendation, why (plain language), *Before you can approve*, and six key-figure cards (amount, instalment, DSTI with its limit bar, income used, money left, PD). *Adjust terms*: amount and term sliders with a live recalculation of instalment, DSTI, DTI, LTI and who approves (Part II, 4.3b). Right: sticky decision panel — *Recommend approval*, Reject (with the basic reason the client sees), Ask for documents, Return to queue; the risk approver sees *Approve*, *Reject* and *Return to the analyst* on recommended cases. Cards: Affordability, Client & employer (incl. blacklist / bypass), Rules (failed rules; all on demand), Model (PD, ML drivers, challenger scorecard), Documents (verify / reject), Account (behaviour), Notes & history (internal notes, chat, audit). |
 | **Quality control / Dashboard** | `/qc`, `/dashboard` | QC sample of automatic decisions; portfolio figures with definitions and n. |
 | **Navigation** | `backend/nav.js` | Same left menu on every analyst page: Queue · Case · Quality control · Dashboard, plus *Signed in as* (user switch) and theme. |
 | **Application flow** | `backend/applications.py` | Pre-screen on submission → documents → full evaluation → status, chat message to the client, audit entry. Handles counter-offer responses. |
@@ -36,7 +36,7 @@ Every step is recorded in an append-only audit log.
 
 | Step | Who | What happens | Status |
 |---|---|---|---|
-| 1. Apply | Client / advisor | Form submitted; identity validated (PESEL, ID card), duplicates blocked | — |
+| 1. Apply | Client / advisor | Chooses the product, sets the amount and term on sliders (indicative instalment, APRC, total to repay; loan purpose for a cash loan), then enters personal, income and household data. Form submitted; identity validated (PESEL, ID card), duplicates blocked | — |
 | 2. Pre-screen | Engine | Layers 0–2 + scoring and segment on declared data. Knock-outs end here, so the client never uploads documents in vain | `AUTO_REJECTED` / `AUTO_CLOSED` / `AWAITING_DOCUMENTS` |
 | 3. Documents | Client | Uploads the documents the policy requires for this income source and product | `AWAITING_DOCUMENTS` |
 | 4. Full evaluation | Engine | All layers on verified income: affordability ratios, maximum amount, routing | see below |
@@ -44,7 +44,7 @@ Every step is recorded in an append-only audit log.
 | 5b. Counter-offer | Engine → client | Longer term or lower amount; the client accepts, declines or asks for individual review | `OFFER_PENDING` |
 | 5c. Reject | Engine | Reason code + legally required message + right to human review | `AUTO_REJECTED` |
 | 5d. Manual review | Analyst | Case enters the public queue; an analyst claims it | `NEW` → `IN_REVIEW` |
-| 6. Analyst work | Analyst | Verifies documents, may request more (`WAITING_FOR_ADDITIONAL_DOCUMENTS`), approves within authority, recommends approval to the approver above it, or rejects with a note | `DECIDED` / `AWAITING_SECOND_APPROVAL` |
+| 6. Analyst work | Analyst | Verifies documents, may request more (`WAITING_FOR_ADDITIONAL_DOCUMENTS`), recommends approval (any amount) or rejects with a note; the risk approver approves, rejects or returns the case | `AWAITING_SECOND_APPROVAL` → `DECIDED` / back to `IN_REVIEW` |
 
 ## 4. How the decision is made (summary of Part II)
 
@@ -60,10 +60,10 @@ Every step is recorded in an append-only audit log.
 
 | User (demo) | Role | Can approve total exposure up to |
 |---|---|---|
-| `analyst_1` | Analyst | analyses all manual cases; approves alone up to 50,000 PLN without exceptions; rejects |
-| `approver_1` | Approver | confirms or rejects analyst recommendations above that; quality control |
+| `analyst_1` | Risk analyst | analyses all manual cases; recommends approval for any amount; may cut the amount / shorten the term; rejects |
+| `approver_1` | Risk approver | gives every approval; may also reject or return the case to the analyst; quality control |
 
-Exceptions, PEP and bypass always go to the approver (Part II, 4.3). The approver never analyses the case they approve, so every larger approval is seen by two people. The system blocks approval when documents are not verified.
+ The approver never analyses the case they approve, so every approval is seen by two people. The system blocks approval when documents are not verified.
 
 ## 6. Glossary
 

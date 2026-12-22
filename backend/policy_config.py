@@ -143,8 +143,8 @@ EXCEPTIONS = {
     "EX_04": ("More than 2 exceptions on one case", 2),
 }
 
-# Two roles (retail-2.4): the analyst analyses and decides small cases; the approver decides everything else
-AUTHORITY_LEVELS = {1: ("Analyst", 50_000), 2: ("Approver", float("inf"))}
+# Two roles (retail-2.4): the risk analyst analyses and recommends (any amount); the risk approver gives every approval
+AUTHORITY_LEVELS = {1: ("Risk analyst", 50_000), 2: ("Risk approver", float("inf"))}
 USERS = {"analyst_1": 1, "approver_1": 2}
 ANALYST, APPROVER = 1, 2
 

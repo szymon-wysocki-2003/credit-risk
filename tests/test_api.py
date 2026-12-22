@@ -326,7 +326,7 @@ def test_analyst_reject_needs_basic_reason_shown_to_client():
     assert "Income not confirmed" not in msg                                                      # internal note stays internal
 
 
-def test_small_approval_needs_no_second_approver_and_notes_are_internal():
+def test_every_approval_needs_the_risk_approver_and_notes_are_internal():
     dec_id, ident = _manual_case(scenario="FOREIGN_GEO")
     client.post(f"/decisions/{dec_id}/claim", json={"analyst": "analyst_1"})
     assert client.post(f"/decisions/{dec_id}/notes", json={"author": "analyst_1", "body": "Called employer, confirmed."}).status_code == 200
@@ -334,8 +334,10 @@ def test_small_approval_needs_no_second_approver_and_notes_are_internal():
     assert client.get(f"/decisions/{dec_id}/notes").json()["count"] == 1
     for doc in client.get(f"/decisions/{dec_id}/documents").json()["documents"]:
         client.post(f"/documents/{doc['id']}/review", json={"status": "VERIFIED"})
-    r = client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "analyst_1", "action": "APPROVE"})   # 10k, no exceptions: analyst alone
-    assert r.json()["status"] == "DECIDED" and r.json()["recommended_by"] is None
+    r = client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "analyst_1", "action": "APPROVE"})   # any amount: recommendation
+    assert r.json()["status"] == "AWAITING_SECOND_APPROVAL"
+    r = client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "approver_1", "action": "APPROVE"})
+    assert r.json()["status"] == "DECIDED" and r.json()["recommended_by"] == "analyst_1"
     msgs = client.get(f"/client/applications/{dec_id}/messages", params={"pesel": ident["pesel"], "id_number": ident["id_number"]}).json()
     assert "Called employer" not in str(msgs)
 
@@ -376,3 +378,45 @@ def test_challenger_scorecard():
     r, _ = new_app()
     d = client.get(f"/decisions/{r.json()['decision_id']}/scorecard").json()
     assert d["score"] == sum(p["points"] for p in d["points"]) and "champion_pd" in d
+
+
+def test_analyst_can_cut_amount_and_shorten_term_with_recalculation():
+    r, ident = new_app(scenario="HIGH_AMOUNT", amount=130000, term_months=120, declared_net=16000)
+    dec_id = r.json()["decision_id"]
+    upload_required(dec_id, ident)
+    client.post(f"/client/applications/{dec_id}/submit", json=ident)
+    body = {"analyst": "analyst_1", "amount": 40000, "term_months": 60}
+    assert client.post(f"/decisions/{dec_id}/adjust", json=body).status_code == 409             # not claimed
+    client.post(f"/decisions/{dec_id}/claim", json={"analyst": "analyst_1"})
+    assert client.post(f"/decisions/{dec_id}/adjust", json={**body, "amount": 140000}).status_code == 422   # only cut
+    assert client.post(f"/decisions/{dec_id}/adjust", json={**body, "term_months": 121}).status_code == 422  # only shorten
+    before = client.get(f"/decisions/{dec_id}").json()["policy"]["affordability"]["requested"]
+    p = client.post(f"/decisions/{dec_id}/adjust", json=body).json()                           # dry run
+    assert p["applied"] is False and p["amount"] == 40000 and p["term_months"] == 60
+    assert p["dti"] < before["dti"] and p["instalment"] != before["instalment"]
+    assert client.get(f"/decisions/{dec_id}").json()["amount"] == 130000                        # nothing stored
+    a = client.post(f"/decisions/{dec_id}/adjust", json={**body, "apply": True}).json()
+    d = client.get(f"/decisions/{dec_id}").json()
+    assert a["applied"] and d["amount"] == 40000 and d["term_months"] == 60
+    assert d["policy"]["affordability"]["requested"]["instalment"] == a["instalment"]
+    assert d["required_authority"] == a["required_authority"] <= 2                              # stored = engine result
+    assert "TERMS_ADJUSTED" in [e["action"] for e in client.get(f"/decisions/{dec_id}/audit").json()["items"]]
+
+
+def test_approver_can_approve_reject_or_return_any_recommendation():
+    dec_id, ident = _manual_case(scenario="FOREIGN_GEO")
+    client.post(f"/decisions/{dec_id}/claim", json={"analyst": "analyst_1"})
+    for doc in client.get(f"/decisions/{dec_id}/documents").json()["documents"]:
+        client.post(f"/documents/{doc['id']}/review", json={"status": "VERIFIED"})
+    rec = lambda: client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "analyst_1", "action": "APPROVE", "note": "Stable income"})
+    assert rec().json()["status"] == "AWAITING_SECOND_APPROVAL"          # 10,000 PLN: still only a recommendation
+    body = {"analyst": "approver_1", "action": "RETURN"}
+    assert client.post(f"/decisions/{dec_id}/resolve", json={**body, "note": "short"}).status_code == 422
+    r = client.post(f"/decisions/{dec_id}/resolve", json={**body, "note": "Check the second payslip again"}).json()
+    assert r["status"] == "IN_REVIEW" and r["assigned_to"] == "analyst_1"
+    assert rec().json()["status"] == "AWAITING_SECOND_APPROVAL"
+    r = client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "approver_1", "action": "REJECT", "reject_reason": "RJ_RISK",
+                                                           "note": "Risk too high for the product"}).json()
+    assert r["status"] == "DECIDED" and r["final_decision"] == "REJECT" and r["decided_by"] == "approver_1"
+    events = [e["action"] for e in client.get(f"/decisions/{dec_id}/audit").json()["items"]]
+    assert "RECOMMENDATION_RETURNED" in events

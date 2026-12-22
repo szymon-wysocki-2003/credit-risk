@@ -36,17 +36,18 @@
         <div class="status-bar"><span class="mut">My status</span><span id="st-btns" class="status-bar"></span>
           <span class="mut" id="st-note"></span></div>
       </section>
+      <div class="kpis" id="kpis"></div>
       <div class="err" id="err"></div>
 
       <section class="card">
-        <div class="sec-head"><h2>My cases <span class="mut" id="mine-n"></span></h2></div>
+        <div class="sec-head"><h2 class="ctitle"><span id="mine-ico"></span>My cases <span class="mut" id="mine-n"></span></h2></div>
         <table class="t"><thead><tr><th>Case</th><th>Request</th><th>Risk</th><th>What is needed</th><th>Status</th><th></th></tr></thead>
           <tbody id="mine"></tbody></table>
       </section>
 
       <section class="card">
         <div class="sec-head">
-          <h2><span id="pool-h">Waiting for an analyst</span> <span class="mut" id="pool-n"></span></h2>
+          <h2 class="ctitle"><span id="pool-ico"></span><span id="pool-h">Waiting for an analyst</span> <span class="mut" id="pool-n"></span></h2>
           <button class="btn btn-pri" id="claim-next">Claim next case</button>
         </div>
         <div class="filters" id="filters"></div>
@@ -74,7 +75,7 @@ const time = (t) => t ? t.slice(5, 16) : '';
 
 function why(d) {
   const p = d.policy || {};
-  if (d.status === 'AWAITING_SECOND_APPROVAL') return `Approval recommended by ${esc(d.recommended_by)} — needs a second approver`;
+  if (d.status === 'AWAITING_SECOND_APPROVAL') return `Approval recommended by ${esc(d.recommended_by)} — waiting for the risk approver`;
   const t = Object.values(p.trigger_labels || {});
   return t.length ? esc(t.slice(0, 2).join(' · ')) + (t.length > 2 ? ` <span class="mut">+${t.length - 2} more</span>` : '') : 'Model risk in the review band';
 }
@@ -86,10 +87,10 @@ function needed(d) {
     const n = dc.required - dc.verified;
     return `<span class="need">${n} document${n > 1 ? 's' : ''} to verify</span>`;
   }
-  return lvlOf(d) > 1 || (d.amount || 0) >= 50000 ? '<span class="need go">Ready — recommend to approver</span>' : '<span class="need go">Ready for decision</span>';
+  return '<span class="need go">Ready — recommend or reject</span>';
 }
 
-const risk = (d) => `${esc((d.policy || {}).segment_label || '—')}<div class="sub">PD ${d.pd_percent != null ? d.pd_percent.toFixed(1) : '—'} %${lvlOf(d) > 1 || (d.amount || 0) >= 50000 ? ' · approver' : ''}</div>`;
+const risk = (d) => `${esc((d.policy || {}).segment_label || '—')}<div class="sub">PD ${d.pd_percent != null ? d.pd_percent.toFixed(1) : '—'} %</div>`;
 const caseCell = (d) => `<a class="lnk who" href="/case?id=${d.id}">#${d.id}</a> ${esc(d.client_name || '')}${d.is_sample ? ' <span class="badge b-w" style="font-size:11px">SAMPLE</span>' : ''}`
   + `${d.client_flags?.blacklisted ? ' <span class="badge b-bad">BLACKLIST</span>' : ''}${d.client_flags?.bypass ? ' <span class="badge b-w">BYPASS</span>' : ''}`;
 const reqCell = (d) => `${esc(PRODUCTS[d.product_type] || d.product_type || '—')}<div class="sub">${pln(d.amount)} · ${d.term_months || '—'} m</div>`;
@@ -105,6 +106,18 @@ function render() {
   document.querySelector('#mine').closest('section').hidden = IS_APPROVER;
   $('pool-h').textContent = IS_APPROVER ? 'For my approval' : 'Waiting for an analyst';
   $('claim-next').hidden = IS_APPROVER;
+  $('mine-ico').innerHTML = ICON('file'); $('pool-ico').innerHTML = ICON('inbox');
+  const K = (l, ic, v, sub) => `<div class="kpi"><div class="kpi-top"><span>${l}</span>${ICON(ic)}</div><div class="kpi-val">${v}</div><small>${sub}</small></div>`;
+  const today = new Date().toISOString().slice(0, 10);
+  const doneToday = items.filter((d) => d.decided_by === ME && (d.decided_at || '').startsWith(today)).length;
+  const waitAppr = items.filter((d) => d.status === 'AWAITING_SECOND_APPROVAL').length;
+  const newN = items.filter((d) => d.status === 'NEW').length;
+  const myN = items.filter((d) => d.assigned_to === ME && ['IN_REVIEW', 'WAITING_FOR_ADDITIONAL_DOCUMENTS'].includes(d.status)).length;
+  $('kpis').innerHTML = IS_APPROVER
+    ? K('For my approval', 'shield', waitAppr, 'recommended by analysts') + K('Decided by me today', 'check', doneToday, 'approvals and rejections')
+      + K('In analysis', 'file', items.filter((d) => d.status === 'IN_REVIEW').length, 'cases analysts work on') + K('Waiting in queue', 'inbox', newN, 'not yet claimed')
+    : K('My cases', 'file', myN, 'in review or waiting for the client') + K('Waiting in queue', 'inbox', newN, 'oldest first')
+      + K('Decided by me today', 'check', doneToday, 'approvals and rejections') + K('With the approver', 'shield', waitAppr, 'my and colleagues\' recommendations');
   const mine = items.filter((d) => ['IN_REVIEW', 'WAITING_FOR_ADDITIONAL_DOCUMENTS'].includes(d.status) && d.assigned_to === ME);
   $('mine-n').textContent = `(${mine.length})`;
   $('mine').innerHTML = mine.length ? mine.map((d) => `<tr><td>${caseCell(d)}</td><td>${reqCell(d)}</td><td>${risk(d)}</td><td>${needed(d)}</td>
@@ -113,7 +126,7 @@ function render() {
 
   const free = items.filter((d) => IS_APPROVER ? d.status === 'AWAITING_SECOND_APPROVAL' : d.status === 'NEW').sort((a, b) => a.id - b.id);
   const F = IS_APPROVER ? { ALL: ['All', () => true] }
-    : { ALL: ['All', () => true], MINE: ['I decide alone', (d) => lvlOf(d) === 1 && (d.amount || 0) < 50000], APPR: ['Goes to approver', (d) => lvlOf(d) > 1 || (d.amount || 0) >= 50000] };
+    : { ALL: ['All', () => true] };
   $('filters').innerHTML = Object.entries(F).map(([k, [l, f]]) => `<button class="${filter === k ? 'on' : ''}" data-f="${k}">${l} (${free.filter(f).length})</button>`).join('');
   document.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { filter = b.dataset.f; render(); });
   const pool = free.filter(F[filter][1]);

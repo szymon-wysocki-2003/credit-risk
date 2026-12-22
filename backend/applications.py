@@ -57,6 +57,7 @@ class ApplicationRequest(BaseModel):
     employer_nip: Optional[str] = Field(default=None, max_length=13, description="Employer / own business NIP (10 digits)")
     consents: Dict[str, bool] = Field(default_factory=dict)
     channel: str = Field(default="CLIENT", description="CLIENT or ADVISOR")
+    purpose: Optional[str] = Field(default=None, max_length=20, description="Loan purpose chosen by the client: CAR, RENOVATION, ANY")
     scenario: Optional[str] = Field(default=None, description="Sandbox scenario: " + ", ".join(SCENARIOS))
     features: Dict[str, Any] = Field(default_factory=dict, description="Optional model inputs (sandbox)")
     is_sample: bool = False
@@ -128,7 +129,7 @@ def build_dossier(req: ApplicationRequest, rng: random.Random) -> Dict[str, Any]
         "applicant": applicant,
         "employer": employer,
         "consents": {k.upper(): bool(v) for k, v in req.consents.items()},
-        "product": {"type": req.product_type.upper(), "amount": req.amount, "term_months": req.term_months},
+        "product": {"type": req.product_type.upper(), "amount": req.amount, "term_months": req.term_months, "purpose": req.purpose},
         "income": income,
         "bureau": simulate_bureau(req.pesel, req.scenario),
         "fraud": dict(sc.get("fraud", {})),

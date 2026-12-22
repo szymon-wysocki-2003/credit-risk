@@ -6,6 +6,12 @@
 <title>Case · Credit Risk Decision Engine</title>
 <link rel="stylesheet" href="/static/shared.css">
 <style>
+  .cgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .ccol { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .cpair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .adj { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+  @media (max-width: 1250px) { .cgrid, .cpair { grid-template-columns: 1fr; } }
+  @media (max-width: 700px) { .adj { grid-template-columns: 1fr; } }
   .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; }
   @media (max-width: 1000px) { .grid2 { grid-template-columns: 1fr; } }
   .verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -30,7 +36,7 @@
   .rule { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
   .rule small { color: var(--mut); display: block; }
   .dec { position: sticky; top: 12px; }
-  .dec .btn { width: 100%; height: 36px; }
+  .dec .btn { width: 100%; min-height: 36px; height: auto; padding: 6px 10px; }
   .row-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   .feed li { border-bottom: 1px solid var(--line); padding-bottom: 6px; }
@@ -77,7 +83,7 @@ const ENGINE = {
   COUNTER_OFFER: ['Engine: counter-offer', 'b-w'], HOLD: ['Engine: hold for data', 'b-w'], AUTO_CLOSE: ['Engine: technical close', 'b-bad'], PASS: ['Pre-check passed', 'b-ok']
 };
 const SOURCES = { UOP: 'Employment contract', MANDATE: 'Mandate contract', JDG: 'Sole proprietorship', COMPANY: 'Own company', PENSION: 'Pension / disability', RENTAL: 'Rental income', FOREIGN: 'Foreign income' };
-let C = null, TAB = 'afford', SHOW_ALL_RULES = false, DOC_TYPES = {}, pendingReject = false;
+let C = null, SHOW_ALL_RULES = false, DOC_TYPES = {}, pendingReject = false;
 
 async function api(url, opt) {
   const r = await fetch(url, opt);
@@ -124,14 +130,23 @@ function blockers(c) {
   if (c.status === 'NEW') out.push(IS_APPROVER ? 'An analyst has to analyse this case first.' : 'Claim the case to work on it.');
   if (c.status === 'IN_REVIEW' && c.assigned_to !== ME) out.push(`Assigned to ${c.assigned_to}.`);
   const ver = d.required.filter((x) => x.review_status === 'VERIFIED').length;
-  if (d.required.length && ver < d.required.length) out.push(`Verify documents: ${ver} of ${d.required.length} verified (Documents tab).`);
+  if (d.required.length && ver < d.required.length) out.push(`Verify documents: ${ver} of ${d.required.length} verified (Documents card).`);
   return out;
 }
 
 function needsApprover(c) {
   const p = c.policy || {};
-  return (c.required_authority || p.required_authority || 1) > 1 || (c.amount || 0) >= 50000 || (p.exceptions_required || []).length > 0;
+  return true;   // retail-2.4: every approval is given by the risk approver
   return out;
+}
+
+function kpi(label, icon, value, sub, extra = '', bad = false) {
+  return `<div class="kpi"><div class="kpi-top"><span>${label}</span>${ICON(icon)}</div>
+    <div class="kpi-val ${bad ? 'bad' : ''}">${value}</div>${sub ? `<small>${sub}</small>` : ''}${extra}</div>`;
+}
+
+function cardHead(icon, title, n) {
+  return `<h2 class="ctitle">${ICON(icon)}${title}${n ? `<span class="cnt">${n}</span>` : ''}</h2>`;
 }
 
 function render() {
@@ -139,48 +154,137 @@ function render() {
   const st = STATUS[c.status] || [c.status, ''];
   const en = ENGINE[p.outcome] || [p.outcome || c.decision, ''];
   $('head').innerHTML = `<h1>Case #${c.id} · ${esc(cl.first_name ? cl.first_name + ' ' + cl.last_name : 'API application')}</h1>
-    <span class="mut">${esc(a.product_label || c.product_type)} · ${pln(c.amount)} / ${c.term_months} months · submitted ${esc(c.created_at)}
+    <span class="mut">${esc(a.product_label || c.product_type)}${c.purpose ? ' (' + esc({ CAR: 'car', RENOVATION: 'renovation', ANY: 'any purpose' }[c.purpose] || c.purpose) + ')' : ''} · ${pln(c.amount)} / ${c.term_months} months · submitted ${esc(c.created_at)}
     ${c.is_sample ? ' · <span class="badge b-w">SAMPLE</span>' : ''}</span>`;
   const req = a.requested || {};
   const bl = blockers(c);
   const docsTodo = (c.documents?.required || []).filter((x) => x.review_status !== 'VERIFIED').length;
-  const failRules = (p.rules || []).filter((r) => r.result !== 'PASS' && r.result !== 'INFO' && r.result !== 'SKIP').length;
-  const TABS = [['afford', 'Affordability'], ['client', 'Client & employer'], ['account', 'Account'], ['rules', 'Rules', failRules],
-    ['model', 'Model'], ['docs', 'Documents', docsTodo], ['history', 'Notes & history']];
+  const failRules = (p.rules || []).filter((r) => !['PASS', 'INFO', 'SKIP'].includes(r.result)).length;
+  const dstiShare = a.dsti_limit ? Math.min(100, 100 * (req.dsti || 0) / a.dsti_limit) : 0;
+  const canAdjust = c.status === 'IN_REVIEW' && c.assigned_to === ME && !IS_APPROVER && c.policy?.affordability;
   $('body').innerHTML = `<div class="grid2">
     <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
       <section class="card">
-        <div class="verdict"><span class="badge ${en[1]}" style="font-size:14px;padding:3px 10px">${esc(en[0])}</span>
+        <div class="verdict"><span class="badge ${en[1]}" style="font-size:14px;padding:4px 12px">${esc(en[0])}</span>
           <span class="badge ${st[1]}">${esc(st[0])}</span>
           <span class="pill">Segment ${esc(p.segment_label || '—')}</span></div>
         <div><span class="mut">Why</span><ul class="why">${whyList(c).map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>
-        <div class="facts">
-          <div class="fact"><span>Requested</span><b>${pln(a.requested_amount ?? c.amount)}</b><small> · ${a.requested_term ?? c.term_months} m</small></div>
-          <div class="fact"><span>Monthly instalment</span><b>${pln(req.instalment)}</b></div>
-          <div class="fact"><span>Instalments / income (DSTI)</span><b class="${req.dsti > a.dsti_limit ? 'hl' : ''}">${pct(req.dsti)}</b><small> limit ${pct(a.dsti_limit, 0)}</small></div>
-          <div class="fact"><span>Income used</span><b>${pln(a.income_used)}</b></div>
-          <div class="fact"><span>Left after all costs</span><b class="${req.disposable < 0 ? 'hl' : ''}">${pln(req.disposable)}</b></div>
-          <div class="fact"><span>Risk (internal PD)</span><b>${pct(sc.pd_internal, 2)}</b><small> score ${sc.internal_score ?? '—'}</small></div>
-        </div>
         ${bl.length ? `<div class="block"><b>Before you can approve</b><ul>${bl.map((b) => `<li>${esc(b)}</li>`).join('')}</ul></div>`
           : (['IN_REVIEW', 'AWAITING_SECOND_APPROVAL'].includes(c.status) ? '<div class="ok-line">Nothing blocks a decision.</div>' : '')}
       </section>
-      <section class="card" style="gap:12px">
-        <div class="tabs" role="tablist">${TABS.map(([k, l, n]) => `<button role="tab" data-tab="${k}" class="${TAB === k ? 'on' : ''}">${l}${n ? `<span class="cnt">${n}</span>` : ''}</button>`).join('')}</div>
-        <div id="tab"></div>
-      </section>
+      <div class="kpis">
+        ${kpi('Requested amount', 'hand', pln(a.requested_amount ?? c.amount), `${a.requested_term ?? c.term_months} months`)}
+        ${kpi('Monthly instalment', 'calc', pln(req.instalment), a.apr ? `APR ${pct(a.apr)}` : (a.assessment ? '5 % of the limit' : ''))}
+        ${kpi('DSTI (instalments / income)', 'info', pct(req.dsti), `limit ${pct(a.dsti_limit, 0)}`,
+          `<div class="bar"><i class="${req.dsti > a.dsti_limit ? 'bad' : ''}" style="width:${dstiShare}%"></i></div>`, req.dsti > a.dsti_limit)}
+        ${kpi('Income used', 'wallet', pln(a.income_used), a.income_haircut != null ? `after ${pct(a.income_haircut, 0)} recognition` : '')}
+        ${kpi('Left after all costs', 'receipt', pln(req.disposable), '', '', req.disposable < 0)}
+        ${kpi('Risk (internal PD)', 'gauge', pct(sc.pd_internal, 2), `score ${sc.internal_score ?? '—'}`)}
+      </div>
+      ${canAdjust ? `<section class="card" id="adjust"></section>` : ''}
+      <div class="cgrid">
+        <section class="card" id="s-afford"></section>
+        <div class="ccol">
+          <section class="card" id="s-client"></section>
+          <section class="card" id="s-rules"></section>
+          <div class="cpair"><section class="card" id="s-model"></section><section class="card" id="s-docs"></section></div>
+          <section class="card" id="s-account"></section>
+        </div>
+      </div>
+      <section class="card" id="s-history"></section>
     </div>
     <aside class="card dec" id="dec"></aside>
   </div>`;
-  document.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { TAB = b.dataset.tab; render(); });
-  renderTab();
+  const heads = { afford: ['wallet', 'Affordability'], client: ['users', 'Client & employer'], rules: ['alert', 'Rules', failRules],
+    model: ['cpu', 'Model'], docs: ['file', 'Documents', docsTodo], account: ['card', 'Account'], history: ['history', 'Notes & history'] };
+  Object.entries(heads).forEach(([k, [ic, t, n]]) => {
+    const card = $('s-' + k);
+    card.innerHTML = cardHead(ic, t, n) + '<div></div>';
+    renderTab(k, card.lastElementChild);
+  });
+  if (canAdjust) renderAdjust();
   renderDecision();
 }
 
-function renderTab() {
-  const c = C, p = c.policy || {}, a = p.affordability || {}, req = a.requested || {}, el = $('tab');
+function renderAdjust() {
+  const c = C, a = c.policy.affordability;
+  const orig = c.policy.original_request || {}, reqAmt = orig.amount || a.requested_amount, reqTerm = orig.term_months || a.requested_term;
+  const revolving = ['OVERDRAFT', 'CREDIT_CARD'].includes(c.product_type);
+  const el = $('adjust');
+  el.innerHTML = `${cardHead('sliders', 'Adjust terms')}
+    <p class="mut" style="margin:0">Cut the amount or shorten the term. The engine recalculates the instalment, DSTI and DTI as you move the sliders.</p>
+    <div class="adj">
+      <div>
+        <label class="mut" for="adj-amt">Amount</label>
+        <div class="kpi-val" id="adj-amt-v"></div>
+        <input type="range" id="adj-amt" min="${Math.min(1000, reqAmt)}" max="${reqAmt}" step="${reqAmt > 5000 ? 500 : 50}" value="${c.amount}">
+        <div class="chips" style="margin-top:8px">${[1, 0.9, 0.75, 0.5].map((f) => `<button class="chip" data-f="${f}">${f === 1 ? 'Requested' : '−' + Math.round(100 - f * 100) + ' %'}</button>`).join('')}
+          ${a.max_amount > 0 && a.max_amount < reqAmt ? `<button class="chip" data-max="1">Max affordable ${pln(a.max_amount)}</button>` : ''}</div>
+        <div ${revolving ? 'hidden' : ''}><label class="mut" for="adj-term" style="display:block;margin-top:14px">Term</label>
+        <div class="kpi-val" id="adj-term-v"></div>
+        <input type="range" id="adj-term" min="${Math.min(6, reqTerm)}" max="${reqTerm}" step="1" value="${c.term_months}"></div>
+        ${revolving ? '<p class="mut" style="margin:12px 0 0">Revolving product (12 months, renewable): only the limit can change.</p>' : ''}
+      </div>
+      <div class="rows" id="adj-out"></div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <button class="btn btn-pri" id="adj-apply" disabled>Apply new terms</button>
+      <button class="btn" id="adj-reset">Back to requested</button>
+      <span class="err" id="adj-err"></span>
+    </div>`;
+  const A = $('adj-amt'), T = $('adj-term');
+  const paint = (r) => { r.style.setProperty('--p', `${100 * (r.value - r.min) / ((r.max - r.min) || 1)}%`); };
+  let timer = null, last = null;
+  const preview = () => {
+    paint(A); paint(T);
+    $('adj-amt-v').textContent = pln(+A.value); $('adj-term-v').textContent = `${T.value} months`;
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      try {
+        const r = await post(`/decisions/${c.id}/adjust`, { analyst: ME, amount: +A.value, term_months: +T.value });
+        last = r; $('adj-err').textContent = '';
+        const ch = +A.value !== c.amount || +T.value !== c.term_months;
+        $('adj-apply').disabled = !ch;
+        const lim = (v, l, f) => v == null ? '—' : `<b class="${l != null && v > l ? 'hl' : ''}">${f(v)}</b> <span class="mut">/ ${l == null ? '—' : f(l)}</span>`;
+        $('adj-out').innerHTML = `
+          <div><span>Monthly instalment</span><b>${pln(r.instalment)}</b></div>
+          <div><span>DSTI</span><span>${lim(r.dsti, r.dsti_limit, (x) => pct(x))}</span></div>
+          <div><span>DTI</span><span>${lim(r.dti, r.dti_limit, (x) => x.toFixed(2))}</span></div>
+          ${r.lti_applies ? `<div><span>LTI</span><span>${lim(r.lti, r.lti_limit, (x) => x.toFixed(2))}</span></div>` : ''}
+          <div><span>Left after all costs</span><b class="${r.disposable < 0 ? 'hl' : ''}">${pln(r.disposable)}</b></div>
+          <div><span>Engine result</span><span class="badge ${(ENGINE[r.outcome] || ['', ''])[1]}">${esc((ENGINE[r.outcome] || [r.outcome])[0])}</span></div>
+          <div><span>Affordability</span>${r.fits ? '<span class="badge b-ok">Fits every limit</span>' : '<span class="badge b-bad">Breaks a limit</span>'}</div>`;
+      } catch (e) { $('adj-err').textContent = e.message; }
+    }, 180);
+  };
+  A.oninput = preview; T.oninput = preview;
+  el.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { A.value = Math.round(reqAmt * b.dataset.f / A.step) * A.step; preview(); });
+  el.querySelectorAll('[data-max]').forEach((b) => b.onclick = () => { A.value = Math.floor(a.max_amount / A.step) * A.step; preview(); });
+  $('adj-reset').onclick = () => { A.value = reqAmt; T.value = reqTerm; preview(); };
+  $('adj-apply').onclick = async () => {
+    try { await post(`/decisions/${c.id}/adjust`, { analyst: ME, amount: +A.value, term_months: +T.value, apply: true }); await reload(); }
+    catch (e) { $('adj-err').textContent = e.message; }
+  };
+  preview();
+}
+
+function renderTab(TAB, el) {
+  const c = C, p = c.policy || {}, a = p.affordability || {}, req = a.requested || {};
   if (TAB === 'afford') {
-    el.innerHTML = `<dl class="kv">
+    const tile = (l, v, lim) => `<div class="tile"><span>${l}</span><b>${v}</b>${lim ? `<small>${lim}</small>` : ''}</div>`;
+    el.innerHTML = `<div class="tiles">
+      ${tile('Net income', pln(a.net_income))}${tile('Income used', pln(a.income_used))}
+      ${tile('Living costs', pln(a.living_cost))}${tile('Existing instalments', pln(a.existing_instalments))}
+      ${tile('Safety buffer', pln(a.buffer))}${tile('New instalment', pln(req.instalment))}
+      ${tile('DSTI', pct(req.dsti), 'limit ' + pct(a.dsti_limit, 0))}${tile('DTI', req.dti != null ? req.dti.toFixed(2) : '—', 'limit ' + (a.dti_limit ?? '—'))}
+      ${a.lti_applies ? tile('LTI', req.lti != null ? req.lti.toFixed(2) : '—', 'limit ' + (a.lti_limit ?? '—')) : ''}
+    </div>
+    <div class="rows">
+      <div><span>Left after all costs</span><b>${pln(req.disposable)}</b></div>
+      <div><span>Maximum the client can get</span><b>${pln(a.max_amount)}</b></div>
+      ${a.offer ? `<div><span>Offer</span><b>${pln(a.offer.amount)} / ${a.offer.term} months · ${pln(a.offer.instalment)} a month</b></div>` : ''}
+    </div>
+    <details><summary class="mut" style="cursor:pointer">How it is calculated</summary><dl class="kv" style="margin-top:8px">
       <dt>Net income</dt><dd>${pln(a.net_income)} <small>lower of declared and verified</small></dd>
       <dt>Income used</dt><dd>${pln(a.income_used)} <small>after the ${pct(a.income_haircut, 0)} recognition rate for this income type</small></dd>
       <dt>Living costs</dt><dd>${pln(a.living_cost)} <small>${a.housing === 'RENT' ? `incl. rent ${pln(a.rent)}` : 'own home / family'}; at least 1,500 + 1,100 for the first child + 300 for each next</small></dd>
@@ -193,7 +297,7 @@ function renderTab() {
       <dt>Left after all costs</dt><dd>${pln(req.disposable)}</dd>
       <dt>Maximum the client can get</dt><dd>${pln(a.max_amount)} <small>segment maximum ${pln(a.segment_max_amount)}</small></dd>
       ${a.offer ? `<dt>Offer</dt><dd><b>${pln(a.offer.amount)}</b> / ${a.offer.term} months · ${pln(a.offer.instalment)} a month</dd>` : ''}
-    </dl>`;
+    </dl></details>`;
   } else if (TAB === 'client') {
     const cl = c.client || {}, e = p.employer || {}, r = e.registry || {};
     el.innerHTML = `<dl class="kv">
@@ -233,7 +337,7 @@ function renderTab() {
       ${rules.length ? rules.map((r) => `<div class="rule"><div>${esc(r.name)} <span class="mut">· ${esc(LAYERS[r.layer] || r.layer)} · ${esc(r.code)}</span><small>${esc(r.detail)}</small></div>
         <span class="badge ${B[r.result] || ''}" style="align-self:start">${esc(r.result)}</span></div>`).join('') : '<p class="ok-line" style="margin-top:8px">Every rule passed.</p>'}
       <p class="mut" style="font-size:12px;margin:8px 0 0">Policy ${esc(p.policy_version)} · ${esc(p.mode)} · evaluated ${esc(p.evaluated_on)}</p>`;
-    $('all-rules').onchange = (e) => { SHOW_ALL_RULES = e.target.checked; renderTab(); };
+    $('all-rules').onchange = (e) => { SHOW_ALL_RULES = e.target.checked; renderTab(TAB, el); };
   } else if (TAB === 'model') {
     const sc = p.scores || {};
     const drivers = (c.reason_codes || []).slice(0, 5);
@@ -284,8 +388,8 @@ function renderTab() {
       $('msgs').innerHTML = m.items.length ? m.items.map((x) => `<li><small>${esc(x.created_at)} · ${esc(x.sender)}</small><div>${esc(x.body)}</div></li>`).join('') : '<li class="mut">No messages.</li>';
       $('audit').innerHTML = au.items.slice().reverse().map((x) => `<li><small>${esc(x.created_at)} · ${esc(x.actor)}</small><div>${esc(x.action.replace(/_/g, ' ').toLowerCase())}</div></li>`).join('');
     });
-    $('note-add').onclick = async () => { const v = $('note-in').value.trim(); if (v.length < 3) return; await post(`/decisions/${c.id}/notes`, { author: ME, body: v }); renderTab(); };
-    $('msg-send').onclick = async () => { const v = $('msg-in').value.trim(); if (!v) return; await post(`/decisions/${c.id}/messages`, { sender: ME, body: v }); renderTab(); };
+    $('note-add').onclick = async () => { const v = $('note-in').value.trim(); if (v.length < 3) return; await post(`/decisions/${c.id}/notes`, { author: ME, body: v }); renderTab(TAB, el); };
+    $('msg-send').onclick = async () => { const v = $('msg-in').value.trim(); if (!v) return; await post(`/decisions/${c.id}/messages`, { sender: ME, body: v }); renderTab(TAB, el); };
   }
 }
 
@@ -310,16 +414,16 @@ function renderDecision() {
   } else {
     const toApprover = !second && needsApprover(c);
     html += `${second ? `<div class="block"><b>For your approval</b><br>${esc(c.recommended_by)} recommends approval${c.analyst_note ? `: “${esc(c.analyst_note)}”` : ''}.</div>`
-      : `<p class="mut" style="margin:0;font-size:12px">${toApprover ? 'Above your authority (50,000 PLN, exceptions, PEP or bypass): <b>Approve</b> sends your recommendation to the approver.' : 'Within your authority: you decide alone.'}</p>`}
-      <div class="row-btns"><button class="btn btn-pri" id="act-approve">${second ? 'Approve' : toApprover ? 'Recommend approval' : 'Approve'}</button><button class="btn" id="act-reject">Reject</button></div>
+      : `<p class="mut" style="margin:0;font-size:12px">You recommend; the <b>risk approver</b> gives the approval. Rejections are yours.</p>`}
+      <div class="row-btns"><button class="btn btn-pri" id="act-approve">${second ? 'Approve' : toApprover ? 'Recommend approval' : 'Approve'}</button><button class="btn" id="act-reject" style="border-color:var(--bfg);color:var(--bfg)">Reject</button></div>
       <div id="rej-box" ${pendingReject ? '' : 'hidden'} style="display:${pendingReject ? 'flex' : 'none'};flex-direction:column;gap:6px">
         <label class="mut" for="rej-reason">Reason the client will see</label>
         <select id="rej-reason"><option value="">— choose —</option>${Object.entries(REJECT_REASONS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>
         <button class="btn" id="rej-confirm" style="border-color:var(--bfg);color:var(--bfg)">Confirm rejection</button>
       </div>
-      <label class="mut" for="note">Justification (internal; needed to reject, min 10 characters)</label>
+      <label class="mut" for="note">${second ? 'Note (internal; needed to reject or return, min 10 characters)' : 'Justification (internal; needed to reject, min 10 characters)'}</label>
       <textarea id="note" rows="3"></textarea>
-      ${second ? '' : `<button class="btn" id="act-docs">Ask for documents</button>
+      ${second ? `<button class="btn" id="act-return">Return to the analyst</button>` : `<button class="btn" id="act-docs">Ask for documents</button>
       <button class="btn" id="act-release" style="height:30px">Return to the queue</button>
       <div id="docs-box" hidden style="display:none;flex-direction:column;gap:6px">
         <span class="mut">Documents to request</span>
@@ -342,6 +446,7 @@ function renderDecision() {
     resolve('REJECT', { reject_reason: $('rej-reason').value });
   };
   if ($('act-release')) $('act-release').onclick = async () => { try { await post(`/decisions/${c.id}/release`, {}); await reload(); } catch (e) { err(e); } };
+  if ($('act-return')) $('act-return').onclick = () => resolve('RETURN');
   if ($('act-docs')) $('act-docs').onclick = () => {
     const box = $('docs-box'); box.hidden = false; box.style.display = 'flex';
     $('doc-types').innerHTML = Object.entries(DOC_TYPES).map(([k, v]) => `<label style="font-size:12px"><input type="checkbox" value="${k}" style="height:auto"> ${esc(v)}</label>`).join('');

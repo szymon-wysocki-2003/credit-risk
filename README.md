@@ -9,9 +9,9 @@ End-to-end credit risk scoring and underwriting workflow system built with **XGB
 - **Persistence (`backend/decisions.db`)**: SQLite database with automatic non-destructive migrations for workflow columns, `analyst_status_events`, and `case_messages`.
 - **Analyst workspace** (shared left navigation `backend/nav.js` + `backend/shared.css`):
   - `/panel` (`backend/panel.html`) **Queue**: my status, *My cases* and *Waiting for an analyst* with a "What is needed" column (documents to verify, authority level, ready for decision), *Claim next*, *Generate 30 sample applications*.
-  - `/case?id=` (`backend/case.html`, also `/`) **Case**: summary card (engine recommendation, plain-language reasons, key numbers, "Before you can approve" blockers), sticky decision panel (Approve or Recommend approval / Reject with client reason / Ask for documents), detail tabs: Affordability, Client & employer, Account, Rules (failed only by default), Model (PD, drivers, challenger scorecard), Documents, Notes & history.
+  - `/case?id=` (`backend/case.html`, also `/`) **Case**: summary card (engine recommendation, plain-language reasons, key numbers, "Before you can approve" blockers), key-figure cards, *Adjust terms* (cut the amount / shorten the term with a live recalculation of instalment, DSTI, DTI), sticky decision panel (Approve or Recommend approval / Reject with client reason / Ask for documents), detail cards: Affordability, Client & employer, Rules (failed only by default), Model (PD, drivers, challenger scorecard), Documents, Account, Notes & history.
   - `/qc` **Quality control** and `/dashboard` **Dashboard**.
-- **Client portal** `/client` (`backend/client.html`): applicant (client or advisor) submits an application, uploads documents and chats with the analyst.
+- **Client portal** `/client` (`backend/client.html`): applicant (client or advisor) chooses a product, sets amount and term on sliders with an indicative offer, submits an application, uploads documents and chats with the analyst.
 - **Clients & documents** (`backend/identity.py`, `backend/documents.py`): PESEL + ID card validation and de-duplication, immutable document metadata, append-only analyst reviews.
 - **Workflow** (`backend/workflow.py`): client BLACKLIST / BYPASS flags, requests for additional documents, applicant chat.
 - **Audit** (`audit_log` table): append-only trail of every state-changing action, shown in the case view.
@@ -32,7 +32,7 @@ Client / advisor ──POST /client/applications──▶ PRE-SCREEN (Layers 0-2
         └─ REJECT ─────────────────────▶ AUTO_REJECTED (reason code + GDPR art. 22 notice)
 ```
 
-Two roles: the **analyst** approves alone up to 50,000 PLN without exceptions; above that (or with exceptions, PEP, bypass) the analyst recommends and the **approver** decides. Every required document must be `VERIFIED`.
+Two roles: the **risk analyst** recommends (any amount) or rejects; the **risk approver** gives every approval, or rejects, or returns the case to the analyst. Every required document must be `VERIFIED`.
 
 Required documents (configured in `policy.py`; bank statements are not required when PSD2/AIS succeeds; ZUS certificate added for cash salary or short tenure; debt statement for consolidation):
 

@@ -172,6 +172,7 @@ def serialize_decision(r: sqlite3.Row) -> Dict[str, Any]:
         "term_months": r["term_months"],
         "risk_grade": r["risk_grade"],
         "required_authority": r["required_authority"],
+        "purpose": (json.loads(r["application_json"]).get("product", {}).get("purpose") if r["application_json"] else None),
         "recommended_by": r["recommended_by"],
         "recommended_at": r["recommended_at"],
         "client_reason": r["client_reason"],
@@ -229,6 +230,8 @@ init_db()
 app.include_router(documents_router)
 app.include_router(workflow_router)
 app.include_router(oversight_router)
+from backend.adjust import router as adjust_router  # noqa: E402
+app.include_router(adjust_router)
 from backend.scorecard import router as scorecard_router  # noqa: E402
 app.include_router(scorecard_router)
 app.include_router(applications_router)
@@ -569,8 +572,18 @@ def resolve_decision(decision_id: int, payload: ResolveRequest):
         second = row["status"] == "AWAITING_SECOND_APPROVAL"
         if second and payload.analyst == row["recommended_by"]:
             raise HTTPException(status_code=409, detail="Four-eyes principle: the second approval must come from a different user.")
+        if second and action == "RETURN":
+            if len(note) < 10:
+                raise HTTPException(status_code=422, detail="Say what the analyst should check or fix (at least 10 characters).")
+            conn.execute("""UPDATE decisions SET status = 'IN_REVIEW', assigned_to = ?, claimed_at = ?,
+                            analyst_note = ? WHERE id = ?""",
+                         (row["recommended_by"], now_utc(), f"{row['analyst_note'] or ''} | returned: {note}".strip(" |"), decision_id))
+            audit(conn, payload.analyst, 'APPROVER', 'RECOMMENDATION_RETURNED', decision_id, to=row["recommended_by"], note=note)
+            updated = conn.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone()
+            conn.commit()
+            return serialize_decision(updated)
         if second and action not in ("APPROVE", "REJECT"):
-            raise HTTPException(status_code=422, detail="Second approver: confirm (APPROVE) or REJECT.")
+            raise HTTPException(status_code=422, detail="Risk approver: APPROVE, REJECT or RETURN to the analyst.")
         if not second and C.USERS.get(payload.analyst) != C.ANALYST:
             raise HTTPException(status_code=403, detail="The approver decides only on cases recommended by an analyst.")
         if action == "ESCALATE":
@@ -604,7 +617,7 @@ def resolve_decision(decision_id: int, payload: ResolveRequest):
                 summ = documents_summary(conn, decision_id, row["employment_type"])
                 if summ["required"] and not summ["all_required_verified"]:
                     raise HTTPException(status_code=409, detail="All required documents must be VERIFIED before approval.")
-                if not second and (level < required or needs_four_eyes(row, pol)):
+                if not second:   # every analyst approval is a recommendation; the risk approver gives consent
                     conn.execute("""UPDATE decisions SET status = 'AWAITING_SECOND_APPROVAL', recommended_by = ?, recommended_at = ?,
                                     analyst_note = ?, assigned_to = NULL WHERE id = ?""",
                                  (payload.analyst, now_utc(), note or None, decision_id))

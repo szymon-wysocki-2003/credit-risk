@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>Credit Policy retail-2.3</title><style>
+<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>Credit Policy retail-2.4</title><style>
 @page { size: A4; margin: 16mm 14mm 16mm 14mm; }
 body { font: 10pt/1.45 'Segoe UI', Arial, sans-serif; color: #111827; }
 h1 { font-size: 20pt; color: #1e3a8a; border-bottom: 2px solid #1e3a8a; padding-bottom: 4px; page-break-before: always; }
@@ -17,7 +17,7 @@ pre code { background: none; }
 .cover p { font-size: 12pt; color: #4b5563; }
 .toc li { margin: 3px 0; }
 </style></head><body><div class="cover"><h1>Credit Risk Decision Engine</h1>
-<p><b>Retail Credit Policy retail-2.3</b><br>System guide · Credit policy · Routing test</p>
+<p><b>Retail Credit Policy retail-2.4</b><br>System guide · Credit policy · Routing test</p>
 <p style="font-size:10pt">Portfolio project — all identities, bureau data and documents are synthetic.</p></div>
 <h2 style="page-break-before:always">Contents</h2><ol class="toc">
 <li><b>Part I — How the system works</b>: components, life of an application, roles, glossary</li>
@@ -50,12 +50,12 @@ pre code { background: none; }
 <tr>
 <td><strong>Queue</strong></td>
 <td><code>/panel</code> (<code>backend/panel.html</code>)</td>
-<td>Analyst status; <em>My cases</em> and <em>Waiting for an analyst</em> (oldest first, filters: within my authority, second approval, escalated); column <em>What is needed</em> says what blocks each case; <em>Claim next</em>; <em>Generate 30 sample applications</em>.</td>
+<td>Analyst status; risk analyst: <em>My cases</em> and <em>Waiting for an analyst</em> (oldest first); risk approver: <em>For my approval</em>; column <em>What is needed</em> says what blocks each case; <em>Claim next</em>; <em>Generate 30 sample applications</em>.</td>
 </tr>
 <tr>
 <td><strong>Case</strong></td>
 <td><code>/case?id=</code> (<code>backend/case.html</code>)</td>
-<td>One application on one screen. Top: engine recommendation, why (plain language), six key numbers and <em>Before you can approve</em> (documents, authority, four-eyes). Right: sticky decision panel — Approve, Reject (with the basic reason the client sees), Escalate, Ask for documents, Return to queue. Tabs: Affordability, Client &amp; employer (incl. blacklist / bypass), Account (behaviour), Rules (failed rules; all on demand), Model (PD, ML drivers, challenger scorecard), Documents (verify / reject), Notes &amp; history (internal notes, chat, audit).</td>
+<td>One application on one screen, in cards. Top: engine recommendation, why (plain language), <em>Before you can approve</em>, and six key-figure cards (amount, instalment, DSTI with its limit bar, income used, money left, PD). <em>Adjust terms</em>: amount and term sliders with a live recalculation of instalment, DSTI, DTI, LTI and who approves (Part II, 4.3b). Right: sticky decision panel — <em>Recommend approval</em>, Reject (with the basic reason the client sees), Ask for documents, Return to queue; the risk approver sees <em>Approve</em>, <em>Reject</em> and <em>Return to the analyst</em> on recommended cases. Cards: Affordability, Client &amp; employer (incl. blacklist / bypass), Rules (failed rules; all on demand), Model (PD, ML drivers, challenger scorecard), Documents (verify / reject), Account (behaviour), Notes &amp; history (internal notes, chat, audit).</td>
 </tr>
 <tr>
 <td><strong>Quality control / Dashboard</strong></td>
@@ -138,7 +138,7 @@ pre code { background: none; }
 <tr>
 <td>1. Apply</td>
 <td>Client / advisor</td>
-<td>Form submitted; identity validated (PESEL, ID card), duplicates blocked</td>
+<td>Chooses the product, sets the amount and term on sliders (indicative instalment, APRC, total to repay; loan purpose for a cash loan), then enters personal, income and household data. Form submitted; identity validated (PESEL, ID card), duplicates blocked</td>
 <td>—</td>
 </tr>
 <tr>
@@ -186,8 +186,8 @@ pre code { background: none; }
 <tr>
 <td>6. Analyst work</td>
 <td>Analyst</td>
-<td>Verifies documents, may request more (<code>WAITING_FOR_ADDITIONAL_DOCUMENTS</code>), approves within authority, rejects with a note, or escalates</td>
-<td><code>DECIDED</code> / <code>ESCALATED</code></td>
+<td>Verifies documents, may request more (<code>WAITING_FOR_ADDITIONAL_DOCUMENTS</code>), recommends approval (any amount) or rejects with a note; the risk approver approves, rejects or returns the case</td>
+<td><code>AWAITING_SECOND_APPROVAL</code> → <code>DECIDED</code> / back to <code>IN_REVIEW</code></td>
 </tr>
 </tbody>
 </table>
@@ -213,27 +213,17 @@ pre code { background: none; }
 <tbody>
 <tr>
 <td><code>analyst_1</code></td>
-<td>Analyst</td>
-<td>50,000 PLN</td>
+<td>Risk analyst</td>
+<td>analyses all manual cases; recommends approval for any amount; may cut the amount / shorten the term; rejects</td>
 </tr>
 <tr>
-<td><code>senior_1</code></td>
-<td>Senior analyst</td>
-<td>100,000 PLN</td>
-</tr>
-<tr>
-<td><code>manager_1</code></td>
-<td>Credit manager</td>
-<td>250,000 PLN</td>
-</tr>
-<tr>
-<td><code>committee_1</code></td>
-<td>Credit committee / CRO</td>
-<td>no limit</td>
+<td><code>approver_1</code></td>
+<td>Risk approver</td>
+<td>gives every approval; may also reject or return the case to the analyst; quality control</td>
 </tr>
 </tbody>
 </table>
-<p>Exceptions and special cases raise the required level (Part II, 4.2–4.3). The system blocks an approval above the user's authority and when documents are not verified.</p>
+<p>The approver never analyses the case they approve, so every approval is seen by two people. The system blocks approval when documents are not verified.</p>
 <h2>6. Glossary</h2>
 <table>
 <thead>
@@ -301,7 +291,7 @@ pre code { background: none; }
 </tr>
 <tr>
 <td><strong>Bypass</strong></td>
-<td>Whitelist flag: rules that would reject the client send the case to a manager instead</td>
+<td>Whitelist flag: rules that would reject the client send the case to manual review, decided by the approver</td>
 </tr>
 <tr>
 <td><strong>Blacklist</strong></td>
@@ -318,7 +308,7 @@ pre code { background: none; }
 </tbody>
 </table><h1>Part II — Retail Credit Policy</h1>
 <p><strong>Scope:</strong> unsecured retail lending — cash loan, consolidation loan, overdraft, credit card, 0% instalment loan, BNPL.
-<strong>Version:</strong> <code>retail-2.3</code> (<strong>2.3:</strong> minimum living cost for children: 1,100 PLN for the first dependent child and 300 PLN for each next one. <strong>2.2:</strong> analyst path with internal notes and four-eyes approval, basic rejection reason for analyst refusals, quality control of automatic decisions with a configurable sampling rate, portfolio dashboard. 2.0: <strong>Sigma / Alpha / Beta</strong> segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. <strong>2.1:</strong> affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
+<strong>Version:</strong> <code>retail-2.4</code> (<strong>2.4:</strong> two roles only — the <em>risk analyst</em> analyses and issues a <strong>recommendation for any amount</strong>, the <em>risk approver</em> gives <strong>every approval</strong> (or rejects, or returns the case to the analyst) and runs quality control; no escalation chain; the analyst may <strong>cut the amount or shorten the term</strong> (re-evaluated by the engine, audited); client portal stage 1 starts with the <strong>product choice</strong> and an amount / term screen with the indicative offer (instalment, APRC, total to repay). <strong>2.3:</strong> minimum living cost for children: 1,100 PLN for the first dependent child and 300 PLN for each next one. <strong>2.2:</strong> analyst path with internal notes and four-eyes approval, basic rejection reason for analyst refusals, quality control of automatic decisions with a configurable sampling rate, portfolio dashboard. 2.0: <strong>Sigma / Alpha / Beta</strong> segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. <strong>2.1:</strong> affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
 <strong>Sources:</strong> Layers 0–2 adopted from the working specification (<code>docs/policy_L0_L2_source.pdf</code>); Layers 3–4 defined in this document.
 <strong>Engine:</strong> <code>backend/policy.py</code> (rules) + <code>backend/policy_config.py</code> (every parameter). Every number below has exactly one source in <code>policy_config.py</code>.</p>
 <p><strong>Design principles</strong></p>
@@ -851,7 +841,7 @@ logit(p) = ln(p / (1 − p))
 </tbody>
 </table>
 <p>+0.20 log-odds ≈ PD × 1.2 at these PD levels; the adjustments are deliberately small so that the BIK score stays the dominant driver.</p>
-<p><strong>PD ceiling:</strong> PD_INT &gt; <strong>12.5 %</strong> → SC_003 → <strong>RS_001</strong> REJECT (<code>RJ_RISK</code>). No exception, no counter-offer. Only a BYPASS (whitelisted client) can route it to manual review at credit-manager level.</p>
+<p><strong>PD ceiling:</strong> PD_INT &gt; <strong>12.5 %</strong> → SC_003 → <strong>RS_001</strong> REJECT (<code>RJ_RISK</code>). No exception, no counter-offer. Only a BYPASS (whitelisted client) can route it to manual review, decided by the approver.</p>
 <h3>3.4 Internal score</h3>
 <p>The internal PD is published as a points score (higher = better), so that analysts and segments use one familiar scale:</p>
 <pre><code>IS = 600 − (40 / ln 2) · (logit(PD_INT) − logit(2 %))      clamped to 300–900
@@ -1243,7 +1233,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 <tr>
 <td>Routing</td>
 <td>80,000 ≤ Sigma low STP 100,000, no trigger</td>
-<td><strong>APPROVE (STP)</strong> — the same request for 110,000 would get TR_002 → MANUAL, level 3</td>
+<td><strong>APPROVE (STP)</strong> — the same request for 110,000 would get TR_002 → MANUAL, approver</td>
 </tr>
 </tbody>
 </table>
@@ -1273,7 +1263,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 <tr>
 <td>TR_013</td>
 <td>More than 2 exceptions on one case (EX_04)</td>
-<td>credit committee decision</td>
+<td>approver decision</td>
 </tr>
 <tr>
 <td>FLT_001</td>
@@ -1288,7 +1278,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 <tr>
 <td>RF_001</td>
 <td>Politically exposed person</td>
-<td>source of funds, enhanced due diligence; senior-management approval (min. level 3)</td>
+<td>source of funds, enhanced due diligence; approver decision</td>
 </tr>
 <tr>
 <td>VEL_001</td>
@@ -1323,7 +1313,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 <tr>
 <td>TR_008</td>
 <td>Whitelisted client (BYPASS) — policy would reject</td>
-<td>justification; min. level 3</td>
+<td>justification; approver decision</td>
 </tr>
 <tr>
 <td>TR_014</td>
@@ -1387,40 +1377,33 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 </table>
 <p><strong>Never exceptionable:</strong> all affordability limits (AF_001–AF_006), excessive payday loans (BH_001), employer suspended / closed (HS_011), shorter tenure or income history (HS_010, HS_012), Layer 0–2 rules (data, hard stops, fraud), BIK &lt; 400, PD_INT &gt; 12.5 %, PD_ML &gt; 25 %, product range (PR_001), BNPL in Beta (RS_004). Rules that cannot be excepted can be overridden only by BYPASS (whitelist), and only for RS_001–RS_006, HS_003, HS_004, HS_007, HS_010 — never for fraud, sanctions, bankruptcy or the blacklist.</p>
 <h3>4.3 Delegation of authority (DoA)</h3>
-<p>Required level = max(level by total exposure after the loan, level of every exception, PEP → 3, BYPASS → 3).</p>
+<p>For simplicity the bank has <strong>two roles</strong>:</p>
 <table>
 <thead>
 <tr>
 <th>Level</th>
 <th>Role</th>
-<th>Total exposure up to</th>
+<th>Decides</th>
+<th>Does not</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>1</td>
-<td>Analyst</td>
-<td>50,000</td>
+<td><strong>Risk analyst</strong></td>
+<td>Analyses every case sent to manual review: verifies documents, requests more, writes notes, may cut the amount or shorten the term (4.3b). Issues a <strong>recommendation to approve for any amount</strong>. <strong>Rejects</strong> a case (with a basic reason for the client)</td>
+<td>give an approval</td>
 </tr>
 <tr>
 <td>2</td>
-<td>Senior analyst</td>
-<td>100,000</td>
-</tr>
-<tr>
-<td>3</td>
-<td>Credit manager</td>
-<td>250,000</td>
-</tr>
-<tr>
-<td>4</td>
-<td>Credit committee / CRO</td>
-<td>above 250,000</td>
+<td><strong>Risk approver</strong></td>
+<td>Gives <strong>every approval</strong> of a manual case, whatever the amount. On each recommendation: <strong>approve</strong>, <strong>reject</strong> (basic reason for the client + note) or <strong>return to the analyst</strong> (note on what to check; the case goes back to the same analyst). Reviews the quality-control sample and sets its rate</td>
+<td>claim or analyse cases (keeps the two pairs of eyes separate)</td>
 </tr>
 </tbody>
 </table>
-<p>An analyst below the required level cannot approve (the system blocks it) and must <strong>escalate</strong>. Approval also requires all required documents to be <code>VERIFIED</code>. Rejection requires a note (≥ 10 characters).</p>
-<h3>4.3a Analyst path and four-eyes principle</h3>
+<p>The engine's required level (exposure above 50,000 PLN, exceptions, PEP, BYPASS → level 2) is kept on the case as information for the approver; since every manual approval goes to the risk approver, it no longer changes the path. There is <strong>no escalation</strong>. Approval also requires all required documents to be <code>VERIFIED</code>. Rejection requires a note (≥ 10 characters).</p>
+<h3>4.3a Analyst path and approver (four-eyes principle)</h3>
 <table>
 <thead>
 <tr>
@@ -1447,13 +1430,13 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 </tr>
 <tr>
 <td>4. Decision</td>
-<td>Approve / reject / escalate / override, with the DoA check above</td>
-<td>Analyst with sufficient authority</td>
+<td>Recommend approval (any amount) or reject</td>
+<td>Risk analyst</td>
 </tr>
 <tr>
-<td>5. Second approval</td>
-<td>Approval of <strong>≥ 50,000 PLN</strong> or with documentary <strong>exceptions</strong> is only a <em>recommendation</em> (status <code>AWAITING_SECOND_APPROVAL</code>). A <strong>different user</strong> with sufficient authority confirms or rejects it; the first approver cannot confirm their own case</td>
-<td>Second approver</td>
+<td>5. Approval</td>
+<td>Every recommendation waits in status <code>AWAITING_SECOND_APPROVAL</code>. The <strong>risk approver</strong> approves, rejects (with the client reason) or returns it to the analyst (<code>IN_REVIEW</code>, note required, audited as <code>RECOMMENDATION_RETURNED</code>)</td>
+<td>Risk approver</td>
 </tr>
 <tr>
 <td>6. Client message</td>
@@ -1463,6 +1446,38 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 </tbody>
 </table>
 <p>Every step is written to the append-only audit log (<code>APPROVAL_RECOMMENDED</code>, <code>APPROVAL_CONFIRMED</code>, <code>NOTE_ADDED</code>, <code>CASE_RESOLVED</code>).</p>
+<h3>4.3b Analyst adjustment of the terms</h3>
+<p>The analyst working on the case may change the terms <strong>only downwards</strong>: a lower amount (or limit) and / or a shorter term, never above what the client requested and never below the product minimum; for revolving products (overdraft, credit card) only the limit changes.</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Detail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Recalculation</td>
+<td>Every change is evaluated by the policy engine on the stored application (same rules, same data): instalment, DSTI, DTI, LTI, remaining income, engine result and required authority. The analyst sees the result live before applying it</td>
+</tr>
+<tr>
+<td>Limits</td>
+<td>The new terms must still meet every affordability limit; the screen shows <em>Fits every limit</em> or <em>Breaks a limit</em>. Exceeding a limit is never allowed by approval</td>
+</tr>
+<tr>
+<td>Authority</td>
+<td>The engine's required level is recomputed and shown to the approver; the approval itself is always the risk approver's</td>
+</tr>
+<tr>
+<td>Audit</td>
+<td><code>TERMS_ADJUSTED</code> with the old and new amount and term, instalment, DSTI and DTI; the client's original request is kept with the case</td>
+</tr>
+<tr>
+<td>Client</td>
+<td>The approval message states the approved amount and term</td>
+</tr>
+</tbody>
+</table>
 <h3>4.4 Rejection codes (complete list)</h3>
 <table>
 <thead>
@@ -1682,7 +1697,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 </tr>
 <tr>
 <td>Sampling rate</td>
-<td><strong>5 %</strong> by default; set by a credit manager (level 3+) in the <em>Quality control</em> tab; every change is audited</td>
+<td><strong>5 %</strong> by default; set by the approver in the <em>Quality control</em> tab; every change is audited</td>
 </tr>
 <tr>
 <td>Draw</td>
@@ -1690,7 +1705,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 </tr>
 <tr>
 <td>Reviewer</td>
-<td>Senior analyst (level 2+), independent of the engine</td>
+<td>Approver, independent of the engine</td>
 </tr>
 <tr>
 <td>Result</td>
@@ -1898,7 +1913,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 <tr>
 <td>37</td>
 <td>More than 2 exceptions</td>
-<td>MANUAL TR_013 + EX_04, committee (level 4)</td>
+<td>MANUAL TR_013 + EX_04, approver</td>
 </tr>
 <tr>
 <td>38</td>
@@ -2055,7 +2070,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 <td>12</td>
 <td>PEP: enhanced due diligence, senior-management approval</td>
 <td>AML Act (art. 46)</td>
-<td>RF_001 → manual review, min. authority raised from 2 to <strong>3</strong> (credit manager)</td>
+<td>RF_001 → manual review, decided by the <strong>approver</strong></td>
 <td><strong>Fixed</strong> (conservative interpretation)</td>
 </tr>
 <tr>

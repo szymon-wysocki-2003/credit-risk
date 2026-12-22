@@ -1,7 +1,7 @@
 # Retail Credit Policy & Decision Model — v2.1
 
 **Scope:** unsecured retail lending — cash loan, consolidation loan, overdraft, credit card, 0% instalment loan, BNPL.
-**Version:** `retail-2.4` (**2.4:** two roles only — *Analyst* (analyses, decides within 50,000 PLN) and *Approver* (decides everything above, exceptions, PEP, bypass; runs quality control); no escalation chain. **2.3:** minimum living cost for children: 1,100 PLN for the first dependent child and 300 PLN for each next one. **2.2:** analyst path with internal notes and four-eyes approval, basic rejection reason for analyst refusals, quality control of automatic decisions with a configurable sampling rate, portfolio dashboard. 2.0: **Sigma / Alpha / Beta** segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. **2.1:** affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
+**Version:** `retail-2.4` (**2.4:** two roles only — the *risk analyst* analyses and issues a **recommendation for any amount**, the *risk approver* gives **every approval** (or rejects, or returns the case to the analyst) and runs quality control; no escalation chain; the analyst may **cut the amount or shorten the term** (re-evaluated by the engine, audited); client portal stage 1 starts with the **product choice** and an amount / term screen with the indicative offer (instalment, APRC, total to repay). **2.3:** minimum living cost for children: 1,100 PLN for the first dependent child and 300 PLN for each next one. **2.2:** analyst path with internal notes and four-eyes approval, basic rejection reason for analyst refusals, quality control of automatic decisions with a configurable sampling rate, portfolio dashboard. 2.0: **Sigma / Alpha / Beta** segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. **2.1:** affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
 **Sources:** Layers 0–2 adopted from the working specification (`docs/policy_L0_L2_source.pdf`); Layers 3–4 defined in this document.
 **Engine:** `backend/policy.py` (rules) + `backend/policy_config.py` (every parameter). Every number below has exactly one source in `policy_config.py`.
 
@@ -375,10 +375,10 @@ For simplicity the bank has **two roles**:
 
 | Level | Role | Decides | Does not |
 |---|---|---|---|
-| 1 | **Analyst** | Analyses every case sent to manual review: verifies documents, requests more, writes notes. **Approves alone** when total exposure after the loan is up to 50,000 PLN, the amount is below 50,000 PLN and there are no exceptions. **Rejects** any case (with a basic reason for the client) | approve above own authority |
-| 2 | **Approver** | Confirms or rejects every approval recommended by an analyst above that authority: amount ≥ 50,000 PLN or exposure above 50,000, any documentary exception (EX_01–EX_04), PEP, bypass. Reviews the quality-control sample and sets its rate | claim or analyse cases (keeps the two pairs of eyes separate) |
+| 1 | **Risk analyst** | Analyses every case sent to manual review: verifies documents, requests more, writes notes, may cut the amount or shorten the term (4.3b). Issues a **recommendation to approve for any amount**. **Rejects** a case (with a basic reason for the client) | give an approval |
+| 2 | **Risk approver** | Gives **every approval** of a manual case, whatever the amount. On each recommendation: **approve**, **reject** (basic reason for the client + note) or **return to the analyst** (note on what to check; the case goes back to the same analyst). Reviews the quality-control sample and sets its rate | claim or analyse cases (keeps the two pairs of eyes separate) |
 
-Required level = 1, raised to 2 by exposure above 50,000 PLN, any exception with level 2, PEP or BYPASS. There is **no escalation**: when the case is above the analyst's authority, the analyst's *Approve* becomes a recommendation to the approver. Approval also requires all required documents to be `VERIFIED`. Rejection requires a note (≥ 10 characters).
+The engine's required level (exposure above 50,000 PLN, exceptions, PEP, BYPASS → level 2) is kept on the case as information for the approver; since every manual approval goes to the risk approver, it no longer changes the path. There is **no escalation**. Approval also requires all required documents to be `VERIFIED`. Rejection requires a note (≥ 10 characters).
 
 ### 4.3a Analyst path and approver (four-eyes principle)
 
@@ -387,11 +387,23 @@ Required level = 1, raised to 2 by exposure above 50,000 PLN, any exception with
 | 1. Claim | Case taken from the public queue (status `IN_REVIEW`) | Analyst with status *Available* |
 | 2. Verify | Every required document reviewed (`VERIFIED` / `REJECTED`); additional documents may be requested from the client | Analyst |
 | 3. Internal notes | Findings recorded in the case (e.g. phone call to the employer). Notes are **internal** — never shown to the client — and audited | Any analyst |
-| 4. Decision | Approve (within authority) or recommend approval (above it), or reject | Analyst |
-| 5. Second approval | Approval of **≥ 50,000 PLN** or with documentary **exceptions** is only a *recommendation* (status `AWAITING_SECOND_APPROVAL`). The **approver** confirms or rejects it; the analyst cannot confirm their own recommendation | Approver |
+| 4. Decision | Recommend approval (any amount) or reject | Risk analyst |
+| 5. Approval | Every recommendation waits in status `AWAITING_SECOND_APPROVAL`. The **risk approver** approves, rejects (with the client reason) or returns it to the analyst (`IN_REVIEW`, note required, audited as `RECOMMENDATION_RETURNED`) | Risk approver |
 | 6. Client message | Approval: amount and term. Rejection: the **basic reason** chosen by the analyst (4.5), without rule details | System |
 
 Every step is written to the append-only audit log (`APPROVAL_RECOMMENDED`, `APPROVAL_CONFIRMED`, `NOTE_ADDED`, `CASE_RESOLVED`).
+
+### 4.3b Analyst adjustment of the terms
+
+The analyst working on the case may change the terms **only downwards**: a lower amount (or limit) and / or a shorter term, never above what the client requested and never below the product minimum; for revolving products (overdraft, credit card) only the limit changes.
+
+| Rule | Detail |
+|---|---|
+| Recalculation | Every change is evaluated by the policy engine on the stored application (same rules, same data): instalment, DSTI, DTI, LTI, remaining income, engine result and required authority. The analyst sees the result live before applying it |
+| Limits | The new terms must still meet every affordability limit; the screen shows *Fits every limit* or *Breaks a limit*. Exceeding a limit is never allowed by approval |
+| Authority | The engine's required level is recomputed and shown to the approver; the approval itself is always the risk approver's |
+| Audit | `TERMS_ADJUSTED` with the old and new amount and term, instalment, DSTI and DTI; the client's original request is kept with the case |
+| Client | The approval message states the approved amount and term |
 
 ### 4.4 Rejection codes (complete list)
 

@@ -19,7 +19,7 @@
   <div class="page-head"><h1>Quality control <span class="mut" style="font-weight:400;font-size:13px">a sample of automatic decisions, checked by the approver</span></h1></div>
   <main class="page-body">
     <section class="card">
-      <h2>Sampling rate</h2>
+      <h2 class="ctitle" data-ic="sliders">Sampling rate</h2>
       <p class="mut" style="margin:0">A fixed share of decisions made by the engine without an analyst (STP approvals and automatic rejections)
         is drawn for a second look by the approver. The draw is deterministic (hash of the application id), so it is reproducible and cannot be picked by hand.
         Technical closures are excluded.</p>
@@ -33,7 +33,7 @@
     <section class="stats" id="stats"></section>
     <section class="card">
       <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px">
-        <h2>Sampled cases</h2>
+        <h2 class="ctitle" data-ic="list">Sampled cases</h2>
         <label class="mut"><input type="checkbox" id="only-open" style="height:auto"> only not reviewed</label>
       </div>
       <div class="err" id="rev-err"></div>
