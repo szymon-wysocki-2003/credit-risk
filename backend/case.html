@@ -452,7 +452,7 @@ function renderTab(TAB, el) {
     const d = c.documents || { required: [], documents: [] };
     const canRev = c.status === 'IN_REVIEW' && c.assigned_to === ME;
     const B = { VERIFIED: 'b-ok', REJECTED: 'b-bad', PENDING: 'b-w' };
-    el.innerHTML = `${canRev ? '' : '<p class="mut" style="margin:0 0 8px">Claim the case to verify documents.</p>'}
+    el.innerHTML = `${canRev ? '' : `<p class="mut" style="margin:0 0 8px">${['IN_REVIEW', 'NEW', 'ESCALATED', 'AWAITING_SECOND_APPROVAL', 'WAITING_FOR_ADDITIONAL_DOCUMENTS'].includes(C.status) ? 'Claim the case to verify documents.' : 'The case is closed; documents can no longer be reviewed here.'}</p>`}
       <div class="docs">${d.documents.length ? d.documents.map((x) => `<div class="doc">
         <div><b>${esc(x.doc_type_label || x.doc_type)}</b><div class="mut" style="font-size:12px">uploaded ${esc(x.uploaded_at)}</div>
           <a class="lnk" style="overflow-wrap:anywhere" href="/documents/${x.id}/file" target="_blank" rel="noopener">${esc(x.original_filename)}</a></div>
