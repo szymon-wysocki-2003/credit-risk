@@ -275,7 +275,7 @@ For **consolidation**, debts being repaid are removed from EDS and ED.
 - at least one debt; only debts of this client; a **mortgage cannot be consolidated** (secured on property);
 - the loan amount must cover the chosen balances (the rest is extra cash for the client);
 - a chosen card / overdraft is repaid and **closed**: its limit leaves EDS and exposure;
-- the analyst may cut the amount (4.3b) but never below the chosen balances.
+- the analyst may cut the amount (4.3b) but never below the chosen balances; the engine makes no counter-offer below them either.
 
 **Mortgages** count in EDS (instalment) but not in the unsecured exposure (ED / DTI), because they are secured on property.
 

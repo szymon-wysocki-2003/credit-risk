@@ -620,6 +620,8 @@ def _affordability(d, ctx: Ctx, seg: str) -> Dict[str, Any]:
     limits = b.get("revolving_limits", []) or []
     eds_bureau = sum(float(l.get("instalment", 0)) for l in keep) + C.REVOLVING_INSTALMENT_RATE * sum(limits)
     repaid = sum(float(l.get("instalment", 0)) for l in loans if consolidating and l.get("consolidate"))
+    # a consolidation must still repay the chosen debts: no counter-offer below their balances
+    floor_amt = max(pmin, float(math.ceil(sum(float(l.get("balance", 0)) for l in loans if consolidating and l.get("consolidate")))))
     decl_limits = float(a.get("declared_limits") or 0)
     eds_declared = (max(0.0, float(a.get("declared_instalments") or 0) - repaid)
                     + C.REVOLVING_INSTALMENT_RATE * decl_limits)
@@ -702,7 +704,7 @@ def _affordability(d, ctx: Ctx, seg: str) -> Dict[str, Any]:
             break
     if offer is None:
         for t, mx in ((term, max_req_term), (tmax, max_at_max_term)):
-            if mx >= pmin and mx < amount:
+            if mx >= floor_amt and mx < amount:
                 offer = {"amount": float(mx), "term": t, "instalment": metrics(mx, t)["instalment"], "type": "LOWER_AMOUNT"}
                 break
 

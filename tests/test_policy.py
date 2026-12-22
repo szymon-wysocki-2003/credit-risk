@@ -165,3 +165,16 @@ def test_exposure_cap_is_never_exceeded():
 def test_bureau_fault_names_source():
     r = ev(**{"bureau.available": False, "bureau.failed_sources": ["KRD"], "product.amount": 15000})
     assert "DQ_005b" in r["trigger_codes"] and any("KRD" in x["detail"] for x in r["rules"] if x["code"] == "DQ_005b")
+
+
+def test_consolidation_counter_offer_never_below_the_debts_it_repays():
+    loans = [{"id": "L1", "balance": 60000, "instalment": 900, "consolidate": True}]
+    over = {"product.type": "CONSOLIDATION", "product.term_months": 120, "income.declared_net": 5000,
+            "income.verified_net": 5000, "bureau.loans": loans}
+    # the client asks for much more than the debts: a lower amount is fine as long as it covers 60,000
+    r = ev(**over, **{"product.amount": 150000})
+    assert r["outcome"] == "COUNTER_OFFER" and r["affordability"]["offer"]["amount"] >= 60000
+    # cannot afford even the debts: no counter-offer below them
+    r = ev(**{**over, "income.declared_net": 3500, "income.verified_net": 3500, "product.amount": 90000,
+              "bureau.loans": [{"id": "L1", "balance": 80000, "instalment": 900, "consolidate": True}]})
+    assert r["outcome"] == "REJECT" and r["decisive_code"] == "RS_003"
