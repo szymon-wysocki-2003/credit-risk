@@ -482,8 +482,8 @@ Every automated refusal also carries: *"This decision was made automatically. Yo
 | Population | Decisions made by the engine without an analyst: STP approvals (incl. accepted counter-offers) and automatic rejections. Technical closures (DQ_005) are excluded |
 | Sampling rate | **5 %** by default; set by the approver in the *Quality control* tab; every change is audited |
 | Draw | Deterministic and uniform: a hash of the application id below the rate. Reproducible, cannot be picked by hand |
-| Reviewer | Approver, independent of the engine |
-| Result | *Agree* or *Disagree*; *Disagree* needs a finding category (data, policy rule, affordability, fraud signal, other) and a note ≥ 10 characters |
+| Reviewer | Analyst or approver. Sampled cases wait in the **QC inbox** in the *Quality control* tab and are never assigned automatically: a reviewer takes a case, analyses it and can put it back |
+| Result | Not a credit decision: an assessment whether **the system worked correctly** (yes / no), always with a justification ≥ 10 characters; *no* also needs a finding category (data, policy rule, affordability, fraud signal, other) |
 | Use | Agreement rate is shown on the dashboard; disagreements feed policy and model reviews (Appendix F) |
 
 ### 4.7 Portfolio dashboard

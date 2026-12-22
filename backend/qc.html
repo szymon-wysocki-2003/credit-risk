@@ -9,14 +9,19 @@
   .rate-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
   .stat b { display: block; font-size: 22px; font-weight: 600; }
-  .rev-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .qc-item { border: 1px solid var(--line); border-radius: 10px; padding: 4px 12px 12px; margin-top: 10px; }
+  .qc-form { border: 0; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
+  .qc-form legend { font-weight: 600; margin-bottom: 4px; }
+  .qc-form label { display: flex; gap: 8px; align-items: center; }
+  .qc-form input[type=radio] { height: auto; }
+  .qc-form select, .qc-form textarea { max-width: 520px; font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--inp); color: var(--fg); }
 </style>
 </head>
 <body>
 <div class="app shell" id="app">
   <aside id="nav"></aside>
   <div class="content">
-  <div class="page-head"><h1>Quality control <span class="mut" style="font-weight:400;font-size:13px">a sample of automatic decisions, checked by the approver</span></h1></div>
+  <div class="page-head"><h1>Quality control <span class="mut" style="font-weight:400;font-size:13px">a sample of automatic decisions, taken from the inbox and assessed</span></h1></div>
   <main class="page-body">
     <section class="card">
       <h2 class="ctitle" data-ic="sliders">Sampling rate</h2>
@@ -32,14 +37,19 @@
     </section>
     <section class="stats" id="stats"></section>
     <section class="card">
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px">
-        <h2 class="ctitle" data-ic="list">Sampled cases</h2>
-        <label class="mut"><input type="checkbox" id="only-open" style="height:auto"> only not reviewed</label>
-      </div>
-      <div class="err" id="rev-err"></div>
-      <div style="overflow-x:auto"><table class="t">
-        <thead><tr><th>Case</th><th>Engine decision</th><th>Product</th><th class="num">Amount</th><th class="num">PD</th><th>Segment · rule</th><th>QC review</th></tr></thead>
-        <tbody id="body"></tbody></table></div>
+      <h2 class="ctitle" data-ic="inbox">QC inbox <span class="mut" id="n-inbox"></span></h2>
+      <p class="mut" style="margin-top:0">Sampled automatic decisions waiting for a check. Nothing is assigned automatically: take a case to analyse it.</p>
+      <div class="err" id="rev-err" role="alert"></div>
+      <div style="overflow-x:auto"><table class="t"><thead><tr><th>Case</th><th>Engine decision</th><th>Product</th><th class="num">Amount</th><th class="num">PD</th><th>Segment · rule</th><th></th></tr></thead><tbody id="inbox"></tbody></table></div>
+    </section>
+    <section class="card">
+      <h2 class="ctitle" data-ic="check">My QC cases <span class="mut" id="n-mine"></span></h2>
+      <p class="mut" style="margin-top:0">Open the case, check the data, rules and score, then say whether the system worked correctly. A justification is always required.</p>
+      <div id="mine"></div>
+    </section>
+    <section class="card">
+      <h2 class="ctitle" data-ic="history">Assessed <span class="mut" id="n-done"></span></h2>
+      <div style="overflow-x:auto"><table class="t"><thead><tr><th>Case</th><th>Engine decision</th><th>Product</th><th class="num">Amount</th><th class="num">PD</th><th>Segment · rule</th><th>Assessment</th></tr></thead><tbody id="done"></tbody></table></div>
     </section>
   </main>
   </div>
@@ -66,42 +76,68 @@ async function load() {
   const st = [
     ['Automatic decisions', d.automatic_decisions, 'engine decisions eligible for QC'],
     ['In sample', d.sampled, `${d.automatic_decisions ? (100 * d.sampled / d.automatic_decisions).toFixed(1) : 0} % actually drawn (target ${Math.round(d.rate * 100)} %)`],
-    ['Reviewed', d.reviewed, `${d.sampled - d.reviewed} still open`],
-    ['Agreement', d.agreement_rate == null ? '—' : (100 * d.agreement_rate).toFixed(1) + ' %', 'reviewers agreeing with the engine'],
+    ['Assessed', d.reviewed, `${d.sampled - d.reviewed} still open`],
+    ['System correct', d.agreement_rate == null ? '—' : (100 * d.agreement_rate).toFixed(1) + ' %', 'of assessed decisions'],
   ];
   $('stats').innerHTML = st.map(([l, v, h]) => `<div class="card stat"><span class="mut">${l}</span><b>${v}</b><span class="mut" style="font-size:12px">${h}</span></div>`).join('');
   render();
 }
 
+const ENGINE = (i) => `<span class="badge ${i.final_decision === 'APPROVE' ? 'b-ok' : 'b-bad'}">${i.final_decision === 'APPROVE' ? 'STP approval' : 'Automatic rejection'}</span>`;
+const cells = (i) => `<td><a class="lnk" href="/case?id=${i.id}">#${i.id}</a>${i.is_sample ? ' <span class="badge b-w">SAMPLE</span>' : ''}<div class="mut" style="font-size:12px">${esc(i.decided_at || i.created_at)}</div></td>
+  <td>${ENGINE(i)}</td><td>${esc(PRODUCTS[i.product_type] || i.product_type)}</td><td class="num" style="white-space:nowrap">${pln(i.amount)}</td>
+  <td class="num" style="white-space:nowrap">${i.pd_percent == null ? '—' : Number(i.pd_percent).toFixed(1) + ' %'}</td>
+  <td>${esc(i.segment || '—')}<div class="mut" style="font-size:12px">${esc(i.decisive_code || '')}</div></td>`;
+const post = async (url, body) => {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.status);
+};
+
 function render() {
-  const d = DATA, canRev = LEVEL[USER] >= 2;
-  const items = d.items.filter((i) => !$('only-open').checked || !i.review);
-  $('body').innerHTML = items.length ? items.map((i) => `<tr>
-    <td><a class="lnk" href="/case?id=${i.id}">#${i.id}</a>${i.is_sample ? ' <span class="badge b-w">SAMPLE</span>' : ''}<div class="mut" style="font-size:12px">${esc(i.decided_at || i.created_at)}</div></td>
-    <td><span class="badge ${i.final_decision === 'APPROVE' ? 'b-ok' : 'b-bad'}">${i.final_decision === 'APPROVE' ? 'STP approval' : 'Automatic rejection'}</span></td>
-    <td>${esc(PRODUCTS[i.product_type] || i.product_type)}</td><td class="num" style="white-space:nowrap">${pln(i.amount)}</td><td class="num" style="white-space:nowrap">${i.pd_percent == null ? '—' : i.pd_percent.toFixed(2) + ' %'}</td>
-    <td>${esc(i.segment || '—')}<div class="mut" style="font-size:12px">${esc(i.decisive_code || '')}</div></td>
-    <td>${i.review ? `<span class="badge ${i.review.result === 'AGREE' ? 'b-ok' : 'b-bad'}">${esc(d.results[i.review.result])}</span>
-        <div class="mut" style="font-size:12px">${esc(i.review.reviewer)} · ${esc(i.review.created_at)}${i.review.finding ? ' · ' + esc(d.findings[i.review.finding]) : ''}${i.review.note ? '<br>' + esc(i.review.note) : ''}</div>`
-      : canRev ? `<div class="rev-form" data-id="${i.id}">
-        <button class="btn" type="button" data-r="AGREE">Agree</button>
-        <select aria-label="Finding"><option value="">finding (if disagree)</option>${Object.entries(d.findings).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>
-        <input aria-label="Note" placeholder="note (min 10 chars if disagree)" style="width:200px">
-        <button class="btn" type="button" data-r="DISAGREE">Disagree</button></div>`
-      : '<span class="mut">The approver reviews</span>'}</td></tr>`).join('')
-    : `<tr><td colspan="7" class="mut">${d.automatic_decisions ? 'No cases in this view.' : 'No automatic decisions yet — generate sample data in the analyst panel.'}</td></tr>`;
-  document.querySelectorAll('.rev-form [data-r]').forEach((b) => {
-    b.onclick = async () => {
-      const f = b.closest('.rev-form');
-      const r = await fetch(`/qc/${f.dataset.id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reviewer: USER, result: b.dataset.r, finding: f.querySelector('select').value || null, note: f.querySelector('input').value }) });
-      $('rev-err').textContent = r.ok ? '' : (await r.json()).detail;
-      if (r.ok) load();
+  const d = DATA;
+  const open = d.items.filter((i) => !i.review);
+  const inbox = open.filter((i) => !i.claim || i.claim.reviewer !== USER);
+  const mine = open.filter((i) => i.claim && i.claim.reviewer === USER);
+  const done = d.items.filter((i) => i.review);
+  $('n-inbox').textContent = `(${inbox.filter((i) => !i.claim).length} free)`; $('n-mine').textContent = `(${mine.length})`; $('n-done').textContent = `(${done.length})`;
+  $('inbox').innerHTML = inbox.length ? inbox.map((i) => `<tr>${cells(i)}<td style="text-align:right;white-space:nowrap">${i.claim
+      ? `<span class="mut">Taken by ${esc(USERS[i.claim.reviewer] || i.claim.reviewer)}</span>`
+      : `<button class="btn btn-pri" type="button" data-take="${i.id}">Take</button>`}</td></tr>`).join('')
+    : `<tr><td colspan="7" class="mut">${d.automatic_decisions ? 'Nothing waiting in the QC inbox.' : 'No automatic decisions yet — generate sample data in the queue.'}</td></tr>`;
+  $('mine').innerHTML = mine.length ? mine.map((i) => `<div class="qc-item" data-id="${i.id}">
+      <table class="t"><tbody><tr>${cells(i)}<td style="text-align:right"><a class="btn" href="/case?id=${i.id}">Open case</a></td></tr></tbody></table>
+      <fieldset class="qc-form"><legend>Did the system work correctly?</legend>
+        <label><input type="radio" name="r-${i.id}" value="AGREE"> Yes, the decision and its reasons are right</label>
+        <label><input type="radio" name="r-${i.id}" value="DISAGREE"> No, the system got it wrong</label>
+        <select aria-label="What went wrong" disabled><option value="">what went wrong</option>${Object.entries(d.findings).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>
+        <textarea rows="2" aria-label="Justification" placeholder="Justification (at least 10 characters)"></textarea>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-pri" type="button" data-save>Save assessment</button>
+          <button class="btn" type="button" data-release>Put back in the inbox</button><span class="err" data-err></span></div>
+      </fieldset></div>`).join('')
+    : '<p class="mut" style="margin:0">You have no QC cases. Take one from the inbox.</p>';
+  $('done').innerHTML = done.length ? done.map((i) => `<tr>${cells(i)}<td><span class="badge ${i.review.result === 'AGREE' ? 'b-ok' : 'b-bad'}">${esc(d.results[i.review.result])}</span>
+      <div class="mut" style="font-size:12px">${esc(USERS[i.review.reviewer] || i.review.reviewer)} · ${esc(i.review.created_at)}${i.review.finding ? ' · ' + esc(d.findings[i.review.finding]) : ''}</div>
+      ${i.review.note ? `<div style="font-size:12px">${esc(i.review.note)}</div>` : ''}</td></tr>`).join('')
+    : '<tr><td colspan="7" class="mut">No assessments yet.</td></tr>';
+  document.querySelectorAll('[data-take]').forEach((b) => b.onclick = async () => {
+    try { await post(`/qc/${b.dataset.take}/take`, { reviewer: USER }); $('rev-err').textContent = ''; load(); } catch (e) { $('rev-err').textContent = e.message; }
+  });
+  document.querySelectorAll('.qc-item').forEach((f) => {
+    const id = f.dataset.id, sel = f.querySelector('select'), err = f.querySelector('[data-err]');
+    f.querySelectorAll('input[type=radio]').forEach((r) => r.onchange = () => { sel.disabled = r.value !== 'DISAGREE' || !r.checked; if (sel.disabled) sel.value = ''; });
+    f.querySelector('[data-save]').onclick = async () => {
+      const r = f.querySelector('input[type=radio]:checked');
+      if (!r) { err.textContent = 'Choose yes or no.'; return; }
+      try { await post(`/qc/${id}`, { reviewer: USER, result: r.value, finding: sel.value || null, note: f.querySelector('textarea').value }); load(); }
+      catch (e) { err.textContent = e.message; }
+    };
+    f.querySelector('[data-release]').onclick = async () => {
+      try { await post(`/qc/${id}/release`, { reviewer: USER }); load(); } catch (e) { err.textContent = e.message; }
     };
   });
 }
 
-$('only-open').onchange = render;
+
 $('rate-save').onclick = async () => {
   const r = await fetch('/qc/rate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ user: USER, rate: Number($('rate-in').value) / 100 }) });

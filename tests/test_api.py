@@ -366,10 +366,15 @@ def test_qc_sampling_rate_and_review():
     client.post(f"/client/applications/{dec_id}/submit", json=ident)
     qc = client.get("/qc/data").json()
     assert qc["rate"] == 1.0 and any(i["id"] == dec_id for i in qc["items"])
-    assert client.post(f"/qc/{dec_id}", json={"reviewer": "analyst_1", "result": "AGREE"}).status_code == 403
-    assert client.post(f"/qc/{dec_id}", json={"reviewer": "approver_1", "result": "DISAGREE"}).status_code == 422
-    assert client.post(f"/qc/{dec_id}", json={"reviewer": "approver_1", "result": "AGREE"}).status_code == 200
-    assert client.post(f"/qc/{dec_id}", json={"reviewer": "approver_1", "result": "AGREE"}).status_code == 409
+    ok = {"reviewer": "approver_1", "result": "AGREE", "note": "Rules and score match the data"}
+    assert next(i for i in client.get("/qc/data").json()["items"] if i["id"] == dec_id)["claim"] is None                  # nobody is assigned automatically
+    assert client.post(f"/qc/{dec_id}", json=ok).status_code == 409                     # must be taken first
+    assert client.post(f"/qc/{dec_id}/take", json={"reviewer": "approver_1"}).status_code == 200
+    assert client.post(f"/qc/{dec_id}/take", json={"reviewer": "analyst_1"}).status_code == 409   # held by someone else
+    assert client.post(f"/qc/{dec_id}", json={**ok, "note": "ok"}).status_code == 422             # justification required
+    assert client.post(f"/qc/{dec_id}", json={**ok, "result": "DISAGREE"}).status_code == 422     # needs a finding
+    assert client.post(f"/qc/{dec_id}", json=ok).status_code == 200
+    assert client.post(f"/qc/{dec_id}", json=ok).status_code == 409
     assert client.get("/qc/data").json()["agreement_rate"] == 1.0
     client.post("/qc/rate", json={"user": "approver_1", "rate": 0.05})
 

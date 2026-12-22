@@ -36,6 +36,11 @@ def init_oversight_schema(conn) -> None:
             note TEXT,
             created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS qc_claims (
+            decision_id INTEGER PRIMARY KEY,
+            reviewer TEXT NOT NULL,
+            claimed_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS settings (
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL,
@@ -77,7 +82,7 @@ def add_note(decision_id: int, payload: NoteRequest):
 
 # ---------------------------------------------------------------------------------------------
 # Quality control of automatic decisions
-QC_RESULTS = {"AGREE": "Decision confirmed", "DISAGREE": "Decision should have been different"}
+QC_RESULTS = {"AGREE": "System worked correctly", "DISAGREE": "System got it wrong"}
 QC_FINDINGS = {
     "DATA": "Data or document issue",
     "POLICY": "Policy rule applied incorrectly",
@@ -122,6 +127,7 @@ def qc_list(include_sample: bool = Query(default=True)):
         rate = qc_rate(conn)
         auto = _automatic(conn, include_sample)
         reviews = {r["decision_id"]: dict(r) for r in conn.execute("SELECT * FROM qc_reviews").fetchall()}
+        claims = {r["decision_id"]: dict(r) for r in conn.execute("SELECT * FROM qc_claims").fetchall()}
         setting = conn.execute("SELECT * FROM settings WHERE key = 'qc_sample_rate'").fetchone()
     items = []
     for r in auto:
@@ -133,7 +139,7 @@ def qc_list(include_sample: bool = Query(default=True)):
             "final_decision": r["final_decision"], "status": r["status"], "product_type": r["product_type"],
             "amount": r["amount"], "pd_percent": r["pd_percent"], "segment": pol.get("segment_label"),
             "decisive_code": pol.get("decisive_code"), "is_sample": bool(r["is_sample"]),
-            "review": reviews.get(r["id"]),
+            "review": reviews.get(r["id"]), "claim": None if r["id"] in reviews else claims.get(r["id"]),
         })
     reviewed = [i for i in items if i["review"]]
     agree = sum(1 for i in reviewed if i["review"]["result"] == "AGREE")
@@ -162,27 +168,72 @@ def qc_set_rate(payload: QcRateRequest):
     return {"rate": payload.rate}
 
 
+class QcClaimRequest(BaseModel):
+    reviewer: str
+
+
+def _qc_case(conn, decision_id: int):
+    row = conn.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone()
+    if not row or row["decided_by"] != "ENGINE":
+        raise HTTPException(status_code=404, detail="Only automatic (engine) decisions are quality-controlled.")
+    if not in_qc_sample(decision_id, qc_rate(conn)):
+        raise HTTPException(status_code=409, detail="Application is not in the current QC sample.")
+    if conn.execute("SELECT 1 FROM qc_reviews WHERE decision_id = ?", (decision_id,)).fetchone():
+        raise HTTPException(status_code=409, detail="Already reviewed.")
+    return row
+
+
+@router.post("/qc/{decision_id}/take", tags=["quality control"])
+def qc_take(decision_id: int, payload: QcClaimRequest):
+    """QC cases are never assigned automatically: a reviewer takes one from the QC inbox."""
+    if payload.reviewer not in C.USERS:
+        raise HTTPException(status_code=403, detail="Unknown user.")
+    with get_conn() as conn:
+        _qc_case(conn, decision_id)
+        held = conn.execute("SELECT reviewer FROM qc_claims WHERE decision_id = ?", (decision_id,)).fetchone()
+        if held and held["reviewer"] != payload.reviewer:
+            raise HTTPException(status_code=409, detail=f"Already taken by {held['reviewer']}.")
+        if not held:
+            conn.execute("INSERT INTO qc_claims VALUES (?, ?, ?)", (decision_id, payload.reviewer, now_utc()))
+            audit(conn, payload.reviewer, "QC", "QC_TAKEN", decision_id)
+            conn.commit()
+    return {"decision_id": decision_id, "reviewer": payload.reviewer}
+
+
+@router.post("/qc/{decision_id}/release", tags=["quality control"])
+def qc_release(decision_id: int, payload: QcClaimRequest):
+    with get_conn() as conn:
+        held = conn.execute("SELECT reviewer FROM qc_claims WHERE decision_id = ?", (decision_id,)).fetchone()
+        if not held or held["reviewer"] != payload.reviewer:
+            raise HTTPException(status_code=409, detail="You do not hold this QC case.")
+        conn.execute("DELETE FROM qc_claims WHERE decision_id = ?", (decision_id,))
+        audit(conn, payload.reviewer, "QC", "QC_RELEASED", decision_id)
+        conn.commit()
+    return {"decision_id": decision_id, "released": True}
+
+
 @router.post("/qc/{decision_id}", tags=["quality control"])
 def qc_review(decision_id: int, payload: QcReviewRequest):
+    """Assessment of the engine's work: did the system decide correctly? Always with a justification."""
     result = payload.result.upper()
     if result not in QC_RESULTS:
-        raise HTTPException(status_code=422, detail="result must be AGREE or DISAGREE")
-    if C.USERS.get(payload.reviewer, 0) < 2:
-        raise HTTPException(status_code=403, detail="QC reviews are done by the approver.")
+        raise HTTPException(status_code=422, detail="result must be AGREE (system correct) or DISAGREE (system wrong)")
+    if payload.reviewer not in C.USERS:
+        raise HTTPException(status_code=403, detail="Unknown user.")
     finding = (payload.finding or "").upper() or None
-    if result == "DISAGREE" and (finding not in QC_FINDINGS or len(payload.note.strip()) < 10):
-        raise HTTPException(status_code=422, detail="DISAGREE needs a finding category and a note of at least 10 characters.")
+    if len(payload.note.strip()) < 10:
+        raise HTTPException(status_code=422, detail="Give a justification of at least 10 characters.")
+    if result == "DISAGREE" and finding not in QC_FINDINGS:
+        raise HTTPException(status_code=422, detail="Say what the system got wrong (finding category).")
     with get_conn() as conn:
-        row = conn.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone()
-        if not row or row["decided_by"] != "ENGINE":
-            raise HTTPException(status_code=404, detail="Only automatic (engine) decisions are quality-controlled.")
-        if not in_qc_sample(decision_id, qc_rate(conn)):
-            raise HTTPException(status_code=409, detail="Application is not in the current QC sample.")
-        if conn.execute("SELECT 1 FROM qc_reviews WHERE decision_id = ?", (decision_id,)).fetchone():
-            raise HTTPException(status_code=409, detail="Already reviewed.")
+        _qc_case(conn, decision_id)
+        held = conn.execute("SELECT reviewer FROM qc_claims WHERE decision_id = ?", (decision_id,)).fetchone()
+        if not held or held["reviewer"] != payload.reviewer:
+            raise HTTPException(status_code=409, detail="Take the case from the QC inbox first.")
         conn.execute("INSERT INTO qc_reviews VALUES (?, ?, ?, ?, ?, ?)",
                      (decision_id, payload.reviewer, result, finding if result == "DISAGREE" else None,
                       payload.note.strip() or None, now_utc()))
+        conn.execute("DELETE FROM qc_claims WHERE decision_id = ?", (decision_id,))
         audit(conn, payload.reviewer, "QC", "QC_REVIEWED", decision_id, result=result, finding=finding)
         conn.commit()
     return {"decision_id": decision_id, "result": result}
