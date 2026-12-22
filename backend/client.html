@@ -767,6 +767,9 @@ function samplePdf(title) {
 }
 $('b-sampledocs').onclick = async () => {
   $('e-docs').textContent = '';
+  const btn = $('b-sampledocs');
+  if (btn.disabled) return;
+  btn.disabled = true;   // a double click must not upload every document twice (uploads cannot be deleted)
   try {
     const q = new URLSearchParams({ pesel: cur.pesel, id_number: cur.id_number });
     const s = await api(`/client/applications/${cur.id}?${q}`);
@@ -775,15 +778,18 @@ $('b-sampledocs').onclick = async () => {
       await upload(t, new File([samplePdf(META.types[t] || t)], t.toLowerCase() + '_sample.pdf', { type: 'application/pdf' }));
     }
     await refresh();
-  } catch (e) { $('e-docs').textContent = e.message; }
+  } catch (e) { $('e-docs').textContent = e.message; btn.disabled = false; }
 };
 
 $('b-submit').onclick = async () => {
   $('e-docs').textContent = '';
+  const btn = $('b-submit');
+  if (btn.disabled) return;
+  btn.disabled = true;
   try {
     await api(`/client/applications/${cur.id}/submit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pesel: cur.pesel, id_number: cur.id_number }) });
     await refresh();
-  } catch (e) { $('e-docs').textContent = e.message; }
+  } catch (e) { $('e-docs').textContent = e.message; btn.disabled = false; }
 };
 
 async function offerAction(action) {
