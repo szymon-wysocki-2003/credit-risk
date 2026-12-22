@@ -1,5 +1,9 @@
 # Credit Risk Decision Engine
 
+![Start page: choose the client portal or the analyst workspace](screenshots/start_page.png)
+
+<sub>Start page at `/` · [mobile view (375 px)](screenshots/start_page_mobile.png)</sub>
+
 End-to-end credit risk scoring and underwriting workflow system built with **XGBoost**, **FastAPI**, **SQLite**, and a zero-dependency **HTML/CSS/Vanilla JS** frontend.
 
 ## Architecture
