@@ -243,6 +243,7 @@ def products():
         "scenarios": {k: v["label"] for k, v in SCENARIOS.items()},
         "scenarios_with_own_loans": [k for k, v in SCENARIOS.items() if v.get("bureau", {}).get("loans")],
         "policy_version": C.POLICY_VERSION,
+        "bank_max_exposure": C.BANK_MAX_EXPOSURE,     # total unsecured debt the bank allows (consolidation screen)
     }
 
 

@@ -435,6 +435,7 @@ The analyst working on the case may change the terms **only downwards**: a lower
 | HS_010 | 1 | Tenure below minimum | RJ_ELIG |
 | HS_011 | 1 | Employer / own business suspended or closed | RJ_ELIG |
 | HS_012 | 1 | Verified income history < 6 months | RJ_ELIG |
+| HS_013 | 1 | Unsecured debt kept ≥ 300,000 PLN (bank maximum; for a consolidation: the debts it does not repay) | RJ_AFF |
 | CP_001–CP_004 | 1 | Cooling-off period | RJ_COOL |
 | CP_005 | 1 | Blacklisted client | RJ_GEN |
 | FR_001–FR_003 | 2 | Document tampering, data mismatch, VPN | RJ_GEN |

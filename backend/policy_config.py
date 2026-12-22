@@ -183,7 +183,7 @@ REASON_MESSAGES = {
 REASON_BY_CODE = {
     "HS_003": "RJ_BIK", "HS_004": "RJ_BIK", "HS_005": "RJ_BIK", "HS_006": "RJ_BIK",
     "HS_007": "RJ_BIG", "RS_003": "RJ_AFF", "RS_001": "RJ_RISK", "RS_002": "RJ_BIK", "RS_004": "RJ_RISK",
-    "HS_001": "RJ_ELIG", "HS_002": "RJ_ELIG", "HS_011": "RJ_ELIG", "HS_012": "RJ_ELIG", "BH_001": "RJ_RISK", "HS_009": "RJ_ELIG", "HS_010": "RJ_ELIG", "PR_001": "RJ_ELIG",
+    "HS_001": "RJ_ELIG", "HS_002": "RJ_ELIG", "HS_011": "RJ_ELIG", "HS_012": "RJ_ELIG", "BH_001": "RJ_RISK", "HS_009": "RJ_ELIG", "HS_013": "RJ_AFF", "HS_010": "RJ_ELIG", "PR_001": "RJ_ELIG",
     "CP_001": "RJ_COOL", "CP_002": "RJ_COOL", "CP_003": "RJ_COOL", "CP_004": "RJ_COOL",
     "RS_005": "RJ_RISK", "RS_006": "RJ_AFF", "HS_008": "RJ_GEN", "FR_001": "RJ_GEN", "FR_002": "RJ_GEN", "FR_003": "RJ_GEN", "CP_005": "RJ_GEN",
     "DQ_005": "RJ_TECH",

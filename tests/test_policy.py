@@ -191,9 +191,40 @@ def test_consolidated_card_leaves_declared_limits_too():
 
 def test_mortgage_counts_in_instalments_not_in_unsecured_exposure():
     mort = [{"id": "L1", "type": "MORTGAGE", "balance": 300000, "instalment": 1500}]
-    cash = [{"id": "L1", "type": "CASH_LOAN", "balance": 300000, "instalment": 1500}]
+    cash = [{"id": "L1", "type": "CASH_LOAN", "balance": 200000, "instalment": 1500}]
     common = {"income.declared_net": 12000, "income.verified_net": 12000}
     m = ev(**common, **{"bureau.loans": mort})["affordability"]
     c = ev(**common, **{"bureau.loans": cash})["affordability"]
     assert m["existing_instalments"] == c["existing_instalments"] == 1500         # DSTI: same burden
     assert m["requested"]["dti"] < c["requested"]["dti"]                          # exposure: mortgage left out
+
+
+def test_unsecured_debt_at_the_bank_maximum_is_rejected_at_once():
+    """300,000 PLN of unsecured debt already (not consolidated): automatic rejection, before any offer."""
+    for bal, outcome in ((300000, "REJECT"), (299000, None)):
+        r = ev(**{"income.declared_net": 40000, "income.verified_net": 40000,
+                  "bureau.loans": [{"id": "L1", "type": "CASH_LOAN", "balance": bal, "instalment": 3000}]})
+        hs = [x for x in r["rules"] if x["code"] == "HS_013"][0]
+        if outcome:
+            assert r["outcome"] == "REJECT" and hs["result"] == "FAIL" and r.get("rejection_code", "HS_013") == "HS_013"
+        else:
+            assert hs["result"] == "PASS"
+    # a mortgage is secured on property: it does not count
+    r = ev(**{"income.declared_net": 40000, "income.verified_net": 40000,
+              "bureau.loans": [{"id": "L1", "type": "MORTGAGE", "balance": 500000, "instalment": 3000}]})
+    assert [x for x in r["rules"] if x["code"] == "HS_013"][0]["result"] == "PASS"
+
+
+def test_consolidation_must_repay_enough_to_stay_under_the_bank_maximum():
+    loans = [{"id": "L1", "type": "CASH_LOAN", "balance": 200000, "instalment": 3000},
+             {"id": "L2", "type": "CASH_LOAN", "balance": 120000, "instalment": 2000}]
+    base = {"income.declared_net": 60000, "income.verified_net": 60000, "product.type": "CONSOLIDATION", "product.term_months": 120}
+    # repaying only L2 keeps 200,000; new loan 120,000 -> 320,000 > 300,000: never granted as asked
+    one = [dict(loans[0]), dict(loans[1], consolidate=True)]
+    r = ev(**base, **{"product.amount": 120000, "bureau.loans": one})
+    assert r["outcome"] == "REJECT" or (r.get("affordability", {}).get("offer", {}).get("amount", 0) + 200000 <= 300000)
+    # repaying both: 320,000 kept 0 -> new loan 250,000 max... all kept debt gone, exposure = the new loan
+    both = [dict(l, consolidate=True) for l in loans]
+    r = ev(**base, **{"product.amount": 250000, "bureau.loans": both})
+    assert [x for x in r["rules"] if x["code"] == "HS_013"][0]["result"] == "PASS"
+    assert r["affordability"]["requested"]["exposure_after"] <= 300000

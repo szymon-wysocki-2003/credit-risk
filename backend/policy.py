@@ -532,6 +532,32 @@ def _pct(x: Optional[float]) -> str:
     return "n/a" if x is None else f"{x * 100:.2f} %"
 
 
+def unsecured_exposure(d) -> float:
+    """Unsecured debt the client keeps: bureau loans (not mortgages, not those a consolidation repays) plus credit
+    limits (the higher of bureau and declaration; cards / overdrafts closed by a consolidation leave)."""
+    b, a = d.get("bureau", {}), d.get("applicant", {})
+    consolidating = d.get("product", {}).get("type") == "CONSOLIDATION"
+    loans = b.get("loans", []) or []
+    keep = [l for l in loans if not (consolidating and l.get("consolidate"))]
+    limits = b.get("revolving_limits", []) or []
+    closed = sum(float(l.get("limit") or 0) for l in loans if consolidating and l.get("consolidate") and l.get("revolving_closed"))
+    decl_limits = max(0.0, float(a.get("declared_limits") or 0) - closed)
+    return sum(float(l.get("balance", 0)) for l in keep if l.get("type") != "MORTGAGE") + max(sum(limits), decl_limits)
+
+
+def _exposure_stop(d, ctx: Ctx):
+    """The bank never lends above 300,000 PLN total unsecured exposure: a client who already owes that much
+    (and does not consolidate it) is rejected at once."""
+    if not (d.get("bureau", {}).get("available", True)):
+        return
+    exp = unsecured_exposure(d)
+    if exp >= C.BANK_MAX_EXPOSURE - 1e-6:
+        ctx.fail("L1_HARD_STOPS", "HS_013", "Total exposure", f"Unsecured debt kept {exp:,.0f} PLN - at or above the bank maximum "
+                 f"{C.BANK_MAX_EXPOSURE:,} PLN" + (" (consolidate more of it)" if d.get("product", {}).get("type") == "CONSOLIDATION" else ""))
+    else:
+        ctx.add("L1_HARD_STOPS", "HS_013", "Total exposure", "PASS", f"Unsecured debt kept {exp:,.0f} PLN (bank maximum {C.BANK_MAX_EXPOSURE:,})")
+
+
 def _segment(d, ctx: Ctx, on: date) -> Tuple[Optional[str], Dict[str, Any]]:
     L = "L3_RISK_AFFORDABILITY"
     b = d.get("bureau", {})
@@ -629,7 +655,7 @@ def _affordability(d, ctx: Ctx, seg: str) -> Dict[str, Any]:
                     + C.REVOLVING_INSTALMENT_RATE * decl_limits)
     eds = max(eds_bureau, eds_declared)          # the higher of bureau and the client's declaration
     # mortgages are secured on property: their instalment counts in DSTI, the balance not in unsecured exposure
-    existing_exp = sum(float(l.get("balance", 0)) for l in keep if l.get("type") != "MORTGAGE") + max(sum(limits), decl_limits)
+    existing_exp = unsecured_exposure(d)
     children = int(a.get("children", 0))
     rent = float(a.get("rent") or 0) if a.get("housing") == "RENT" else 0.0
     # LC = max(declared costs, 1,500 + 1,100 first child + 300 each next) + rent (rented home)
@@ -742,6 +768,8 @@ def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] 
     _layer0(dossier, ctx, mode, on)
     if ctx.stop is None:
         _layer1(dossier, ctx, on, mode)
+    if ctx.stop is None:
+        _exposure_stop(dossier, ctx)
     if ctx.stop is None:
         _layer2(dossier, ctx, mode)
     if ctx.stop is None:

@@ -481,7 +481,7 @@ $('b-next').onclick = () => {
 $('b-back').onclick = () => { if ($('f-prod').value === 'CONSOLIDATION') { showOnly('sec-cons'); } else { showOnly('sec-new'); } setStage(1); };
 
 // ---- Stage 1c: consolidation (client sees open debts only; served by /client/liabilities) ----------
-let DEBTS = [], CONS_IDS = [], DEBTS_FOR = '', EXTRA = 0;
+let DEBTS = [], CONS_IDS = [], DEBTS_FOR = '', EXTRA = 0, CONS_OVER = false;
 async function openConsolidation(consent) {
   const who = $('f-pesel').value.trim() + '|' + $('f-idn').value.trim().toUpperCase();
   if (who !== DEBTS_FOR && !consent) {          // nothing is queried before the client authorizes it
@@ -534,10 +534,20 @@ function renderDebts() {
   const bal = sel.reduce((s, d) => s + d.balance, 0), inst = sel.reduce((s, d) => s + d.instalment, 0);
   const term = +$('f-term').value, p = PRODUCTS.products.CONSOLIDATION, r = p.apr / 12;
   // loan amount = chosen debts (rounded up to full PLN) + the extra cash the client asks for, within the product limits
-  const base = Math.ceil(bal), maxExtra = Math.max(0, p.max - Math.max(base, p.min));
+  // total unsecured debt after the new loan may not exceed the bank maximum (mortgages are secured and do not count;
+  // a card / limit counts with its whole limit unless it is repaid and closed) - same rule as the engine (HS_013, AF_005)
+  const CAP = PRODUCTS.bank_max_exposure || 300000;
+  const keptRev = DEBTS.filter((d) => d.revolving && !CONS_IDS.includes(d.id)).reduce((s, d) => s + (d.limit || 0), 0);
+  const closedRev = DEBTS.filter((d) => d.revolving && CONS_IDS.includes(d.id)).reduce((s, d) => s + (d.limit || 0), 0);
+  const kept = DEBTS.filter((d) => !d.revolving && d.type !== 'MORTGAGE' && !CONS_IDS.includes(d.id)).reduce((s, d) => s + d.balance, 0)
+    + Math.max(keptRev, Math.max(0, (+$('f-lim-decl').value || 0) - closedRev));
+  const base = Math.ceil(bal), room = CAP - kept;
+  const maxExtra = Math.max(0, Math.min(p.max - Math.max(base, p.min), room - Math.max(base, p.min)));
+  const overCap = sel.length && kept + Math.max(base, p.min) > CAP;
   if (EXTRA > maxExtra) { EXTRA = maxExtra; $('c-extra').value = EXTRA; }
-  $('c-extra').max = maxExtra; $('c-extra').disabled = !sel.length || base > p.max;
-  $('h-extra').textContent = !sel.length ? 'Tick the debts first.' : base > p.max ? '' :
+  $('c-extra').max = maxExtra; $('c-extra').disabled = !sel.length || base > p.max || overCap || maxExtra <= 0;
+  $('h-extra').textContent = !sel.length ? 'Tick the debts first.' : base > p.max || overCap ? '' :
+    maxExtra <= 0 ? `No extra cash: your debts already reach our maximum of ${plnS(CAP)} in total. The loan can only repay them.` :
     `Up to ${plnS(maxExtra)}. The loan repays the chosen debts; this is paid to your account.`;
   let amount = +$('f-amount').value;
   if (sel.length && base <= p.max) {
@@ -553,7 +563,12 @@ function renderDebts() {
     ...(sel.length ? [[newInst <= inst ? 'You pay less each month' : 'You pay more each month', plnS(Math.abs(inst - newInst))]] : [])]
     .map(([l, v]) => `<div><span>${l}</span><span>${v}</span></div>`).join('');
   $('c-warn').innerHTML = sel.length && base > p.max
-    ? `<div class="warnbox">The chosen debts (${plnS(bal)}) are more than the maximum consolidation loan (${plnS(p.max)}). Choose fewer debts.</div>` : '';
+    ? `<div class="warnbox">The chosen debts (${plnS(bal)}) are more than the maximum consolidation loan (${plnS(p.max)}). Choose fewer debts.</div>`
+    : overCap ? `<div class="warnbox">Your other debts (${plnS(kept)}) and this loan would be more than our maximum of ${plnS(CAP)} in total.
+       Tick more of them to repay.</div>`
+    : !sel.length && kept >= CAP ? `<div class="warnbox">Your debts are ${plnS(kept)} in total, at or above our maximum of ${plnS(CAP)}.
+       We can only consolidate them: tick the ones the new loan should repay.</div>` : '';
+  CONS_OVER = overCap || (sel.length && base > p.max);
 }
 $('c-extra').oninput = () => {
   const v = Math.max(0, Math.round((+$('c-extra').value || 0) / 100) * 100);
@@ -563,6 +578,7 @@ $('b-cons-back').onclick = () => { showOnly('sec-new'); setStage(1); };
 $('b-cons-next').onclick = () => {
   const sel = DEBTS.filter((d) => CONS_IDS.includes(d.id));
   if (!sel.length) { $('e-cons-sel').textContent = 'Tick at least one loan to consolidate, or go back and choose a cash loan.'; return; }
+  if (CONS_OVER) { $('e-cons-sel').textContent = 'Tick more debts to repay: the total may not exceed our maximum.'; return; }
   if (sel.reduce((s, d) => s + d.balance, 0) > +$('f-amount').value) { $('e-cons-sel').textContent = 'Raise the loan amount or choose fewer debts: the new loan has to repay all chosen debts.'; return; }
   showOnly('sec-consent'); setStage(2); $('sec-consent').scrollIntoView({ behavior: 'smooth' });
 };
