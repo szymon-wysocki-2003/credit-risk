@@ -765,6 +765,8 @@ def set_analyst_status(payload: AnalystStatusRequest):
     sk = payload.status_key.lower()
     if sk not in VALID_ANALYST_STATUSES:
         raise HTTPException(status_code=422, detail=f"Unknown status: {sk}")
+    if payload.analyst not in C.USERS:
+        raise HTTPException(status_code=403, detail="Unknown user.")
     with get_conn() as conn:
         cur = conn.execute(
             """

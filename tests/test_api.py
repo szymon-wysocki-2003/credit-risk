@@ -997,3 +997,8 @@ def test_second_approval_needs_the_approver():
     r = client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "someone_else", "action": "APPROVE", "note": "looks fine to me"})
     assert r.status_code == 403
     assert client.get(f"/decisions/{dec_id}").json()["status"] == "AWAITING_SECOND_APPROVAL"
+
+
+def test_status_change_needs_a_known_user():
+    assert client.post("/analyst/status", json={"analyst": "ghost", "status_key": "break"}).status_code == 403
+    assert client.post("/analyst/status", json={"analyst": "analyst_1", "status_key": "break"}).status_code == 200
