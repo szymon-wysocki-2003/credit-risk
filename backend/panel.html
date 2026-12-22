@@ -6,11 +6,6 @@
 <title>Queue · Credit Risk Decision Engine</title>
 <link rel="stylesheet" href="/static/shared.css">
 <style>
-  .status-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-  .st { height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--line); border-radius: 15px; background: none; color: var(--fg); font: inherit; cursor: pointer; }
-  .st.on { border-color: var(--acc); background: var(--sel); font-weight: 600; }
-  .st-time { font-variant-numeric: tabular-nums; color: var(--mut); font-weight: 400; font-size: 12px; }
-  .st.on .st-time { color: var(--fg); }
   .sort { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
   .sort:hover, .sort.on { color: var(--fg); }
   .sort:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; border-radius: 3px; }
@@ -37,11 +32,6 @@
       <button class="btn" type="button" id="btn-sample" title="Creates synthetic applications through the real engine, flagged SAMPLE">Generate 30 sample applications</button>
     </div>
     <main class="page-body">
-      <section class="card">
-        <div class="status-bar"><span class="mut">My status</span><span id="st-btns" class="status-bar"></span>
-          <span class="mut" id="st-note"></span></div>
-        <div class="mut" style="font-size:12px;margin-top:6px" id="st-since"></div>
-      </section>
       <div class="kpis" id="kpis"></div>
       <div class="err" id="err"></div>
 
@@ -72,9 +62,10 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pln = (v) => v == null ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' PLN';
 const PRODUCTS = { CASH_LOAN: 'Cash loan', CONSOLIDATION: 'Consolidation', OVERDRAFT: 'Overdraft', CREDIT_CARD: 'Credit card', INSTALMENT_0: '0 % instalments', BNPL: 'Buy now, pay later' };
-const STATUSES = [['avail', 'Available', '#16a34a'], ['break', 'Break', '#d97706'], ['meet', 'Meeting', '#2563eb'], ['train', 'Training', '#7c3aed'], ['admin', 'Admin tasks', '#6b7280']];
 const STATUS_TXT = { IN_REVIEW: 'In review', WAITING_FOR_ADDITIONAL_DOCUMENTS: 'Waiting for client documents' };
-let items = [], myStatus = 'avail', filter = 'ALL', statusEvents = [];
+let items = [], myStatus = window.CR_STATUS || 'avail', filter = 'ALL';
+// the work status lives in the left menu (nav.js); only an Available analyst may claim
+document.addEventListener('cr-status', (e) => { myStatus = e.detail; if (items.length) render(); });
 // column sorting: first click = highest to lowest, second click = lowest to highest
 const SORT = { mine: null, pool: null };            // { k, dir } ; null = default order
 const STATUS_ORDER = ['IN_REVIEW', 'WAITING_FOR_ADDITIONAL_DOCUMENTS', 'NEW', 'AWAITING_SECOND_APPROVAL'];
@@ -99,26 +90,6 @@ function sortHeaders() {
   });
 }
 
-// time in each status during today's working day: sums every switch, the current one grows every second
-const evTime = (e) => new Date(e.created_at.replace(' ', 'T') + 'Z').getTime();
-function statusTotals(now) {
-  const start = new Date(now); start.setHours(0, 0, 0, 0);
-  const today = statusEvents.filter((e) => evTime(e) >= start.getTime());
-  const tot = {};
-  today.forEach((e, i) => {
-    const end = i + 1 < today.length ? evTime(today[i + 1]) : now;
-    tot[e.status_key] = (tot[e.status_key] || 0) + Math.max(0, end - evTime(e));
-  });
-  return { tot, since: today.length ? evTime(today[0]) : null };
-}
-const hms = (ms) => { const t = Math.floor(ms / 1000); return `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
-function tickStatus() {
-  const { tot, since } = statusTotals(Date.now());
-  document.querySelectorAll('[data-st-time]').forEach((el) => { el.textContent = hms(tot[el.dataset.stTime] || 0); });
-  const sinceEl = $('st-since');
-  if (sinceEl) sinceEl.textContent = since ? `Today since ${new Date(since).toTimeString().slice(0, 5)}` : 'Pick a status to start today\'s time';
-}
-setInterval(tickStatus, 1000);
 
 const lvlOf = (d) => d.required_authority || (d.policy || {}).required_authority || 1;
 const time = (t) => t ? localTime(t).slice(5) : '';
@@ -148,16 +119,6 @@ const caseCell = (d) => `<a class="lnk who" href="/case?id=${d.id}">#${d.id}</a>
 const reqCell = (d) => `${esc(PRODUCTS[d.product_type] || d.product_type || '—')}<div class="sub">${pln(d.amount)} · ${d.term_months || '—'} m</div>`;
 
 function render() {
-  $('st-btns').innerHTML = STATUSES.map(([k, l, c]) => `<button class="st ${k === myStatus ? 'on' : ''}" data-st="${k}" aria-pressed="${k === myStatus}"><span class="dot" style="background:${c}"></span>${l} <span class="st-time" data-st-time="${k}">0:00:00</span></button>`).join('');
-  $('st-note').textContent = myStatus === 'avail' ? 'You can claim cases.' : 'Set yourself to Available to claim cases.';
-  tickStatus();
-  document.querySelectorAll('[data-st]').forEach((b) => b.onclick = async () => {
-    if (b.dataset.st === myStatus && statusTotals(Date.now()).since) return;      // already in this status
-    const r = await fetch('/analyst/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ analyst: ME, status_key: b.dataset.st }) });
-    if (r.ok) statusEvents.push(await r.json());
-    myStatus = b.dataset.st; render();
-    document.querySelector(`[data-st="${myStatus}"]`)?.focus();
-  });
 
   $('pool-h').textContent = IS_APPROVER ? 'For my approval and waiting cases' : 'Waiting for an analyst';
   $('mine-ico').innerHTML = ICON('file'); $('pool-ico').innerHTML = ICON('inbox');
@@ -210,7 +171,7 @@ async function claim(url) {
 
 async function load() {
   const [d, s] = await Promise.all([window.fetchCases(), fetch(`/analyst/status?analyst=${ME}`).then((r) => r.json())]);
-  items = d; myStatus = s.current || 'avail'; statusEvents = s.events || [];
+  items = d; myStatus = s.current || 'avail';
   render();
 }
 

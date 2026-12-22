@@ -81,12 +81,15 @@
   if (!nav) return;
   const path = location.pathname === '/' ? '/case' : location.pathname;
   nav.innerHTML = `
-    <div class="nav-brand">Credit Risk<br><span class="mut">Decision Engine</span></div>
+    <div class="nav-top"><div class="nav-brand">Credit Risk<br><span class="mut">Decision Engine</span></div>
+      <div class="nav-online" title="Time logged in today: all statuses added together, from your first status of the day"><span>Logged in</span><b id="nav-online">0:00:00</b></div></div>
     <a href="/" class="nav-home" title="Back to the start page (client or analyst)">${window.ICON('home')}<span>Home</span></a>
     <nav class="nav-links" aria-label="Main">
       ${LINKS.map(([href, label, hint, ic]) => `<a href="${href}" class="${path === href ? 'on' : ''}" ${path === href ? 'aria-current="page"' : ''}>
         ${window.ICON(ic)}<span><span>${label}</span><small>${hint}</small></span></a>`).join('')}
     </nav>
+    <section class="nav-status" aria-label="My status"><div class="nav-status-h">My status</div>
+      <div id="nav-st"></div><div class="nav-status-note" id="nav-st-note"></div></section>
     <div class="nav-foot">
       <label>Signed in as<select id="nav-user">${Object.entries(USERS).map(([k, v]) => `<option value="${k}" ${k === user ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <label>Theme<select id="nav-theme">${['light', 'gray', 'dark'].map((t) => `<option value="${t}" ${t === theme ? 'selected' : ''}>${t[0].toUpperCase() + t.slice(1)}</option>`).join('')}</select></label>
@@ -97,6 +100,52 @@
     try { localStorage.setItem('cr-theme', e.target.value); } catch (x) {}
     if (app) app.dataset.theme = e.target.value;
   };
+
+  // Work status (Available, Break, ...) with today's time in each, on every staff page.
+  // Pages that depend on it (the queue: only an Available analyst may claim) listen to 'cr-status'.
+  const STATUSES = [['avail', 'Available', '#16a34a'], ['break', 'Break', '#d97706'], ['meet', 'Meeting', '#2563eb'], ['train', 'Training', '#7c3aed'], ['admin', 'Admin tasks', '#6b7280']];
+  let current = 'avail', events = [];
+  const evTime = (e) => new Date(e.created_at.replace(' ', 'T') + 'Z').getTime();
+  const hms = (ms) => { const t = Math.floor(ms / 1000); return `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+  function totals(now) {
+    const start = new Date(now); start.setHours(0, 0, 0, 0);
+    const today = events.filter((e) => evTime(e) >= start.getTime());
+    const tot = {};
+    today.forEach((e, i) => {
+      const end = i + 1 < today.length ? evTime(today[i + 1]) : now;
+      tot[e.status_key] = (tot[e.status_key] || 0) + Math.max(0, end - evTime(e));
+    });
+    return { tot, since: today.length ? evTime(today[0]) : null };
+  }
+  function tick() {
+    const { tot, since } = totals(Date.now());
+    document.querySelectorAll('[data-st-time]').forEach((el) => { el.textContent = hms(tot[el.dataset.stTime] || 0); });
+    document.getElementById('nav-online').textContent = hms(Object.values(tot).reduce((a, b) => a + b, 0));
+    document.getElementById('nav-st-note').textContent = !since ? 'Pick a status to start today\'s time.'
+      : (current === 'avail' ? 'You can claim cases.' : 'Set yourself to Available to claim cases.') + ` Today since ${new Date(since).toTimeString().slice(0, 5)}.`;
+  }
+  function draw() {
+    const box = document.getElementById('nav-st');
+    box.innerHTML = STATUSES.map(([k, l, c]) => `<button type="button" class="nav-st ${k === current ? 'on' : ''}" data-st="${k}" aria-pressed="${k === current}">`
+      + `<span class="dot" style="background:${c}"></span><span class="nav-st-l">${l}</span><span class="nav-st-t" data-st-time="${k}">0:00:00</span></button>`).join('');
+    box.querySelectorAll('[data-st]').forEach((b) => b.onclick = async () => {
+      if (b.dataset.st === current && totals(Date.now()).since) return;      // already in this status
+      const r = await window.fetch('/analyst/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ analyst: user, status_key: b.dataset.st }) });
+      if (!r.ok) return;
+      events.push(await r.json());
+      current = b.dataset.st; window.CR_STATUS = current; draw();
+      document.querySelector(`#nav-st [data-st="${current}"]`)?.focus();
+      document.dispatchEvent(new CustomEvent('cr-status', { detail: current }));
+    });
+    tick();
+  }
+  window.CR_STATUS = current;
+  draw();
+  setInterval(tick, 1000);
+  window.fetch(`/analyst/status?analyst=${user}`).then((r) => r.json()).then((s) => {
+    current = s.current || 'avail'; events = s.events || []; window.CR_STATUS = current; draw();
+    document.dispatchEvent(new CustomEvent('cr-status', { detail: current }));
+  }).catch(() => {});
 })();
 
 // Card titles with icons: <h2 class="ctitle" data-ic="chart">Title</h2>

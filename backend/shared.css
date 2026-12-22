@@ -45,7 +45,21 @@ table.t { width: 100%; border-collapse: collapse; }
 /* App shell: left navigation + content */
 .shell { display: flex; align-items: stretch; }
 #nav { flex: 0 0 200px; border-right: 1px solid var(--line); padding: 18px 14px; display: flex; flex-direction: column; gap: 22px;
-       position: sticky; top: 0; height: 100vh; box-sizing: border-box; background: var(--bg); }
+       position: sticky; top: 0; height: 100vh; box-sizing: border-box; background: var(--bg); overflow-y: auto; }
+.nav-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.nav-online { display: flex; flex-direction: column; align-items: flex-end; font-size: 11px; color: var(--mut); line-height: 1.3; }
+.nav-online b { color: var(--fg); font-size: 13px; font-variant-numeric: tabular-nums; }
+.nav-status { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line); padding-top: 12px; }
+.nav-status-h { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--mut); margin-bottom: 2px; }
+#nav-st { display: flex; flex-direction: column; gap: 3px; }
+.nav-st { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--fg); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.nav-st:hover { background: var(--sel); }
+.nav-st.on { border-color: var(--acc); background: var(--sel); font-weight: 600; }
+.nav-st .dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
+.nav-st-l { flex: 1 1 auto; }
+.nav-st-t { font-variant-numeric: tabular-nums; font-size: 11px; color: var(--mut); font-weight: 400; }
+.nav-st.on .nav-st-t { color: var(--fg); }
+.nav-status-note { font-size: 11px; color: var(--mut); line-height: 1.35; }
 .nav-brand { font-weight: 600; font-size: 15px; line-height: 1.25; }
 .nav-brand .mut { font-weight: 400; font-size: 12px; }
 .nav-home { display: inline-flex; align-items: center; gap: 6px; margin: 10px 0 4px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 4px; color: var(--fg); text-decoration: none; font-size: 13px; width: fit-content; }
@@ -68,6 +82,8 @@ table.t { width: 100%; border-collapse: collapse; }
   .nav-links { flex-direction: row; flex-wrap: wrap; }
   .nav-links a small, .nav-brand .mut { display: none; }
   .nav-foot { flex-direction: row; flex-wrap: wrap; }
+  #nav-st { flex-direction: row; flex-wrap: wrap; }
+  .nav-st { width: auto; border-color: var(--line); }
   .page-head, .page-body { padding-left: 14px; padding-right: 14px; }
 }
 
