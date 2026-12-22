@@ -703,6 +703,7 @@ $('b-rejc').onclick = () => {
   $('e-cons').textContent = 'Consents rejected. Without them we cannot assess the application - nothing was checked and no application was created. You can go back and authorize them at any time.';
 };
 $('b-auth').onclick = async () => {
+  if ($('b-auth').disabled) return;
   $('e-cons').textContent = '';
   const consents = {};
   PRODUCTS.consents.forEach((c) => { consents[c] = true; });
@@ -725,12 +726,14 @@ $('b-auth').onclick = async () => {
     consolidate_ids: $('f-prod').value === 'CONSOLIDATION' ? CONS_IDS : null,
     scenario: $('f-scn').value || null, is_sample: generated
   };
+  $('b-auth').disabled = true;   // a double click sends one application
   try {
     const res = await api('/client/applications', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     cur = { id: res.decision_id, pesel: body.pesel, id_number: body.id_number };
     $('chat-role').value = body.channel;
     await refresh();
   } catch (e) { $('e-cons').textContent = e.message; }
+  finally { $('b-auth').disabled = false; }
 };
 
 $('b-resume').onclick = async () => {
