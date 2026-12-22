@@ -651,3 +651,10 @@ def test_scenario_amount_never_below_consolidated_debts(monkeypatch):
     with get_conn() as conn:
         amount = conn.execute("SELECT amount FROM decisions WHERE id = ?", (r.json()["decision_id"],)).fetchone()["amount"]
     assert amount >= owed
+
+
+def test_staff_summary_uses_scenario_loans_when_the_scenario_brings_its_own():
+    r, _ = new_app(scenario="CONSOLIDATION", product_type="CONSOLIDATION", amount=30_000, term_months=84, declared_net=9000)
+    assert r.status_code == 200, r.text
+    cons = client.get(f"/decisions/{r.json()['decision_id']}/liabilities", headers={"X-User": "analyst_1"}).json()["consolidation"]
+    assert cons["scenario_override"] and cons["chosen"] == 2 and cons["balance"] == 27_000 and cons["instalment"] == 1_170
