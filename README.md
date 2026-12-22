@@ -21,6 +21,12 @@ End-to-end credit risk scoring and underwriting workflow system built with **XGB
 
 - **Liabilities (test data)** `backend/liabilities.py`: fictional loans, cards and limits generated per PESEL (rules in [DANE.md](DANE.md)) feed the engine, the client's consolidation screen (`POST /client/liabilities`, open debts only, BIK consent required) and the staff-only 5-year credit history in the case (`GET /decisions/{id}/liabilities`, header `X-User`).
 
+## Screenshots (test data)
+
+| Client: choose debts to consolidate | Staff: liabilities with consolidation marks | Staff: 5-year credit history |
+|---|---|---|
+| ![client](screenshots/v6/client_consolidation.png) | ![liabilities](screenshots/v6/case_liabilities.png) | ![history](screenshots/v6/case_credit_history.png) |
+
 ## Application lifecycle
 
 ```
