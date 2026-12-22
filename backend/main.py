@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import xgboost as xgb
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -47,6 +48,23 @@ async def no_cache_pages(request, call_next):
     if ct.startswith("text/html") or request.url.path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-cache"
     return response
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request, exc: RequestValidationError):
+    """Same 422 as FastAPI's default, but an input such as Infinity / NaN is echoed as text (JSON cannot carry it)."""
+    from fastapi.encoders import jsonable_encoder
+    from fastapi.responses import JSONResponse
+
+    def safe(v):
+        if isinstance(v, float) and (v != v or v in (float("inf"), float("-inf"))):
+            return str(v)
+        if isinstance(v, dict):
+            return {k: safe(x) for k, x in v.items()}
+        if isinstance(v, (list, tuple)):
+            return [safe(x) for x in v]
+        return v
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(safe(exc.errors()))})
+
 
 STAFF_PREFIXES = ("/decisions", "/qc/", "/dashboard/data", "/analyst/", "/documents/", "/admin/", "/client-lists", "/clients/")
 

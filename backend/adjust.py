@@ -9,7 +9,7 @@ import json
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from backend import policy_config as C
 from backend.db import audit, get_conn
@@ -19,6 +19,7 @@ router = APIRouter(tags=["analyst"])
 
 
 class AdjustRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)   # Infinity / NaN from a script never reach the engine
     analyst: str = Field(..., min_length=1, max_length=64)
     amount: float = Field(..., gt=0)
     term_months: int = Field(..., gt=0)

@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from backend import policy_config as C
 from backend.db import audit, get_conn, now_utc
@@ -32,6 +32,7 @@ FULL_STATUS = {"APPROVE": "DECIDED", "COUNTER_OFFER": "OFFER_PENDING", "MANUAL_R
 
 
 class ApplicationRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)   # Infinity / NaN from a script never reach the engine
     first_name: str = Field(..., min_length=1, max_length=64)
     last_name: str = Field(..., min_length=1, max_length=64)
     pesel: str = Field(..., min_length=11, max_length=11)

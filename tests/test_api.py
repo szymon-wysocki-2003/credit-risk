@@ -946,3 +946,18 @@ def test_marital_status_is_stored_and_validated():
     r, _ = new_app(scenario=None, marital_status="ENGAGED")
     assert r.status_code == 422
     assert "WIDOWED" in client.get("/products").json()["marital_statuses"]
+
+
+def test_non_finite_numbers_are_rejected():
+    """JSON from a script may carry Infinity / NaN: they must never reach the policy engine."""
+    for field, value in [("declared_net", "Infinity"), ("amount", "Infinity"), ("household_cost", "NaN"), ("rent", "Infinity")]:
+        ident = young_identity()
+        body = {**ident, "email": "a@example.com", "phone": "500600700", "product_type": "CASH_LOAN", "amount": 10000,
+                "term_months": 36, "income_source": "UOP", "declared_net": 6000, "employer_name": "X Sp. z o.o.",
+                "employer_nip": "5260250995", "housing": "RENT", "rent": 1200, "declared_instalments": 0, "declared_limits": 0,
+                "household_cost": 1500, "tenure_months": 24, "consents": CONSENTS}
+        raw = json.dumps(body).replace(f'"{field}": {json.dumps(body[field])}', f'"{field}": {value}')
+        r = client.post("/client/applications", content=raw, headers={"Content-Type": "application/json"})
+        assert r.status_code == 422, (field, r.status_code, r.text[:200])
+    raw = '{"user": "approver_1", "rate": NaN}'
+    assert client.post("/qc/rate", content=raw, headers={"Content-Type": "application/json"}).status_code == 422

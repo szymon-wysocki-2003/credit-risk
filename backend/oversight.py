@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Dict, Optional
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from backend import policy_config as C
 from backend.db import audit, get_conn, now_utc
@@ -110,6 +110,7 @@ def _automatic(conn, include_sample: bool):
 
 
 class QcRateRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)   # Infinity / NaN from a script never reach the engine
     user: str
     rate: float = Field(..., ge=0, le=1)
 
