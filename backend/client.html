@@ -258,6 +258,7 @@
         <div class="est"><div class="mut">Chosen to repay</div><div class="big" id="c-sum">0 PLN</div>
           <div class="mut" id="c-inst"></div></div>
         <div class="sumrows" id="c-rows"></div>
+        <p class="mut" style="font-size:12px;margin:8px 0 0">A lower instalment over a longer term can mean more interest in total. The total cost is shown before you sign.</p>
         <div id="c-warn"></div>
       </div>
     </div>
@@ -530,7 +531,8 @@ function renderDebts() {
   $('c-inst').textContent = sel.length ? `${sel.length} chosen · instalments now ${plnS(inst)} a month` : 'Nothing chosen yet';
   $('c-rows').innerHTML = [['Amount to repay', plnS(bal)], ['Their monthly instalments', plnS(inst)],
     ['New loan', `${plnS(amount)} for ${term} months`], ...(bal < amount ? [['Extra cash for you', plnS(amount - bal)]] : []),
-    ['New monthly instalment', `<b>${plnS(newInst)}</b>`]]
+    ['New monthly instalment', `<b>${plnS(newInst)}</b>`],
+    ...(sel.length ? [[newInst <= inst ? 'You pay less each month' : 'You pay more each month', plnS(Math.abs(inst - newInst))]] : [])]
     .map(([l, v]) => `<div><span>${l}</span><span>${v}</span></div>`).join('');
   const need = Math.ceil(bal / 1000) * 1000;
   $('c-warn').innerHTML = sel.length && bal > amount
