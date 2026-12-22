@@ -66,6 +66,16 @@ async def validation_error(request, exc: RequestValidationError):
     return JSONResponse(status_code=422, content={"detail": jsonable_encoder(safe(exc.errors()))})
 
 
+
+@app.exception_handler(OverflowError)
+async def id_out_of_range(request, exc: OverflowError):
+    """An id above SQLite's 64-bit integer range cannot exist: answer 404 like any unknown id, not 500."""
+    if "SQLite INTEGER" not in str(exc):
+        raise exc
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=404, content={"detail": "Not found."})
+
+
 STAFF_PREFIXES = ("/decisions", "/qc/", "/dashboard/data", "/analyst/", "/documents/", "/admin/", "/client-lists", "/clients/")
 
 

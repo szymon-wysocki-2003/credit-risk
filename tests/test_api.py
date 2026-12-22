@@ -1034,3 +1034,11 @@ def test_document_review_needs_a_known_user():
     doc = client.get(f"/decisions/{dec_id}/documents").json()["documents"][0]
     assert client.post(f"/documents/{doc['id']}/review", json={"analyst": "ghost", "status": "VERIFIED"}).status_code == 403
     assert client.post(f"/documents/{doc['id']}/review", json={"analyst": "analyst_1", "status": "VERIFIED"}).status_code == 200
+
+
+def test_id_too_large_for_the_database_is_not_found():
+    big = 10 ** 20
+    assert client.get(f"/decisions/{big}").status_code == 404
+    assert client.get(f"/decisions/{big}/documents").status_code == 404
+    assert client.get(f"/documents/{big}/file").status_code == 404
+    assert client.get(f"/client/applications/{big}", params={"pesel": "44051401458", "id_number": "ABA300000"}).status_code == 404
