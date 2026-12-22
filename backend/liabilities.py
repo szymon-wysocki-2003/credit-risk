@@ -19,11 +19,11 @@ REVOLVING_RATE = 0.05          # monthly burden of a card / overdraft = 5 % of t
 
 TYPES = {
     #               label                  amount range (step)        term (months)        APR
-    "CASH_LOAN": ("Cash loan",            (5_000, 60_000, 1_000),     (24, 96, 12),        (0.10, 0.17)),
+    "CASH_LOAN": ("Cash loan",            (5_000, 60_000, 1_000),     (24, 96, 12),        (0.095, 0.144)),
     "CAR_LOAN":  ("Car loan",             (20_000, 120_000, 5_000),   (36, 84, 12),        (0.08, 0.12)),
     "MORTGAGE":  ("Mortgage",             (150_000, 600_000, 10_000), (240, 360, 60),      (0.065, 0.085)),
-    "CREDIT_CARD": ("Credit card",        (2_000, 20_000, 1_000),     None,                (0.18, 0.18)),
-    "OVERDRAFT": ("Overdraft (account limit)", (1_000, 10_000, 500),  None,                (0.15, 0.18)),
+    "CREDIT_CARD": ("Credit card",        (2_000, 20_000, 1_000),     None,                (0.144, 0.144)),
+    "OVERDRAFT": ("Overdraft (account limit)", (1_000, 10_000, 500),  None,                (0.12, 0.144)),
 }
 REVOLVING = ("CREDIT_CARD", "OVERDRAFT")
 LENDERS = ["Test Bank A", "Test Bank B", "Test Bank C", "Test Auto Finance", "Test Mortgage Bank"]

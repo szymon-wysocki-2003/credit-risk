@@ -271,6 +271,16 @@ Existing card and overdraft limits always count in EDS at 5 % of the limit.
 
 For **consolidation**, debts being repaid are removed from EDS and ED.
 
+**Consolidation choice (client portal, stage 1).** The client sees their open liabilities from the bureau report — type, remaining amount, instalment, remaining term — and ticks the ones the new loan repays; they never see the payment history, delays or the score. Rules, enforced by the API:
+- at least one debt; only debts of this client; a **mortgage cannot be consolidated** (secured on property);
+- the loan amount must cover the chosen balances (the rest is extra cash for the client);
+- a chosen card / overdraft is repaid and **closed**: its limit leaves EDS and exposure;
+- the analyst may cut the amount (4.3b) but never below the chosen balances.
+
+**Mortgages** count in EDS (instalment) but not in the unsecured exposure (ED / DTI), because they are secured on property.
+
+**Credit history view (staff only).** The case shows every credit of the last 5 years, including repaid ones, the payments month by month and every delay. Served only to risk analysts / approvers; the client endpoint returns open debts only (tested).
+
 | Ratio | Formula | Limit | Code |
 |---|---|---|---|
 | **Payment capacity** | PC = NI_adj − LC − EDS | informational (shown to analyst) | — |

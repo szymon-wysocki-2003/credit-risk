@@ -12,11 +12,13 @@ portal, in the analyst case view and in the policy engine. Every API response ca
 
 | Type | Amount (step) | Term | APR |
 |---|---|---|---|
-| Cash loan | 5,000–60,000 (1,000) | 24–96 m (12) | 10–17 % |
+| Cash loan | 5,000–60,000 (1,000) | 24–96 m (12) | 9.5–14.4 % |
 | Car loan | 20,000–120,000 (5,000) | 36–84 m (12) | 8–12 % |
 | Mortgage | 150,000–600,000 (10,000) | 240–360 m (60) | 6.5–8.5 % |
-| Credit card | limit 2,000–20,000 | renewable | 18 % |
-| Overdraft | limit 1,000–10,000 (500) | renewable | 15–18 % |
+| Credit card | limit 2,000–20,000 | renewable | 14.4 % |
+| Overdraft | limit 1,000–10,000 (500) | renewable | 12–14.4 % |
+
+All rates stay within the statutory maximum (14.5 %, Policy Appendix E).
 
 ## Instalment loans
 - Opened 2 … min(term + 30, 120) months ago → some are already repaid (shown as CLOSED if closed in the last 5 years).
