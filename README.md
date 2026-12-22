@@ -75,4 +75,4 @@ The sandbox uses synthetic identities only: `GET /identity/generate` returns a c
 .venv\Scripts\python -m pytest -q
 ```
 
-Tests run against a temporary database and upload folder (`CRDE_DB_PATH`, `CRDE_UPLOAD_DIR`).
+Tests run against a temporary database and upload folder (`CRDE_DB_PATH`, `CRDE_UPLOAD_DIR`). `tests/test_liabilities.py` checks the fictional data rules on hundreds of clients (annuity, balance = payment history, no credit before 18, mortgage ages); `tests/test_api.py` proves the client API never returns history, delays or bureau data and that the staff history needs a staff user.
