@@ -46,6 +46,7 @@
 </div>
 <script src="/static/nav.js"></script>
 <script>
+const PRODUCTS = { CASH_LOAN: 'Cash loan', CONSOLIDATION: 'Consolidation', OVERDRAFT: 'Overdraft', CREDIT_CARD: 'Credit card', INSTALMENT_0: '0 % instalments', BNPL: 'Buy now, pay later' };
 const USERS = { analyst_1: 'Analyst', approver_1: 'Approver' };
 const LEVEL = { analyst_1: 1, approver_1: 2 };
 let USER = window.CR_USER;
@@ -78,7 +79,7 @@ function render() {
   $('body').innerHTML = items.length ? items.map((i) => `<tr>
     <td><a class="lnk" href="/case?id=${i.id}">#${i.id}</a>${i.is_sample ? ' <span class="badge b-w">SAMPLE</span>' : ''}<div class="mut" style="font-size:12px">${esc(i.decided_at || i.created_at)}</div></td>
     <td><span class="badge ${i.final_decision === 'APPROVE' ? 'b-ok' : 'b-bad'}">${i.final_decision === 'APPROVE' ? 'STP approval' : 'Automatic rejection'}</span></td>
-    <td>${esc(i.product_type)}</td><td class="num">${pln(i.amount)}</td><td class="num">${i.pd_percent == null ? '—' : i.pd_percent.toFixed(2) + ' %'}</td>
+    <td>${esc(PRODUCTS[i.product_type] || i.product_type)}</td><td class="num" style="white-space:nowrap">${pln(i.amount)}</td><td class="num" style="white-space:nowrap">${i.pd_percent == null ? '—' : i.pd_percent.toFixed(2) + ' %'}</td>
     <td>${esc(i.segment || '—')}<div class="mut" style="font-size:12px">${esc(i.decisive_code || '')}</div></td>
     <td>${i.review ? `<span class="badge ${i.review.result === 'AGREE' ? 'b-ok' : 'b-bad'}">${esc(d.results[i.review.result])}</span>
         <div class="mut" style="font-size:12px">${esc(i.review.reviewer)} · ${esc(i.review.created_at)}${i.review.finding ? ' · ' + esc(d.findings[i.review.finding]) : ''}${i.review.note ? '<br>' + esc(i.review.note) : ''}</div>`
