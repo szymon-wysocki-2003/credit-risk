@@ -63,9 +63,11 @@ All rates stay within the statutory maximum (14.5 %, Policy Appendix E).
 - Sandbox scenarios that define their own bureau loans (e.g. `CONSOLIDATION`) override the generated data in the engine. Scenarios that only clear the loans (e.g. `AFFORDABILITY_TIGHT`) keep the debts a consolidation repays.
 
 ## Sample applications (queue button / `POST /admin/sample-data`)
-- Risk of an ordinary applicant (portal without a scenario, and most of a large sample batch): model band drawn from
-  `ABBBCCDDDEE` (A < 2.5 %, B 2.5-4 %, C 4-5.5 %, D 5.5-7 %, E 7-10 % PD). Measured on 360 samples: 31 % of the cases
-  in the queue have PD above 5 %, 16 % above 7 % (before: 18 % / 4 %).
+- Risk of an ordinary applicant (portal without a scenario): model band drawn from `ABBBCCDDDEE`
+  (A < 2.5 %, B 2.5-4 %, C 4-5.5 %, D 5.5-7 %, E 7-10 % PD).
+- A batch from the queue button (30) is two thirds sandbox scenarios and one third ordinary applicants; a large batch
+  covers every scenario once and fills the rest mostly with ordinary applicants. Measured on 12 button batches: 37 % of
+  the cases in the queue have PD above 5 %, 12 % above 7 % (before: 15 % / 6 %).
 - Income of a sample client is at least `current debt service / 0.35` (people got their loans because they could pay them).
 - Declared instalments / limits = the generated ones (the client declares what they really pay).
 - ~35 % of sample cash loans whose client has consolidable debts become consolidations: 1..n debts chosen, amount =

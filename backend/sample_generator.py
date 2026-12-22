@@ -174,7 +174,11 @@ def generate_sample_data(payload: GenerateRequest):
     """Generate synthetic applications covering every policy scenario (marked SAMPLE)."""
     rng = random.Random(payload.seed)
     names = list(SCENARIOS)
-    plan = (names * (payload.count // len(names) + 1))[: payload.count] if payload.count >= len(names) else rng.sample(names, payload.count)
+    if payload.count >= len(names):
+        plan = list(names)
+    else:   # a small batch: two thirds sandbox scenarios, one third ordinary applicants (risk band like in the portal)
+        plan = rng.sample(names, payload.count - payload.count // 3) + [None] * (payload.count // 3)
+        rng.shuffle(plan)
     # extra weight for the most common real-life outcomes when generating many
     if payload.count > len(names):
         plan = names + [rng.choice([None] * 10 + ["CLEAN_STANDARD", "CLEAN_PRIME", "AFFORDABILITY_TIGHT",
