@@ -230,9 +230,18 @@ def _detect_type(head: bytes):
 
 
 @router.get("/identity/generate", tags=["sandbox"])
-def identity_generate():
-    """Sandbox-only generator of checksum-valid synthetic PESEL + ID card number."""
-    return generate_identity()
+def identity_generate(with_debts: bool = False):
+    """Sandbox-only generator of checksum-valid synthetic PESEL + ID card number.
+    with_debts=true: a client who has something to consolidate (demo of the consolidation loan)."""
+    ident = generate_identity()
+    if with_debts:
+        from backend import liabilities as _L
+        from backend.identity import generate_pesel
+        for _ in range(500):
+            if any(_L._consolidable(x) for x in _L.open_debts(_L.generate(ident["pesel"]))):
+                break
+            ident["pesel"] = generate_pesel(min_age=25, max_age=60)
+    return ident
 
 
 @router.get("/document-types", tags=["documents"])

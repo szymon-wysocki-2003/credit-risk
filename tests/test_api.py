@@ -597,3 +597,11 @@ def test_random_consolidations_never_crash_or_offer_below_debts():
         offer = (_json.loads(row["policy_json"] or "{}").get("affordability") or {}).get("offer") or {}
         assert row["amount"] >= owed - 0.01
         assert offer.get("amount", owed) >= owed - 0.01
+
+
+def test_demo_identity_for_consolidation_has_debts():
+    from backend import liabilities
+    for _ in range(10):
+        g = client.get("/identity/generate?with_debts=true").json()
+        assert validate_pesel(g["pesel"])
+        assert any(liabilities._consolidable(x) for x in liabilities.open_debts(liabilities.generate(g["pesel"])))

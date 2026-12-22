@@ -438,7 +438,7 @@ async function loadMeta() {
 
 
 $('b-gen').onclick = async () => {
-  const g = await api('/identity/generate');
+  const g = await api('/identity/generate' + ($('f-prod').value === 'CONSOLIDATION' ? '?with_debts=true' : ''));
   const r = (a, b) => Math.round(a + Math.random() * (b - a));
   $('f-first').value = g.first_name; $('f-last').value = g.last_name;
   $('f-pesel').value = g.pesel; $('f-idn').value = g.id_number;
