@@ -883,13 +883,15 @@ $('o-dec').onclick = () => offerAction('DECLINE');
 
 $('chat-send').onclick = async () => {
   const body = $('chat-in').value.trim();
-  if (!body || !cur) return;
+  if (!body || !cur || $('chat-send').disabled) return;
+  $('chat-send').disabled = true;   // a double click must not send the message twice
   try {
     await api(`/client/applications/${cur.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ pesel: cur.pesel, id_number: cur.id_number, sender_role: $('chat-role').value, body }) });
     $('chat-in').value = '';
     await loadChat();
   } catch (e) { $('e-docs').textContent = e.message; }
+  finally { $('chat-send').disabled = false; }
 };
 
 loadMeta().then(() => { renderProducts(); const q = new URLSearchParams(location.search).get('product'); if (q && PRODUCTS.products[q]) chooseProduct(q); });
