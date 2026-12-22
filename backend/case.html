@@ -403,7 +403,7 @@ function renderTab(TAB, el) {
       <dt>Living costs</dt><dd>${pln(a.living_cost)} <small>${a.housing === 'RENT' ? `incl. rent ${pln(a.rent)}` : 'own home / family'}; at least 1,500 + 1,100 for the first child + 300 for each next</small></dd>
       <dt>Existing instalments</dt><dd>${pln(a.existing_instalments)} <small>higher of bureau (${pln(a.instalments_bureau)}) and declared (${pln(a.instalments_declared)}); cards and overdrafts at 5 % of the limit</small></dd>
       <dt>Safety buffer</dt><dd>${pln(a.buffer)}</dd>
-      <dt>New instalment</dt><dd><b>${pln(req.instalment)}</b> <small>${a.requested_term} months${a.apr ? " at " + pct(a.apr) : ""}</small></dd>
+      <dt>New instalment</dt><dd><b>${pln(req.instalment)}</b> <small>${a.requested_term ?? c.term_months} months${a.apr ? " at " + pct(a.apr) : ""}</small></dd>
       <dt>Instalments / income (DSTI)</dt><dd>${pct(req.dsti)} <small>limit ${pct(a.dsti_limit, 0)}</small></dd>
       <dt>Debt / annual income (DTI)</dt><dd>${req.dti != null ? req.dti.toFixed(2) : '—'} <small>limit ${a.dti_limit ?? '—'}</small></dd>
       ${a.lti_applies ? `<dt>Loan / annual income (LTI)</dt><dd>${req.lti != null ? req.lti.toFixed(2) : '—'} <small>limit ${a.lti_limit ?? '—'}</small></dd>` : ''}
