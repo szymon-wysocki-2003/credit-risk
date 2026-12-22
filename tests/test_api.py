@@ -626,3 +626,28 @@ def test_closed_loan_cannot_be_consolidated():
     r, _ = new_app(ident=ident, scenario=None, product_type="CONSOLIDATION", amount=20000, term_months=60,
                    declared_net=9000, consolidate_ids=[closed[0]["id"]])
     assert r.status_code == 422 and "cannot be consolidated" in r.text
+
+
+def test_scenario_amount_never_below_consolidated_debts(monkeypatch):
+    """A sandbox scenario that sets the amount from income (12 x net) must still leave a consolidation enough to repay
+    the chosen debts. (AFFORDABILITY_TIGHT itself replaces the bureau loans with none, so a test scenario keeps them.)"""
+    from backend import liabilities as L
+    from backend.db import get_conn
+    from backend.simulation import SCENARIOS
+    monkeypatch.setitem(SCENARIOS, "TEST_AMOUNT_FACTOR", {"label": "test", "band": "B", "bureau": {}, "product": {"amount_factor": 12}})
+    rng = random.Random(12)
+    for _ in range(5000):
+        pesel = generate_pesel(rng, 30, 50)
+        debts = [x for x in L.open_debts(L.generate(pesel)) if L._consolidable(x)]
+        if debts and 30_000 < sum(x["balance"] for x in debts) < 60_000:
+            break
+    else:
+        raise AssertionError("no test client with 30-60k of consolidable debts found")
+    owed = sum(x["balance"] for x in debts)
+    ident = {**generate_identity(), "pesel": pesel}
+    r, _ = new_app(ident=ident, scenario="TEST_AMOUNT_FACTOR", product_type="CONSOLIDATION", amount=float(-(-owed // 1000) * 1000),
+                   term_months=60, declared_net=2000, consolidate_ids=[x["id"] for x in debts])       # 12 x 2,000 = 24,000 < debts
+    assert r.status_code == 200, r.text
+    with get_conn() as conn:
+        amount = conn.execute("SELECT amount FROM decisions WHERE id = ?", (r.json()["decision_id"],)).fetchone()["amount"]
+    assert amount >= owed
