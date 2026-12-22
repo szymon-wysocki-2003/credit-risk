@@ -289,7 +289,7 @@ def test_audit_log_records_workflow_and_is_append_only():
 
 
 def test_sample_generator_covers_scenarios():
-    r = client.post("/admin/sample-data", json={"count": 30, "seed": 42})
+    r = client.post("/admin/sample-data", json={"count": 40, "seed": 42})      # >= number of scenarios: each once
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["generated"] >= 25
@@ -299,6 +299,12 @@ def test_sample_generator_covers_scenarios():
     assert by_scn.get("VPN") == "AUTO_REJECTED" and by_scn.get("BUREAU_ERROR_SMALL") == "AUTO_CLOSED"
     items = client.get("/decisions?limit=200").json()["items"]
     assert any(i["is_sample"] for i in items)
+
+
+def test_small_sample_batch_has_ordinary_applicants():
+    body = client.post("/admin/sample-data", json={"count": 30, "seed": 7}).json()
+    scns = [i["scenario"] for i in body["items"]]
+    assert scns.count(None) >= 8 and len({s for s in scns if s}) >= 15     # a third ordinary, the rest scenarios
 
 
 def test_only_sample_documents_accepted():
