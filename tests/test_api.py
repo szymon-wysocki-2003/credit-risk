@@ -509,6 +509,8 @@ def test_consolidation_application_is_validated_on_the_server():
     base = dict(ident=ident, scenario=None, product_type="CONSOLIDATION", term_months=60, declared_net=12000)
     r, _ = new_app(**base, amount=need, consolidate_ids=["L99"])
     assert r.status_code == 422 and "cannot be consolidated" in r.text
+    r, _ = new_app(**base, amount=need)                       # no choice at all: 422 at once, not a rejection after documents
+    assert r.status_code == 422 and "choose the debts" in r.text
     r, _ = new_app(**base, amount=need, consolidate_ids=[])
     assert r.status_code == 422
     if d["balance"] > 5_000:

@@ -223,6 +223,9 @@ def create_application(req: ApplicationRequest):
         raise HTTPException(status_code=422, detail="rent: monthly rent is required for a rented home")
     if req.product_type.upper() != "CONSOLIDATION":
         req.consolidate_ids = None                   # switched away from consolidation: the old choice is dropped
+    elif req.consolidate_ids is None and not SCENARIOS.get(req.scenario or "", {}).get("bureau", {}).get("loans"):
+        # without a choice the engine would reject only after the documents: say it now
+        raise HTTPException(status_code=422, detail="Consolidation: choose the debts to repay (consolidate_ids from /client/liabilities).")
     elif req.consolidate_ids is not None:
         from backend import liabilities
         debts = {x["id"]: x for x in liabilities.open_debts(liabilities.generate(req.pesel))}
