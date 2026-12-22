@@ -238,7 +238,7 @@ async function renderLiabilities() {
     catch (e) { el.innerHTML = cardHead('card', 'Liabilities & credit history') + `<p class="err">${esc(e.message)}</p>`; return; }
     if (C.id !== id) return;
   }
-  const L = LIAB, open = L.items.filter((x) => x.status === 'OPEN'), cons = L.consolidation;
+  const L = LIAB, open = L.items.filter((x) => x.status === 'OPEN').sort((a, b) => (b.consolidate - a.consolidate) || (b.balance - a.balance)), cons = L.consolidation;
   const delays = L.items.flatMap((x) => x.history.filter((h) => h.dpd > 0).map((h) => ({ ...h, label: x.label, id: x.id })));
   const prof = { CLEAN: ['b-ok', 'No delays in 5 years'], MINOR_DELAYS: ['b-w', 'Minor delays (under 30 days)'], SERIOUS_DELAYS: ['b-bad', 'Serious delays (30+ days)'] }[L.payment_profile];
   el.innerHTML = `${cardHead('card', 'Liabilities & credit history', open.length)}
