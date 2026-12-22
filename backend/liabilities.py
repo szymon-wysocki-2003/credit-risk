@@ -168,7 +168,9 @@ def _consolidable(x: Dict[str, Any]) -> bool:
 def client_view(report: Dict[str, Any]) -> List[Dict[str, Any]]:
     """What the client may see: open debts only, no history, no delays, no bureau data."""
     return [{"id": x["id"], "type": x["type"], "label": x["label"], "revolving": x["revolving"],
-             "balance": x["balance"], "instalment": x["instalment"], "limit": x.get("limit"),
+             "balance": x["balance"], "limit": x.get("limit"),
+             # what the client really pays: for a card / limit the current minimum repayment, not the bank's 5 % of limit
+             "instalment": (x["history"][-1]["due"] if x["history"] else 0.0) if x["revolving"] else x["instalment"],
              "remaining_months": x["remaining_months"], "term_months": x["term_months"],
              "can_consolidate": _consolidable(x)}
             for x in open_debts(report)]

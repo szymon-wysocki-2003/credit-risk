@@ -31,7 +31,7 @@ All rates stay within the statutory maximum (14.5 %, Policy Appendix E).
 
 ## Cards and overdrafts
 - Usage 0/10/30/50/80 % of the limit (±10 % per month); minimum payment `max(5 % of balance, 50 PLN)`, paid.
-- Burden in affordability = 5 % of the limit (same as the policy). 20 % of them were closed in the last 5 years.
+- Burden in affordability = 5 % of the limit (same as the policy; shown to staff). The client sees their real minimum repayment of the last month. 20 % of them were closed in the last 5 years.
 
 ## Delays (payment profile)
 - ~72 % clean, ~20 % minor (1–2 late payments, 5–26 days), ~4–8 % serious (1–3 consecutive missed instalments on one loan,
