@@ -519,6 +519,7 @@ function renderDebts() {
     $('c-list').innerHTML = items;
     document.querySelectorAll('[data-debt]').forEach((c) => c.onchange = () => {
       CONS_IDS = [...document.querySelectorAll('[data-debt]:checked')].map((x) => x.dataset.debt); renderDebts();
+      document.querySelector(`[data-debt="${c.dataset.debt}"]`)?.focus();   // keep keyboard focus after the re-render
     });
   }
   const sel = DEBTS.filter((d) => CONS_IDS.includes(d.id));
