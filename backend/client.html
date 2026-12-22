@@ -251,7 +251,7 @@
 
   <section id="sec-cons" hidden>
     <h2>Stage 1 · Loans to consolidate</h2>
-    <p class="mut" style="margin-top:-6px">These are your current loans, cards and limits. Tick the ones the new loan should repay. <span class="badge">TEST DATA</span></p>
+    <p class="mut" id="c-intro" style="margin-top:-6px">These are your current loans, cards and limits. Tick the ones the new loan should repay. <span class="badge">TEST DATA</span></p>
     <div class="two">
       <p class="warnbox" id="c-scn-note" hidden>Sandbox scenario selected: the assessment uses the scenario's own loans, not this list.</p>
       <div class="debts" id="c-list"></div>
@@ -482,7 +482,7 @@ let DEBTS = [], CONS_IDS = [], DEBTS_FOR = '';
 async function openConsolidation(consent) {
   const who = $('f-pesel').value.trim() + '|' + $('f-idn').value.trim().toUpperCase();
   if (who !== DEBTS_FOR && !consent) {          // nothing is queried before the client authorizes it
-    $('c-side').hidden = true; $('b-cons-next').hidden = true; $('e-cons-sel').textContent = ''; $('c-scn-note').hidden = true;
+    $('c-side').hidden = true; $('b-cons-next').hidden = true; $('e-cons-sel').textContent = ''; $('c-scn-note').hidden = true; $('c-intro').hidden = true;
     $('c-list').innerHTML = `<div class="card"><b>Check your current loans</b>
       <p class="mut">To list the loans, cards and limits you can consolidate we check the credit bureau (BIK) with your PESEL. We show you only the type, the amount left, the instalment and the term.</p>
       <button class="btn pri" type="button" id="c-consent">I authorize the BIK check and show my loans</button></div>`;
@@ -508,6 +508,7 @@ function renderDebts() {
   $('e-cons-sel').textContent = '';
   const own = (PRODUCTS.scenarios_with_own_loans || []).includes($('f-scn').value);
   $('c-scn-note').hidden = !own;
+  $('c-intro').hidden = false;
   const none = !DEBTS.filter((d) => d.can_consolidate).length;
   $('c-side').hidden = none; $('b-cons-next').hidden = none;
   const items = DEBTS.map((d) => `<label class="debt ${d.can_consolidate ? '' : 'off'} ${CONS_IDS.includes(d.id) ? 'on' : ''}">
