@@ -11,6 +11,15 @@
   .cpair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   .adj { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px; align-items: start; }
   @media (max-width: 1250px) { .cgrid, .cpair { grid-template-columns: 1fr; } }
+  .pgrid { display: grid; grid-template-columns: 190px repeat(60, minmax(6px, 1fr)); gap: 2px; align-items: center; font-size: 12px; }
+  .pgrid .m { height: 16px; border-radius: 3px; background: var(--line); }
+  .pgrid .m.ok { background: var(--okfg); opacity: .55; } .pgrid .m.late { background: #d97706; } .pgrid .m.miss { background: var(--bfg); }
+  .pgrid .lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; }
+  .pgrid .yr { font-size: 11px; color: var(--mut); }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--mut); align-items: center; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
+  tr.cons td { background: var(--sel); }
+  .tscroll { overflow-x: auto; } .tscroll .t td, .tscroll .t th { white-space: nowrap; }
   @media (max-width: 700px) { .adj { grid-template-columns: 1fr; } }
   .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; }
   @media (max-width: 1000px) { .grid2 { grid-template-columns: 1fr; } }
@@ -192,6 +201,7 @@ function render() {
           <section class="card" id="s-account"></section>
         </div>
       </div>
+      <section class="card" id="s-liab"></section>
       <section class="card" id="s-history"></section>
     </div>
     <aside class="card dec" id="dec"></aside>
@@ -205,6 +215,75 @@ function render() {
   });
   if (canAdjust) renderAdjust();
   renderDecision();
+  renderLiabilities();
+}
+
+// ---- Liabilities & BIK-style history (staff endpoint; the client never receives this data) -------
+let LIAB = null, LIAB_FOR = null, LIAB_TAB = 'list';
+async function renderLiabilities() {
+  const el = $('s-liab'); if (!el) return;
+  const id = C.id;
+  if (LIAB_FOR !== id) {
+    el.innerHTML = cardHead('card', 'Liabilities & credit history') + '<p class="mut">Loading…</p>';
+    try { LIAB = await api(`/decisions/${id}/liabilities`); LIAB_FOR = id; }
+    catch (e) { el.innerHTML = cardHead('card', 'Liabilities & credit history') + `<p class="err">${esc(e.message)}</p>`; return; }
+    if (C.id !== id) return;
+  }
+  const L = LIAB, open = L.items.filter((x) => x.status === 'OPEN'), cons = L.consolidation;
+  const delays = L.items.flatMap((x) => x.history.filter((h) => h.dpd > 0).map((h) => ({ ...h, label: x.label, id: x.id })));
+  const prof = { CLEAN: ['b-ok', 'No delays in 5 years'], MINOR_DELAYS: ['b-w', 'Minor delays (under 30 days)'], SERIOUS_DELAYS: ['b-bad', 'Serious delays (30+ days)'] }[L.payment_profile];
+  el.innerHTML = `${cardHead('card', 'Liabilities & credit history', open.length)}
+    <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <div class="chips"><button class="chip ${LIAB_TAB === 'list' ? 'on' : ''}" data-lt="list" type="button">Liabilities</button>
+        <button class="chip ${LIAB_TAB === 'bik' ? 'on' : ''}" data-lt="bik" type="button">Credit history (5 years)</button></div>
+      <span><span class="badge ${prof[0]}">${prof[1]}</span> <span class="badge b-w">TEST DATA</span> <small class="mut">as of ${L.as_of.slice(0, 7)}</small></span>
+    </div><div id="liab-body"></div>`;
+  el.querySelectorAll('[data-lt]').forEach((b) => b.onclick = () => { LIAB_TAB = b.dataset.lt; renderLiabilities(); });
+  const body = $('liab-body');
+  const term = (x) => x.revolving ? 'renewable' : x.status === 'OPEN' ? `${x.remaining_months}/${x.term_months} m left` : `${x.term_months} m`;
+  if (LIAB_TAB === 'list') {
+    const tile = (l, v, s) => `<div class="tile"><span>${l}</span><b>${v}</b>${s ? `<small>${s}</small>` : ''}</div>`;
+    const sumB = open.reduce((s, x) => s + x.balance, 0), sumI = open.reduce((s, x) => s + x.instalment, 0);
+    body.innerHTML = `<div class="tiles">
+        ${tile('Open liabilities', open.length)}${tile('Total balance', pln(sumB))}${tile('Monthly instalments', pln(sumI), 'cards / limits: 5 % of the limit')}
+        ${cons.requested ? tile('Chosen for consolidation', pln(cons.balance), `${cons.chosen} item(s) · ${pln(cons.instalment)} a month`) : tile('Consolidation', 'not requested')}
+      </div>
+      ${cons.scenario_override ? '<p class="mut">Sandbox scenario: the engine used the scenario\'s own bureau loans, not this list.</p>' : ''}
+      ${open.length ? `<div class="tscroll"><table class="t"><thead><tr><th>Liability</th><th class="num">Amount / limit</th><th class="num">Balance</th><th class="num">Instalment</th><th>Term</th><th>APR</th><th></th></tr></thead><tbody>
+        ${open.map((x) => `<tr class="${x.consolidate ? 'cons' : ''}"><td><b>${esc(x.label)}</b><br><small class="mut">${esc(x.lender)} · since ${x.opened}</small></td>
+          <td class="num">${pln(x.original_amount)}</td><td class="num">${pln(x.balance)}</td><td class="num">${pln(x.instalment)}</td>
+          <td>${term(x)}</td><td>${(x.apr * 100).toFixed(1)} %</td>
+          <td>${x.consolidate ? '<span class="badge b-ok">To consolidate</span>' : x.type === 'MORTGAGE' ? '<small class="mut">secured</small>' : ''}${x.max_dpd ? ` <span class="badge ${x.max_dpd >= 30 ? 'b-bad' : 'b-w'}">max ${x.max_dpd} d late</span>` : ''}</td></tr>`).join('')}
+        </tbody></table></div>` : '<p class="mut">The client has no open loans, cards or limits.</p>'}`;
+  } else {
+    const ref = new Date(L.as_of), months = [];
+    for (let i = L.history_months; i >= 1; i--) { const d = new Date(ref.getFullYear(), ref.getMonth() - i, 1); months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`); }
+    const row = (x) => {
+      const by = Object.fromEntries(x.history.map((h) => [h.month, h]));
+      return `<div class="lab" title="${esc(x.label)}"><b>${esc(x.label)}</b> <small class="mut">${x.status === 'OPEN' ? 'open' : 'repaid ' + x.closed}</small></div>` +
+        months.map((m) => { const h = by[m]; if (!h) return '<div class="m" style="opacity:.35"></div>';
+          const cls = h.status === 'MISSED' ? 'miss' : h.dpd > 0 ? 'late' : 'ok';
+          return `<div class="m ${cls}" title="${m} · due ${pln(h.due)} · paid ${pln(h.paid)}${h.dpd ? ' · ' + h.dpd + ' days late' : ''} · balance ${pln(h.balance)}"></div>`; }).join('');
+    };
+    body.innerHTML = L.items.length ? `
+      <div class="tscroll"><table class="t"><thead><tr><th>Credit</th><th>Lender</th><th>Opened</th><th>Status</th><th class="num">Amount / limit</th><th>Term</th><th>Worst delay</th></tr></thead><tbody>
+      ${L.items.map((x) => `<tr><td><b>${esc(x.label)}</b></td><td>${esc(x.lender)}</td><td>${x.opened}</td>
+        <td>${x.status === 'OPEN' ? '<span class="badge b-w">Open</span>' : `<span class="badge b-ok">Repaid ${x.closed}</span>`}</td>
+        <td class="num">${pln(x.original_amount)}</td><td>${x.revolving ? 'renewable' : x.term_months + ' m'}</td>
+        <td>${x.max_dpd ? `<span class="badge ${x.max_dpd >= 30 ? 'b-bad' : 'b-w'}">${x.max_dpd} days</span>` : '<span class="mut">none</span>'}</td></tr>`).join('')}
+      </tbody></table></div>
+      <h3 style="margin:10px 0 0;font-size:14px">Payments month by month</h3>
+      <div class="legend"><span><i style="background:var(--okfg);opacity:.55"></i>paid on time</span><span><i style="background:#d97706"></i>paid late</span>
+        <span><i style="background:var(--bfg)"></i>missed (paid later)</span><span><i style="background:var(--line)"></i>no credit</span><span>hover a month for details</span></div>
+      <div style="overflow-x:auto"><div class="pgrid" style="min-width:720px">
+        <div></div>${months.map((m, i) => `<div class="yr">${i % 12 === 0 ? m.slice(0, 4) : ''}</div>`).join('')}
+        ${L.items.map(row).join('')}</div></div>
+      <h3 style="margin:10px 0 0;font-size:14px">Delays</h3>
+      ${delays.length ? `<div class="tscroll"><table class="t"><thead><tr><th>Month</th><th>Credit</th><th class="num">Days late</th><th class="num">Due</th><th class="num">Paid that month</th></tr></thead><tbody>
+        ${delays.map((d) => `<tr><td>${d.month}</td><td>${esc(d.label)}</td><td class="num">${d.dpd}</td><td class="num">${pln(d.due)}</td><td class="num">${pln(d.paid)}</td></tr>`).join('')}</tbody></table></div>`
+        : '<p class="mut">No delays in the last 5 years.</p>'}`
+      : '<p class="mut">No credit history in the last 5 years (thin file).</p>';
+  }
 }
 
 function renderAdjust() {
