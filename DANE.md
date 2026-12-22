@@ -50,3 +50,10 @@ All rates stay within the statutory maximum (14.5 %, Policy Appendix E).
   is repaid and closed (its limit no longer counts).
 - Mortgage balance never counts in unsecured exposure (its instalment does count in DSTI).
 - Sandbox scenarios that define their own bureau loans (e.g. `CONSOLIDATION`) override the generated data in the engine.
+
+## Sample applications (queue button / `POST /admin/sample-data`)
+- Income of a sample client is at least `current debt service / 0.35` (people got their loans because they could pay them).
+- Declared instalments / limits = the generated ones (the client declares what they really pay).
+- ~35 % of sample cash loans whose client has consolidable debts become consolidations: 1..n debts chosen, amount =
+  their balance rounded up to 1,000 (+0/2,000/5,000 extra cash), term 48/60/84 months.
+- Sandbox scenarios with their own bureau loans keep those (the case card says so).
