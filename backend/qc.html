@@ -16,12 +16,12 @@
 <div class="app shell" id="app">
   <aside id="nav"></aside>
   <div class="content">
-  <div class="page-head"><h1>Quality control <span class="mut" style="font-weight:400;font-size:13px">a sample of automatic decisions, checked by a senior analyst</span></h1></div>
+  <div class="page-head"><h1>Quality control <span class="mut" style="font-weight:400;font-size:13px">a sample of automatic decisions, checked by the approver</span></h1></div>
   <main class="page-body">
     <section class="card">
       <h2>Sampling rate</h2>
       <p class="mut" style="margin:0">A fixed share of decisions made by the engine without an analyst (STP approvals and automatic rejections)
-        is drawn for a second look by a senior analyst. The draw is deterministic (hash of the application id), so it is reproducible and cannot be picked by hand.
+        is drawn for a second look by the approver. The draw is deterministic (hash of the application id), so it is reproducible and cannot be picked by hand.
         Technical closures are excluded.</p>
       <div class="rate-box">
         <label>Rate <input id="rate-in" type="number" min="0" max="100" step="1" style="width:80px"> %</label>
@@ -46,8 +46,8 @@
 </div>
 <script src="/static/nav.js"></script>
 <script>
-const USERS = { analyst_1: 'Analyst (L1)', senior_1: 'Senior analyst (L2)', manager_1: 'Credit manager (L3)', committee_1: 'Committee (L4)' };
-const LEVEL = { analyst_1: 1, senior_1: 2, manager_1: 3, committee_1: 4 };
+const USERS = { analyst_1: 'Analyst', approver_1: 'Approver' };
+const LEVEL = { analyst_1: 1, approver_1: 2 };
 let USER = window.CR_USER;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -61,7 +61,7 @@ async function load() {
   const canRate = LEVEL[USER] >= d.min_authority_rate;
   $('rate-in').disabled = $('rate-save').disabled = !canRate;
   $('rate-meta').textContent = (d.rate_updated_by ? `Last changed by ${d.rate_updated_by} on ${d.rate_updated_at}. ` : 'Default policy rate. ')
-    + (canRate ? '' : 'Only a credit manager (L3) or above can change it.');
+    + (canRate ? '' : 'Only the approver can change it.');
   const st = [
     ['Automatic decisions', d.automatic_decisions, 'engine decisions eligible for QC'],
     ['In sample', d.sampled, `${d.automatic_decisions ? (100 * d.sampled / d.automatic_decisions).toFixed(1) : 0} % actually drawn (target ${Math.round(d.rate * 100)} %)`],
@@ -87,7 +87,7 @@ function render() {
         <select aria-label="Finding"><option value="">finding (if disagree)</option>${Object.entries(d.findings).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>
         <input aria-label="Note" placeholder="note (min 10 chars if disagree)" style="width:200px">
         <button class="btn" type="button" data-r="DISAGREE">Disagree</button></div>`
-      : '<span class="mut">Senior analyst (L2) or above reviews</span>'}</td></tr>`).join('')
+      : '<span class="mut">The approver reviews</span>'}</td></tr>`).join('')
     : `<tr><td colspan="7" class="mut">${d.automatic_decisions ? 'No cases in this view.' : 'No automatic decisions yet — generate sample data in the analyst panel.'}</td></tr>`;
   document.querySelectorAll('.rev-form [data-r]').forEach((b) => {
     b.onclick = async () => {

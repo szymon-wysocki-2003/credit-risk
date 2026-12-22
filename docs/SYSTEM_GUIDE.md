@@ -16,8 +16,8 @@ Every step is recorded in an append-only audit log.
 | Component | Where | What it does |
 |---|---|---|
 | **Client portal** | `/client` (`backend/client.html`) | Application form (identity, product, income, household, consents); document upload; shows the decision, counter-offer (accept / decline / ask for review) and the chat with the bank. |
-| **Queue** | `/panel` (`backend/panel.html`) | Analyst status; *My cases* and *Waiting for an analyst* (oldest first, filters: within my authority, second approval, escalated); column *What is needed* says what blocks each case; *Claim next*; *Generate 30 sample applications*. |
-| **Case** | `/case?id=` (`backend/case.html`) | One application on one screen. Top: engine recommendation, why (plain language), six key numbers and *Before you can approve* (documents, authority, four-eyes). Right: sticky decision panel — Approve, Reject (with the basic reason the client sees), Escalate, Ask for documents, Return to queue. Tabs: Affordability, Client & employer (incl. blacklist / bypass), Account (behaviour), Rules (failed rules; all on demand), Model (PD, ML drivers, challenger scorecard), Documents (verify / reject), Notes & history (internal notes, chat, audit). |
+| **Queue** | `/panel` (`backend/panel.html`) | Analyst status; analyst: *My cases* and *Waiting for an analyst* (oldest first, filters: I decide alone / goes to approver); approver: *For my approval*; column *What is needed* says what blocks each case; *Claim next*; *Generate 30 sample applications*. |
+| **Case** | `/case?id=` (`backend/case.html`) | One application on one screen. Top: engine recommendation, why (plain language), six key numbers and *Before you can approve* (documents, authority, four-eyes). Right: sticky decision panel — Approve (or *Recommend approval* when above the analyst's authority), Reject (with the basic reason the client sees), Ask for documents, Return to queue; the approver sees *Approve* / *Reject* on recommended cases. Tabs: Affordability, Client & employer (incl. blacklist / bypass), Account (behaviour), Rules (failed rules; all on demand), Model (PD, ML drivers, challenger scorecard), Documents (verify / reject), Notes & history (internal notes, chat, audit). |
 | **Quality control / Dashboard** | `/qc`, `/dashboard` | QC sample of automatic decisions; portfolio figures with definitions and n. |
 | **Navigation** | `backend/nav.js` | Same left menu on every analyst page: Queue · Case · Quality control · Dashboard, plus *Signed in as* (user switch) and theme. |
 | **Application flow** | `backend/applications.py` | Pre-screen on submission → documents → full evaluation → status, chat message to the client, audit entry. Handles counter-offer responses. |
@@ -44,7 +44,7 @@ Every step is recorded in an append-only audit log.
 | 5b. Counter-offer | Engine → client | Longer term or lower amount; the client accepts, declines or asks for individual review | `OFFER_PENDING` |
 | 5c. Reject | Engine | Reason code + legally required message + right to human review | `AUTO_REJECTED` |
 | 5d. Manual review | Analyst | Case enters the public queue; an analyst claims it | `NEW` → `IN_REVIEW` |
-| 6. Analyst work | Analyst | Verifies documents, may request more (`WAITING_FOR_ADDITIONAL_DOCUMENTS`), approves within authority, rejects with a note, or escalates | `DECIDED` / `ESCALATED` |
+| 6. Analyst work | Analyst | Verifies documents, may request more (`WAITING_FOR_ADDITIONAL_DOCUMENTS`), approves within authority, recommends approval to the approver above it, or rejects with a note | `DECIDED` / `AWAITING_SECOND_APPROVAL` |
 
 ## 4. How the decision is made (summary of Part II)
 
@@ -60,12 +60,10 @@ Every step is recorded in an append-only audit log.
 
 | User (demo) | Role | Can approve total exposure up to |
 |---|---|---|
-| `analyst_1` | Analyst | 50,000 PLN |
-| `senior_1` | Senior analyst | 100,000 PLN |
-| `manager_1` | Credit manager | 250,000 PLN |
-| `committee_1` | Credit committee / CRO | no limit |
+| `analyst_1` | Analyst | analyses all manual cases; approves alone up to 50,000 PLN without exceptions; rejects |
+| `approver_1` | Approver | confirms or rejects analyst recommendations above that; quality control |
 
-Exceptions and special cases raise the required level (Part II, 4.2–4.3). The system blocks an approval above the user's authority and when documents are not verified.
+Exceptions, PEP and bypass always go to the approver (Part II, 4.3). The approver never analyses the case they approve, so every larger approval is seen by two people. The system blocks approval when documents are not verified.
 
 ## 6. Glossary
 
@@ -85,7 +83,7 @@ Exceptions and special cases raise the required level (Part II, 4.2–4.3). The 
 | **Trigger code** | Named reason a case needs a human (TR_xxx, DQ_003, RF_001…) |
 | **Exception** | Catalogued, limited deviation an analyst may approve with justification (EX_xx) |
 | **DoA** | Delegation of authority — who may approve how much |
-| **Bypass** | Whitelist flag: rules that would reject the client send the case to a manager instead |
+| **Bypass** | Whitelist flag: rules that would reject the client send the case to manual review, decided by the approver |
 | **Blacklist** | Permanent block of a client |
 | **Cooling-off** | Period after a decision during which a new application is rejected |
 | **AIS / PSD2** | Automatic download of bank-account history used to verify income |

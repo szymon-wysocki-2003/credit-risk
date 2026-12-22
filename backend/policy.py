@@ -789,11 +789,11 @@ def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] 
     if len(exc) > 2:
         exc.append("EX_04")
         ctx.add("L4_ROUTING", "TR_013", C.TRIGGERS["TR_013"], "TRIGGER", f"{len(exc) - 1} exceptions: {', '.join(exc[:-1])}")
-        level = 4
+        level = C.APPROVER
     if "RF_001" in ctx.triggers:
         level = max(level, C.PEP_MIN_AUTHORITY)
     if bypass_applied:
-        level = max(level, 3)
+        level = max(level, C.APPROVER)
 
     reason_code = C.REASON_BY_CODE.get(code) if outcome in ("REJECT", "AUTO_CLOSE") else None
     client_message = None

@@ -181,7 +181,7 @@ def test_capacity_below_product_minimum():
 
 
 # ---------------------------------------------------------------- Layer 4
-def test_more_than_two_exceptions_goes_to_committee():
+def test_more_than_two_exceptions_goes_to_approver():
     cash = {"income.paid_to_account": False}                                   # EX_01
     unknown = {"employer.registry": {"status": "NOT_FOUND"}}                   # EX_02
     gamble = {"behaviour.gambling_tx": 6}                                      # EX_03
@@ -189,7 +189,7 @@ def test_more_than_two_exceptions_goes_to_committee():
     assert r["exceptions_required"] == ["EX_01", "EX_02"] and r["required_authority"] == 2
     r = ev(**cash, **unknown, **gamble)
     assert r["exceptions_required"] == ["EX_01", "EX_02", "EX_03", "EX_04"]
-    assert "TR_013" in r["trigger_codes"] and r["required_authority"] == 4 and r["outcome"] == "MANUAL_REVIEW"
+    assert "TR_013" in r["trigger_codes"] and r["required_authority"] == C.APPROVER and r["outcome"] == "MANUAL_REVIEW"
 
 
 def test_affordability_is_never_exceeded():
@@ -287,7 +287,7 @@ def test_refusal_message_has_explanation_rights():
 
 
 def test_pep_requires_senior_management():
-    assert ev(**{"applicant.pep": True})["required_authority"] >= C.PEP_MIN_AUTHORITY == 3
+    assert ev(**{"applicant.pep": True})["required_authority"] >= C.PEP_MIN_AUTHORITY == C.APPROVER
 
 
 def test_no_counter_offer_without_bureau_data():

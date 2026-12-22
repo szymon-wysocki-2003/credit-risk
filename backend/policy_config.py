@@ -1,6 +1,6 @@
 """All credit policy parameters (single source of truth, mirrored in docs/POLICY.md)."""
 
-POLICY_VERSION = "retail-2.3"
+POLICY_VERSION = "retail-2.4"
 
 # ---- Layer 0 ----
 REQUIRED_CONSENTS = ["GDPR", "AML", "KYC", "BIK", "BIG", "KRD", "CRIF", "TRUTHFULNESS"]
@@ -140,12 +140,13 @@ EXCEPTIONS = {
     "EX_01": ("Cash salary: ZUS certificate + employer certificate accepted instead of account history", 1),
     "EX_02": ("Employer / business not confirmed in the register: registry extract or employer certificate accepted", 2),
     "EX_03": ("Behavioural risk on the account accepted after statement review", 2),
-    "EX_04": ("More than 2 exceptions on one case", 4),
+    "EX_04": ("More than 2 exceptions on one case", 2),
 }
 
-AUTHORITY_LEVELS = {1: ("Analyst", 50_000), 2: ("Senior analyst", 100_000),
-                    3: ("Credit manager", 250_000), 4: ("Credit committee / CRO", float("inf"))}
-USERS = {"analyst_1": 1, "senior_1": 2, "manager_1": 3, "committee_1": 4}
+# Two roles (retail-2.4): the analyst analyses and decides small cases; the approver decides everything else
+AUTHORITY_LEVELS = {1: ("Analyst", 50_000), 2: ("Approver", float("inf"))}
+USERS = {"analyst_1": 1, "approver_1": 2}
+ANALYST, APPROVER = 1, 2
 
 TRIGGERS = {
     "RF_001": "Politically exposed person (PEP)",
@@ -158,7 +159,7 @@ TRIGGERS = {
     "TR_006": "Cash-paid employment income",
     "TR_007": "Final instalment at age 70-75",
     "TR_008": "Whitelisted client (BYPASS) - policy would reject",
-    "TR_013": "More than 2 exceptions - credit committee",
+    "TR_013": "More than 2 exceptions - approver",
     "TR_014": "Behavioural risk on the account (gambling / crypto / frequent investments)",
     "TR_015": "Frequent new credit in the last 90 days",
     "TR_016": "Payday loans in the last 90 days",
@@ -190,10 +191,10 @@ AUTOMATED_DECISION_NOTE = ("This decision was made automatically. You have the r
                            "You may also request, free of charge, a written explanation of the creditworthiness assessment "
                            "and of the factors, including personal data, that influenced it.")
 # Analyst path (retail-2.2)
-FOUR_EYES_AMOUNT = 50_000            # analyst approval at / above this amount, or with exceptions -> second approver
+FOUR_EYES_AMOUNT = 50_000            # analyst approval at / above this amount, or with exceptions -> approver
 ANALYST_REJECT_REASONS = ["RJ_AFF", "RJ_BIK", "RJ_BIG", "RJ_RISK", "RJ_ELIG", "RJ_GEN"]   # basic reasons only
 HUMAN_DECISION_NOTE = ("This decision was made by a credit analyst. You may reply in the application chat "
                        "to request an explanation of the creditworthiness assessment.")
 QC_SAMPLE_RATE_DEFAULT = 0.05        # share of automatic (engine) decisions sampled for quality control
-QC_RATE_MIN_AUTHORITY = 3            # credit manager sets the QC sampling rate
-PEP_MIN_AUTHORITY = 3                # AML Act: senior-management approval of a PEP relationship
+QC_RATE_MIN_AUTHORITY = 2            # approver sets the QC sampling rate
+PEP_MIN_AUTHORITY = 2                # AML Act: senior-management approval of a PEP relationship -> approver

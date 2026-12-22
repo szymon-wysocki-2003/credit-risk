@@ -1,7 +1,7 @@
 """Oversight: internal case notes, quality control (QC) of automatic decisions and the portfolio dashboard.
 
 QC sample: an automatic (engine) decision is in the sample when a deterministic hash of its id falls below the
-sampling rate, so the sample is reproducible and the rate can be changed by a credit manager without bias.
+sampling rate, so the sample is reproducible and the rate can be changed by the approver without bias.
 Dashboard: every figure is returned with its definition and the number of applications it is based on.
 """
 import json
@@ -151,7 +151,7 @@ def qc_list(include_sample: bool = Query(default=True)):
 def qc_set_rate(payload: QcRateRequest):
     level = C.USERS.get(payload.user, 0)
     if level < C.QC_RATE_MIN_AUTHORITY:
-        raise HTTPException(status_code=403, detail="Only a credit manager (level 3) or above can change the QC sampling rate.")
+        raise HTTPException(status_code=403, detail="Only the approver can change the QC sampling rate.")
     with get_conn() as conn:
         old = qc_rate(conn)
         conn.execute("""INSERT INTO settings (key, value, updated_by, updated_at) VALUES ('qc_sample_rate', ?, ?, ?)
@@ -168,7 +168,7 @@ def qc_review(decision_id: int, payload: QcReviewRequest):
     if result not in QC_RESULTS:
         raise HTTPException(status_code=422, detail="result must be AGREE or DISAGREE")
     if C.USERS.get(payload.reviewer, 0) < 2:
-        raise HTTPException(status_code=403, detail="QC reviews are done by a senior analyst (level 2) or above.")
+        raise HTTPException(status_code=403, detail="QC reviews are done by the approver.")
     finding = (payload.finding or "").upper() or None
     if result == "DISAGREE" and (finding not in QC_FINDINGS or len(payload.note.strip()) < 10):
         raise HTTPException(status_code=422, detail="DISAGREE needs a finding category and a note of at least 10 characters.")
@@ -307,6 +307,6 @@ def dashboard(include_sample: bool = Query(default=True)):
             "pd_bands": "Model PD (probability of default, ML model) at application time, split by route.",
             "reject_codes": "Decisive policy rule of automatic rejections (first failing rule).",
             "client_reasons": "Basic reason the client receives (no rule details, art. 70a Banking Law).",
-            "four_eyes": f"Analyst approvals >= {C.FOUR_EYES_AMOUNT:,} PLN or with exceptions need a second, different approver.",
+            "four_eyes": f"Analyst approvals >= {C.FOUR_EYES_AMOUNT:,} PLN or with exceptions are confirmed by the approver; so are approvals above the analyst limit, with PEP or bypass.",
         },
     }

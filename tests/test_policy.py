@@ -74,7 +74,7 @@ def test_fraud_and_velocity():
 
 def test_triggers_and_authority():
     r = ev(**{"product.amount": 130000, "product.term_months": 120, "income.declared_net": 12000, "income.verified_net": 12000})
-    assert r["outcome"] == "MANUAL_REVIEW" and "TR_002" in r["trigger_codes"] and r["required_authority"] == 3
+    assert r["outcome"] == "MANUAL_REVIEW" and "TR_002" in r["trigger_codes"] and r["required_authority"] == 2   # approver
     r = ev(**{"applicant.pep": True})
     assert "RF_001" in r["trigger_codes"] and r["required_authority"] >= 2
     assert ev(**{"income.tenure_months": 4})["decisive_code"] == "HS_010"     # no shortened-tenure exception

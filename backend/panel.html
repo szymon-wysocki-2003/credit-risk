@@ -46,7 +46,7 @@
 
       <section class="card">
         <div class="sec-head">
-          <h2>Waiting for an analyst <span class="mut" id="pool-n"></span></h2>
+          <h2><span id="pool-h">Waiting for an analyst</span> <span class="mut" id="pool-n"></span></h2>
           <button class="btn btn-pri" id="claim-next">Claim next case</button>
         </div>
         <div class="filters" id="filters"></div>
@@ -60,7 +60,7 @@
 <script src="/static/nav.js"></script>
 <script>
 const ME = window.CR_USER;
-const MY = { analyst_1: 1, senior_1: 2, manager_1: 3, committee_1: 4 }[ME];
+const IS_APPROVER = ME === 'approver_1';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pln = (v) => v == null ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' PLN';
@@ -75,23 +75,21 @@ const time = (t) => t ? t.slice(5, 16) : '';
 function why(d) {
   const p = d.policy || {};
   if (d.status === 'AWAITING_SECOND_APPROVAL') return `Approval recommended by ${esc(d.recommended_by)} — needs a second approver`;
-  if (d.status === 'ESCALATED') return 'Escalated: needs higher authority';
   const t = Object.values(p.trigger_labels || {});
   return t.length ? esc(t.slice(0, 2).join(' · ')) + (t.length > 2 ? ` <span class="mut">+${t.length - 2} more</span>` : '') : 'Model risk in the review band';
 }
 
 function needed(d) {
   if (d.status === 'WAITING_FOR_ADDITIONAL_DOCUMENTS') return '<span class="need">Waiting for the client</span>';
-  if (MY < lvlOf(d)) return `<span class="need blk">Needs level ${lvlOf(d)} — escalate</span>`;
   const dc = d.docs || {};
   if (dc.required && dc.verified < dc.required) {
     const n = dc.required - dc.verified;
     return `<span class="need">${n} document${n > 1 ? 's' : ''} to verify</span>`;
   }
-  return '<span class="need go">Ready for decision</span>';
+  return lvlOf(d) > 1 || (d.amount || 0) >= 50000 ? '<span class="need go">Ready — recommend to approver</span>' : '<span class="need go">Ready for decision</span>';
 }
 
-const risk = (d) => `${esc((d.policy || {}).segment_label || '—')}<div class="sub">PD ${d.pd_percent != null ? d.pd_percent.toFixed(1) : '—'} % · level ${lvlOf(d)}</div>`;
+const risk = (d) => `${esc((d.policy || {}).segment_label || '—')}<div class="sub">PD ${d.pd_percent != null ? d.pd_percent.toFixed(1) : '—'} %${lvlOf(d) > 1 || (d.amount || 0) >= 50000 ? ' · approver' : ''}</div>`;
 const caseCell = (d) => `<a class="lnk who" href="/case?id=${d.id}">#${d.id}</a> ${esc(d.client_name || '')}${d.is_sample ? ' <span class="badge b-w" style="font-size:11px">SAMPLE</span>' : ''}`
   + `${d.client_flags?.blacklisted ? ' <span class="badge b-bad">BLACKLIST</span>' : ''}${d.client_flags?.bypass ? ' <span class="badge b-w">BYPASS</span>' : ''}`;
 const reqCell = (d) => `${esc(PRODUCTS[d.product_type] || d.product_type || '—')}<div class="sub">${pln(d.amount)} · ${d.term_months || '—'} m</div>`;
@@ -104,16 +102,18 @@ function render() {
     myStatus = b.dataset.st; render();
   });
 
+  document.querySelector('#mine').closest('section').hidden = IS_APPROVER;
+  $('pool-h').textContent = IS_APPROVER ? 'For my approval' : 'Waiting for an analyst';
+  $('claim-next').hidden = IS_APPROVER;
   const mine = items.filter((d) => ['IN_REVIEW', 'WAITING_FOR_ADDITIONAL_DOCUMENTS'].includes(d.status) && d.assigned_to === ME);
   $('mine-n').textContent = `(${mine.length})`;
   $('mine').innerHTML = mine.length ? mine.map((d) => `<tr><td>${caseCell(d)}</td><td>${reqCell(d)}</td><td>${risk(d)}</td><td>${needed(d)}</td>
     <td class="sub">${esc(STATUS_TXT[d.status] || d.status)}</td><td style="text-align:right"><a class="btn btn-pri" href="/case?id=${d.id}">Open</a></td></tr>`).join('')
     : '<tr><td colspan="6" class="mut">No cases yet — claim one below.</td></tr>';
 
-  const free = items.filter((d) => d.status === 'NEW' || (d.status === 'ESCALATED' && MY >= 2)
-    || (d.status === 'AWAITING_SECOND_APPROVAL' && d.recommended_by !== ME && lvlOf(d) <= MY)).sort((a, b) => a.id - b.id);
-  const F = { ALL: ['All', () => true], MINE: ['Within my authority', (d) => lvlOf(d) <= MY],
-    SECOND: ['Second approval', (d) => d.status === 'AWAITING_SECOND_APPROVAL'], ESCALATED: ['Escalated', (d) => d.status === 'ESCALATED'] };
+  const free = items.filter((d) => IS_APPROVER ? d.status === 'AWAITING_SECOND_APPROVAL' : d.status === 'NEW').sort((a, b) => a.id - b.id);
+  const F = IS_APPROVER ? { ALL: ['All', () => true] }
+    : { ALL: ['All', () => true], MINE: ['I decide alone', (d) => lvlOf(d) === 1 && (d.amount || 0) < 50000], APPR: ['Goes to approver', (d) => lvlOf(d) > 1 || (d.amount || 0) >= 50000] };
   $('filters').innerHTML = Object.entries(F).map(([k, [l, f]]) => `<button class="${filter === k ? 'on' : ''}" data-f="${k}">${l} (${free.filter(f).length})</button>`).join('');
   document.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { filter = b.dataset.f; render(); });
   const pool = free.filter(F[filter][1]);

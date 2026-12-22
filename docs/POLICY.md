@@ -1,7 +1,7 @@
 # Retail Credit Policy & Decision Model — v2.1
 
 **Scope:** unsecured retail lending — cash loan, consolidation loan, overdraft, credit card, 0% instalment loan, BNPL.
-**Version:** `retail-2.3` (**2.3:** minimum living cost for children: 1,100 PLN for the first dependent child and 300 PLN for each next one. **2.2:** analyst path with internal notes and four-eyes approval, basic rejection reason for analyst refusals, quality control of automatic decisions with a configurable sampling rate, portfolio dashboard. 2.0: **Sigma / Alpha / Beta** segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. **2.1:** affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
+**Version:** `retail-2.4` (**2.4:** two roles only — *Analyst* (analyses, decides within 50,000 PLN) and *Approver* (decides everything above, exceptions, PEP, bypass; runs quality control); no escalation chain. **2.3:** minimum living cost for children: 1,100 PLN for the first dependent child and 300 PLN for each next one. **2.2:** analyst path with internal notes and four-eyes approval, basic rejection reason for analyst refusals, quality control of automatic decisions with a configurable sampling rate, portfolio dashboard. 2.0: **Sigma / Alpha / Beta** segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. **2.1:** affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
 **Sources:** Layers 0–2 adopted from the working specification (`docs/policy_L0_L2_source.pdf`); Layers 3–4 defined in this document.
 **Engine:** `backend/policy.py` (rules) + `backend/policy_config.py` (every parameter). Every number below has exactly one source in `policy_config.py`.
 
@@ -201,7 +201,7 @@ logit(PD_INT) = 0.7 · logit(PD_BIK) + 0.3 · logit(PD_ML) + Σ adjustments
 
 +0.20 log-odds ≈ PD × 1.2 at these PD levels; the adjustments are deliberately small so that the BIK score stays the dominant driver.
 
-**PD ceiling:** PD_INT > **12.5 %** → SC_003 → **RS_001** REJECT (`RJ_RISK`). No exception, no counter-offer. Only a BYPASS (whitelisted client) can route it to manual review at credit-manager level.
+**PD ceiling:** PD_INT > **12.5 %** → SC_003 → **RS_001** REJECT (`RJ_RISK`). No exception, no counter-offer. Only a BYPASS (whitelisted client) can route it to manual review, decided by the approver.
 
 ### 3.4 Internal score
 
@@ -326,7 +326,7 @@ Cash loan 80,000 PLN / 60 m; UoP 7,000 PLN declared and verified, 36 months tenu
 | DSTI / DTI / LTI | 2,578 / 7,000; 97,000 / 84,000; 80,000 / 84,000 | 36.8 % ✓ · 1.15 ✓ · 0.95 ✓ |
 | Residual income | 7,000 − 2,600 − 700 − 1,878 | 1,822 ≥ 400 ✓ |
 | A_max | min(250k, 200k, 250k − 17k, 1.4 · 84k, 1.8 · 84k − 17k, PV(3,300; 60)) | **117,500** (LTI binds) |
-| Routing | 80,000 ≤ Sigma low STP 100,000, no trigger | **APPROVE (STP)** — the same request for 110,000 would get TR_002 → MANUAL, level 3 |
+| Routing | 80,000 ≤ Sigma low STP 100,000, no trigger | **APPROVE (STP)** — the same request for 110,000 would get TR_002 → MANUAL, approver |
 
 ---
 
@@ -340,17 +340,17 @@ The engine approves automatically **only** when there is no trigger code. Any tr
 |---|---|---|
 | DQ_003 | Applicant geolocated outside Poland | identity, reason for being abroad |
 | DQ_005b | Bureau error (BIK, BIG, KRD or CRIF) on an amount > 10,000 PLN | manual bureau query |
-| TR_013 | More than 2 exceptions on one case (EX_04) | credit committee decision |
+| TR_013 | More than 2 exceptions on one case (EX_04) | approver decision |
 | FLT_001 | ML model score unavailable | decision on BIK-only PD |
 | FLT_002 | BIK score outside the valid scale | re-pull the report |
-| RF_001 | Politically exposed person | source of funds, enhanced due diligence; senior-management approval (min. level 3) |
+| RF_001 | Politically exposed person | source of funds, enhanced due diligence; approver decision |
 | VEL_001 | ≥ 3 applications in the last 30 days | over-borrowing, fraud |
 | TR_002 | Amount above the segment's STP limit | full underwriting of documents |
 | TR_003 | BIK and ML scores disagree strongly | which score is right; recent events |
 | TR_004 | No BIK history, amount or limit > 5,000 PLN (all products, incl. overdraft and card limits) | income stability, bank statements |
 | TR_006 | Cash-paid salary | ZUS + employer certificate (EX_01) |
 | TR_007 | Final instalment at age 70–75 **and** amount > 10,000 PLN (up to 10,000 PLN: no trigger, normal rules) | income continuity |
-| TR_008 | Whitelisted client (BYPASS) — policy would reject | justification; min. level 3 |
+| TR_008 | Whitelisted client (BYPASS) — policy would reject | justification; approver decision |
 | TR_014 | Gambling, crypto or frequent trading on the account (thresholds in Layer 2) | statement review, source of funds (EX_03) |
 | TR_015 | ≥ 3 new loans / credit lines in 90 days | over-borrowing, purpose |
 | TR_016 | 1–2 payday loans in 90 days | reason, repayment, liquidity |
@@ -371,26 +371,24 @@ Since 2.1 exceptions are **documentary / verification exceptions only**: they le
 
 ### 4.3 Delegation of authority (DoA)
 
-Required level = max(level by total exposure after the loan, level of every exception, PEP → 3, BYPASS → 3).
+For simplicity the bank has **two roles**:
 
-| Level | Role | Total exposure up to |
-|---|---|---|
-| 1 | Analyst | 50,000 |
-| 2 | Senior analyst | 100,000 |
-| 3 | Credit manager | 250,000 |
-| 4 | Credit committee / CRO | above 250,000 |
+| Level | Role | Decides | Does not |
+|---|---|---|---|
+| 1 | **Analyst** | Analyses every case sent to manual review: verifies documents, requests more, writes notes. **Approves alone** when total exposure after the loan is up to 50,000 PLN, the amount is below 50,000 PLN and there are no exceptions. **Rejects** any case (with a basic reason for the client) | approve above own authority |
+| 2 | **Approver** | Confirms or rejects every approval recommended by an analyst above that authority: amount ≥ 50,000 PLN or exposure above 50,000, any documentary exception (EX_01–EX_04), PEP, bypass. Reviews the quality-control sample and sets its rate | claim or analyse cases (keeps the two pairs of eyes separate) |
 
-An analyst below the required level cannot approve (the system blocks it) and must **escalate**. Approval also requires all required documents to be `VERIFIED`. Rejection requires a note (≥ 10 characters).
+Required level = 1, raised to 2 by exposure above 50,000 PLN, any exception with level 2, PEP or BYPASS. There is **no escalation**: when the case is above the analyst's authority, the analyst's *Approve* becomes a recommendation to the approver. Approval also requires all required documents to be `VERIFIED`. Rejection requires a note (≥ 10 characters).
 
-### 4.3a Analyst path and four-eyes principle
+### 4.3a Analyst path and approver (four-eyes principle)
 
 | Step | What happens | Who |
 |---|---|---|
 | 1. Claim | Case taken from the public queue (status `IN_REVIEW`) | Analyst with status *Available* |
 | 2. Verify | Every required document reviewed (`VERIFIED` / `REJECTED`); additional documents may be requested from the client | Analyst |
 | 3. Internal notes | Findings recorded in the case (e.g. phone call to the employer). Notes are **internal** — never shown to the client — and audited | Any analyst |
-| 4. Decision | Approve / reject / escalate / override, with the DoA check above | Analyst with sufficient authority |
-| 5. Second approval | Approval of **≥ 50,000 PLN** or with documentary **exceptions** is only a *recommendation* (status `AWAITING_SECOND_APPROVAL`). A **different user** with sufficient authority confirms or rejects it; the first approver cannot confirm their own case | Second approver |
+| 4. Decision | Approve (within authority) or recommend approval (above it), or reject | Analyst |
+| 5. Second approval | Approval of **≥ 50,000 PLN** or with documentary **exceptions** is only a *recommendation* (status `AWAITING_SECOND_APPROVAL`). The **approver** confirms or rejects it; the analyst cannot confirm their own recommendation | Approver |
 | 6. Client message | Approval: amount and term. Rejection: the **basic reason** chosen by the analyst (4.5), without rule details | System |
 
 Every step is written to the append-only audit log (`APPROVAL_RECOMMENDED`, `APPROVAL_CONFIRMED`, `NOTE_ADDED`, `CASE_RESOLVED`).
@@ -450,9 +448,9 @@ Every automated refusal also carries: *"This decision was made automatically. Yo
 | Item | Rule |
 |---|---|
 | Population | Decisions made by the engine without an analyst: STP approvals (incl. accepted counter-offers) and automatic rejections. Technical closures (DQ_005) are excluded |
-| Sampling rate | **5 %** by default; set by a credit manager (level 3+) in the *Quality control* tab; every change is audited |
+| Sampling rate | **5 %** by default; set by the approver in the *Quality control* tab; every change is audited |
 | Draw | Deterministic and uniform: a hash of the application id below the rate. Reproducible, cannot be picked by hand |
-| Reviewer | Senior analyst (level 2+), independent of the engine |
+| Reviewer | Approver, independent of the engine |
 | Result | *Agree* or *Disagree*; *Disagree* needs a finding category (data, policy rule, affordability, fraud signal, other) and a note ≥ 10 characters |
 | Use | Agreement rate is shown on the dashboard; disagreements feed policy and model reviews (Appendix F) |
 
@@ -502,7 +500,7 @@ The dashboard shows, live from the database: number of applications, approval ra
 | 34 | Analyst below required authority | approval blocked → ESCALATE |
 | 35 | Documents not verified | approval blocked |
 | 36 | Analyst needs more documents | WAITING_FOR_ADDITIONAL_DOCUMENTS + chat |
-| 37 | More than 2 exceptions | MANUAL TR_013 + EX_04, committee (level 4) |
+| 37 | More than 2 exceptions | MANUAL TR_013 + EX_04, approver |
 | 38 | Employer NIP invalid / missing | HOLD DQ_008 |
 | 39 | Employer / JDG suspended or closed | REJECT HS_011 |
 | 40 | Employer not found / register down | MANUAL TR_017 + EX_02 |
@@ -532,7 +530,7 @@ Review of policy `retail-2.0` against Polish law and KNF Recommendation T. **Sta
 | 11 | Scoring model documentation, validation and monitoring | Recommendation T; **Recommendation W** (model risk) | Appendix F: model inventory and tier, independent validation, monitoring KPIs with thresholds, annual revalidation, change control | Compliant (procedure defined) |
 | 17 | Behavioural data from the account used for assessment | GDPR art. 6, 22; Banking Law art. 105a | Only with AIS consent; patterns are routed to a human (TR_014–TR_016) except excessive payday loans (BH_001, clear over-indebtedness signal) | Compliant |
 | 18 | Affordability limits not exceeded by exceptions | Rec. T (prudent assessment), Consumer Credit Act art. 9 | No exception for DSTI / DTI / LTI / residual income / exposure since 2.1 | Compliant |
-| 12 | PEP: enhanced due diligence, senior-management approval | AML Act (art. 46) | RF_001 → manual review, min. authority raised from 2 to **3** (credit manager) | **Fixed** (conservative interpretation) |
+| 12 | PEP: enhanced due diligence, senior-management approval | AML Act (art. 46) | RF_001 → manual review, decided by the **approver** | **Fixed** (conservative interpretation) |
 | 13 | Consumer credit limit of the Act | Consumer Credit Act art. 3 (255,550 PLN; 437,700 PLN under CCD2) | Bank maximum exposure 300,000 PLN; products up to 250,000 PLN — within the Act's scope | Compliant |
 | 14 | Age criteria must be risk-justified, not discriminatory | Equal-treatment rules | 18 at application, 75 at maturity, justified by repayment horizon; TR_007 is a review, not a refusal | Compliant |
 | 15 | CCD2 (Directive 2023/2225) — applies from 20 Nov 2026; Polish act (draft UC171) not yet adopted | CCD2 | Already met: assessment on real financial situation, right to human review, explanations, BNPL assessed like other credit | Monitor the Polish act |

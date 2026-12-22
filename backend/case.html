@@ -57,8 +57,7 @@
 <script src="/static/nav.js"></script>
 <script>
 const ME = window.CR_USER;
-const LEVEL = { analyst_1: 1, senior_1: 2, manager_1: 3, committee_1: 4 };
-const MY = LEVEL[ME];
+const IS_APPROVER = ME === 'approver_1';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pln = (v) => v == null ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' PLN';
@@ -69,7 +68,7 @@ const REJECT_REASONS = {
 };
 const STATUS = {
   NEW: ['Waiting in the queue', 'b-w'], IN_REVIEW: ['In review', 'b-w'], ESCALATED: ['Escalated', 'b-bad'],
-  AWAITING_SECOND_APPROVAL: ['Awaiting second approval', 'b-w'], WAITING_FOR_ADDITIONAL_DOCUMENTS: ['Waiting for client documents', 'b-w'],
+  AWAITING_SECOND_APPROVAL: ['Waiting for the approver', 'b-w'], WAITING_FOR_ADDITIONAL_DOCUMENTS: ['Waiting for client documents', 'b-w'],
   AWAITING_DOCUMENTS: ['Client is uploading documents', ''], OFFER_PENDING: ['Offer sent to client', ''], DECIDED: ['Decided', ''],
   AUTO_REJECTED: ['Rejected by the engine', 'b-bad'], AUTO_CLOSED: ['Closed (technical)', ''], ON_HOLD: ['On hold — data correction', 'b-w'], WITHDRAWN: ['Withdrawn by client', '']
 };
@@ -122,12 +121,16 @@ function blockers(c) {
   const p = c.policy || {}, d = c.documents || { required: [] };
   const req = c.required_authority || p.required_authority || 1;
   const out = [];
-  if (c.status === 'NEW' || c.status === 'ESCALATED') out.push('Claim the case to work on it.');
+  if (c.status === 'NEW') out.push(IS_APPROVER ? 'An analyst has to analyse this case first.' : 'Claim the case to work on it.');
   if (c.status === 'IN_REVIEW' && c.assigned_to !== ME) out.push(`Assigned to ${c.assigned_to}.`);
   const ver = d.required.filter((x) => x.review_status === 'VERIFIED').length;
   if (d.required.length && ver < d.required.length) out.push(`Verify documents: ${ver} of ${d.required.length} verified (Documents tab).`);
-  if (MY < req) out.push(`Approval needs ${p.required_authority_label || 'level ' + req} (level ${req}); you are level ${MY} — escalate.`);
-  if (c.status === 'AWAITING_SECOND_APPROVAL' && c.recommended_by === ME) out.push('You recommended this case: a different user must confirm it.');
+  return out;
+}
+
+function needsApprover(c) {
+  const p = c.policy || {};
+  return (c.required_authority || p.required_authority || 1) > 1 || (c.amount || 0) >= 50000 || (p.exceptions_required || []).length > 0;
   return out;
 }
 
@@ -298,16 +301,17 @@ function renderDecision() {
       <p class="mut" style="margin:0">by ${esc(c.decided_by === 'ENGINE' ? 'the engine (automatic)' : c.decided_by || '—')}${c.recommended_by ? `, recommended by ${esc(c.recommended_by)}` : ''} · ${esc(c.decided_at || '')}</p>
       ${c.analyst_note ? `<p style="margin:0">“${esc(c.analyst_note)}”</p>` : ''}
       ${c.client_reason ? `<p class="mut" style="margin:0">Reason given to the client: ${esc(REJECT_REASONS[c.client_reason] || c.client_reason)}</p>` : ''}`;
-  } else if (c.status === 'NEW' || (c.status === 'ESCALATED' && MY >= 2)) {
-    html += `<p class="mut" style="margin:0">${c.status === 'ESCALATED' ? 'Escalated by a colleague.' : 'This case is waiting in the queue.'}</p>
+  } else if (c.status === 'NEW' && !IS_APPROVER) {
+    html += `<p class="mut" style="margin:0">This case is waiting in the queue.</p>
       <button class="btn btn-pri" id="claim">Claim this case</button>`;
   } else if (!canAct) {
-    html += `<p class="mut" style="margin:0">${second ? 'You recommended this approval. A different user must confirm it.'
+    html += `<p class="mut" style="margin:0">${second ? 'Recommended for approval — waiting for the approver.' : c.status === 'NEW' ? 'Waiting for an analyst. You will see it once an analyst recommends approval.'
       : c.status === 'IN_REVIEW' ? `In review by ${esc(c.assigned_to)}.` : esc((STATUS[c.status] || [c.status])[0]) + '.'}</p>`;
   } else {
-    html += `${second ? `<div class="block"><b>Second approval</b><br>${esc(c.recommended_by)} recommends approval${c.analyst_note ? `: “${esc(c.analyst_note)}”` : ''}.</div>`
-      : `<p class="mut" style="margin:0;font-size:12px">Approvals from 50,000 PLN or with exceptions go to a second approver.</p>`}
-      <div class="row-btns"><button class="btn btn-pri" id="act-approve">${second ? 'Confirm approval' : 'Approve'}</button><button class="btn" id="act-reject">Reject</button></div>
+    const toApprover = !second && needsApprover(c);
+    html += `${second ? `<div class="block"><b>For your approval</b><br>${esc(c.recommended_by)} recommends approval${c.analyst_note ? `: “${esc(c.analyst_note)}”` : ''}.</div>`
+      : `<p class="mut" style="margin:0;font-size:12px">${toApprover ? 'Above your authority (50,000 PLN, exceptions, PEP or bypass): <b>Approve</b> sends your recommendation to the approver.' : 'Within your authority: you decide alone.'}</p>`}
+      <div class="row-btns"><button class="btn btn-pri" id="act-approve">${second ? 'Approve' : toApprover ? 'Recommend approval' : 'Approve'}</button><button class="btn" id="act-reject">Reject</button></div>
       <div id="rej-box" ${pendingReject ? '' : 'hidden'} style="display:${pendingReject ? 'flex' : 'none'};flex-direction:column;gap:6px">
         <label class="mut" for="rej-reason">Reason the client will see</label>
         <select id="rej-reason"><option value="">— choose —</option>${Object.entries(REJECT_REASONS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>
@@ -315,7 +319,7 @@ function renderDecision() {
       </div>
       <label class="mut" for="note">Justification (internal; needed to reject, min 10 characters)</label>
       <textarea id="note" rows="3"></textarea>
-      ${second ? '' : `<div class="row-btns"><button class="btn" id="act-escalate">Escalate</button><button class="btn" id="act-docs">Ask for documents</button></div>
+      ${second ? '' : `<button class="btn" id="act-docs">Ask for documents</button>
       <button class="btn" id="act-release" style="height:30px">Return to the queue</button>
       <div id="docs-box" hidden style="display:none;flex-direction:column;gap:6px">
         <span class="mut">Documents to request</span>
@@ -337,7 +341,6 @@ function renderDecision() {
     if (!$('rej-reason').value) return err(new Error('Choose the reason the client will see.'));
     resolve('REJECT', { reject_reason: $('rej-reason').value });
   };
-  if ($('act-escalate')) $('act-escalate').onclick = () => resolve('ESCALATE');
   if ($('act-release')) $('act-release').onclick = async () => { try { await post(`/decisions/${c.id}/release`, {}); await reload(); } catch (e) { err(e); } };
   if ($('act-docs')) $('act-docs').onclick = () => {
     const box = $('docs-box'); box.hidden = false; box.style.display = 'flex';

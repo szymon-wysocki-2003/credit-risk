@@ -116,7 +116,7 @@ def test_population_invariants():
         assert ("EX_04" in exc) == ("TR_013" in trig)
         assert not r["affordability"].get("exception_route")          # no affordability exceptions
         if r["bypass_applied"]:
-            assert "TR_008" in trig and r["required_authority"] >= 3
+            assert "TR_008" in trig and r["required_authority"] == C.APPROVER
         if r.get("segment"):
             assert r["scores"]["pd_internal"] <= C.PD_MAX_ACCEPTED + 1e-9
             assert r["scores"]["internal_score"] >= P.SEGMENTS[r["segment"]]["min_score"] or \

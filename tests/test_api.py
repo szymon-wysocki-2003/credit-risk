@@ -206,7 +206,7 @@ def test_bypass_overrides_auto_reject():
     upload_required(nid, ident)
     assert client.post(f"/client/applications/{nid}/submit", json=ident).json()["status"] == "NEW"
     pol = client.get(f"/decisions/{nid}").json()["policy"]
-    assert pol["bypass_applied"] is True and "TR_008" in pol["trigger_codes"] and pol["required_authority"] >= 3
+    assert pol["bypass_applied"] is True and "TR_008" in pol["trigger_codes"] and pol["required_authority"] == 2
     assert client.post(f"/decisions/{nid}/client-flag", json={"action": "REVOKE_BYPASS", "reason": "Relationship ended"}).json()["bypass"] is False
 
 
@@ -247,22 +247,22 @@ def test_doa_and_document_gate():
     dec_id = r.json()["decision_id"]
     upload_required(dec_id, ident)
     assert client.post(f"/client/applications/{dec_id}/submit", json=ident).json()["status"] == "NEW"
+    # only analysts claim; the approver decides on recommendations
+    assert client.post(f"/decisions/{dec_id}/claim", json={"analyst": "approver_1"}).status_code == 403
     client.post(f"/decisions/{dec_id}/claim", json={"analyst": "analyst_1"})
-    # analyst (level 1, 50k) cannot approve 130k
-    assert client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "analyst_1", "action": "APPROVE"}).status_code == 403
-    # manager (level 3) can, but only after documents are verified
-    assert client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "senior_1", "action": "APPROVE"}).status_code == 403
-    assert client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "manager_1", "action": "APPROVE"}).status_code == 409
+    assert client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "approver_1", "action": "APPROVE"}).status_code == 403
+    assert client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "analyst_1", "action": "ESCALATE"}).status_code == 422
+    # documents first
+    assert client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "analyst_1", "action": "APPROVE"}).status_code == 409
     for doc in client.get(f"/decisions/{dec_id}/documents").json()["documents"]:
         client.post(f"/documents/{doc['id']}/review", json={"status": "VERIFIED"})
-    ok = client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "manager_1", "action": "APPROVE"})
-    # 130k >= four-eyes threshold: the first approval is only a recommendation
+    # 130k is above the analyst's authority: the analyst's approval is a recommendation to the approver
+    ok = client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "analyst_1", "action": "APPROVE"})
     assert ok.status_code == 200 and ok.json()["status"] == "AWAITING_SECOND_APPROVAL"
-    assert client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "manager_1", "action": "APPROVE"}).status_code == 409
-    assert client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "senior_1", "action": "APPROVE"}).status_code == 403
-    ok = client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "committee_1", "action": "APPROVE", "note": "Second check OK"})
+    assert client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "analyst_1", "action": "APPROVE"}).status_code == 409
+    ok = client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "approver_1", "action": "APPROVE", "note": "Second check OK"})
     assert ok.status_code == 200 and ok.json()["status"] == "DECIDED" and ok.json()["final_decision"] == "APPROVE"
-    assert ok.json()["recommended_by"] == "manager_1" and ok.json()["decided_by"] == "committee_1"
+    assert ok.json()["recommended_by"] == "analyst_1" and ok.json()["decided_by"] == "approver_1"
     events = [e["action"] for e in client.get(f"/decisions/{dec_id}/audit").json()["items"]]
     assert "APPROVAL_RECOMMENDED" in events and "APPROVAL_CONFIRMED" in events
 
@@ -327,14 +327,14 @@ def test_analyst_reject_needs_basic_reason_shown_to_client():
 
 
 def test_small_approval_needs_no_second_approver_and_notes_are_internal():
-    dec_id, ident = _manual_case()
+    dec_id, ident = _manual_case(scenario="FOREIGN_GEO")
     client.post(f"/decisions/{dec_id}/claim", json={"analyst": "analyst_1"})
     assert client.post(f"/decisions/{dec_id}/notes", json={"author": "analyst_1", "body": "Called employer, confirmed."}).status_code == 200
     assert client.post(f"/decisions/{dec_id}/notes", json={"author": "client", "body": "hello there"}).status_code == 403
     assert client.get(f"/decisions/{dec_id}/notes").json()["count"] == 1
     for doc in client.get(f"/decisions/{dec_id}/documents").json()["documents"]:
         client.post(f"/documents/{doc['id']}/review", json={"status": "VERIFIED"})
-    r = client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "manager_1", "action": "APPROVE"})   # PEP -> level 3
+    r = client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "analyst_1", "action": "APPROVE"})   # 10k, no exceptions: analyst alone
     assert r.json()["status"] == "DECIDED" and r.json()["recommended_by"] is None
     msgs = client.get(f"/client/applications/{dec_id}/messages", params={"pesel": ident["pesel"], "id_number": ident["id_number"]}).json()
     assert "Called employer" not in str(msgs)
@@ -343,8 +343,8 @@ def test_small_approval_needs_no_second_approver_and_notes_are_internal():
 def test_qc_sampling_rate_and_review():
     from backend.oversight import in_qc_sample
     assert sum(in_qc_sample(i, 0.05) for i in range(1, 20001)) / 20000 == pytest.approx(0.05, abs=0.005)
-    assert client.post("/qc/rate", json={"user": "senior_1", "rate": 1.0}).status_code == 403
-    assert client.post("/qc/rate", json={"user": "manager_1", "rate": 1.0}).status_code == 200
+    assert client.post("/qc/rate", json={"user": "analyst_1", "rate": 1.0}).status_code == 403
+    assert client.post("/qc/rate", json={"user": "approver_1", "rate": 1.0}).status_code == 200
     r, ident = new_app(scenario="CLEAN_PRIME", amount=8000)
     dec_id = r.json()["decision_id"]
     upload_required(dec_id, ident)
@@ -352,11 +352,11 @@ def test_qc_sampling_rate_and_review():
     qc = client.get("/qc/data").json()
     assert qc["rate"] == 1.0 and any(i["id"] == dec_id for i in qc["items"])
     assert client.post(f"/qc/{dec_id}", json={"reviewer": "analyst_1", "result": "AGREE"}).status_code == 403
-    assert client.post(f"/qc/{dec_id}", json={"reviewer": "senior_1", "result": "DISAGREE"}).status_code == 422
-    assert client.post(f"/qc/{dec_id}", json={"reviewer": "senior_1", "result": "AGREE"}).status_code == 200
-    assert client.post(f"/qc/{dec_id}", json={"reviewer": "senior_1", "result": "AGREE"}).status_code == 409
+    assert client.post(f"/qc/{dec_id}", json={"reviewer": "approver_1", "result": "DISAGREE"}).status_code == 422
+    assert client.post(f"/qc/{dec_id}", json={"reviewer": "approver_1", "result": "AGREE"}).status_code == 200
+    assert client.post(f"/qc/{dec_id}", json={"reviewer": "approver_1", "result": "AGREE"}).status_code == 409
     assert client.get("/qc/data").json()["agreement_rate"] == 1.0
-    client.post("/qc/rate", json={"user": "manager_1", "rate": 0.05})
+    client.post("/qc/rate", json={"user": "approver_1", "rate": 0.05})
 
 
 def test_dashboard_is_consistent():

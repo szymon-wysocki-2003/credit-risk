@@ -1,6 +1,6 @@
 // Shared left navigation for the analyst pages: links, current user and theme.
 (function () {
-  const USERS = { analyst_1: 'Analyst (L1)', senior_1: 'Senior analyst (L2)', manager_1: 'Credit manager (L3)', committee_1: 'Committee (L4)' };
+  const USERS = { analyst_1: 'Analyst', approver_1: 'Approver' };
   const LINKS = [
     ['/panel', 'Queue', 'Claim and work on cases'],
     ['/case', 'Case', 'Review one application'],

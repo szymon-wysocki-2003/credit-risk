@@ -9,7 +9,7 @@ End-to-end credit risk scoring and underwriting workflow system built with **XGB
 - **Persistence (`backend/decisions.db`)**: SQLite database with automatic non-destructive migrations for workflow columns, `analyst_status_events`, and `case_messages`.
 - **Analyst workspace** (shared left navigation `backend/nav.js` + `backend/shared.css`):
   - `/panel` (`backend/panel.html`) **Queue**: my status, *My cases* and *Waiting for an analyst* with a "What is needed" column (documents to verify, authority level, ready for decision), *Claim next*, *Generate 30 sample applications*.
-  - `/case?id=` (`backend/case.html`, also `/`) **Case**: summary card (engine recommendation, plain-language reasons, key numbers, "Before you can approve" blockers), sticky decision panel (Approve / Reject with client reason / Escalate / Ask for documents), detail tabs: Affordability, Client & employer, Account, Rules (failed only by default), Model (PD, drivers, challenger scorecard), Documents, Notes & history.
+  - `/case?id=` (`backend/case.html`, also `/`) **Case**: summary card (engine recommendation, plain-language reasons, key numbers, "Before you can approve" blockers), sticky decision panel (Approve or Recommend approval / Reject with client reason / Ask for documents), detail tabs: Affordability, Client & employer, Account, Rules (failed only by default), Model (PD, drivers, challenger scorecard), Documents, Notes & history.
   - `/qc` **Quality control** and `/dashboard` **Dashboard**.
 - **Client portal** `/client` (`backend/client.html`): applicant (client or advisor) submits an application, uploads documents and chats with the analyst.
 - **Clients & documents** (`backend/identity.py`, `backend/documents.py`): PESEL + ID card validation and de-duplication, immutable document metadata, append-only analyst reviews.
@@ -27,12 +27,12 @@ Client / advisor ──POST /client/applications──▶ PRE-SCREEN (Layers 0-2
    └─ pass ─▶ AWAITING_DOCUMENTS ──documents──▶ FULL EVALUATION (Layers 0-4)
         ├─ APPROVE (STP) ──────────────▶ DECIDED by ENGINE
         ├─ COUNTER_OFFER ─▶ OFFER_PENDING ─ accept ▶ re-evaluated · decline ▶ WITHDRAWN · review ▶ NEW
-        ├─ MANUAL_REVIEW (trigger codes) ▶ NEW ─claim▶ IN_REVIEW ─▶ DECIDED | ESCALATED (senior+)
+        ├─ MANUAL_REVIEW (trigger codes) ▶ NEW ─claim▶ IN_REVIEW ─▶ DECIDED | AWAITING_SECOND_APPROVAL ─approver▶ DECIDED
         │                                    └─request documents▶ WAITING_FOR_ADDITIONAL_DOCUMENTS
         └─ REJECT ─────────────────────▶ AUTO_REJECTED (reason code + GDPR art. 22 notice)
 ```
 
-Analyst approval requires delegated authority ≥ the policy's required level (analyst 50k, senior 100k, manager 200k) and every required document `VERIFIED`.
+Two roles: the **analyst** approves alone up to 50,000 PLN without exceptions; above that (or with exceptions, PEP, bypass) the analyst recommends and the **approver** decides. Every required document must be `VERIFIED`.
 
 Required documents (configured in `policy.py`; bank statements are not required when PSD2/AIS succeeds; ZUS certificate added for cash salary or short tenure; debt statement for consolidation):
 
@@ -59,7 +59,7 @@ python -m venv .venv
 
 The sandbox uses synthetic identities only: `GET /identity/generate` returns a checksum-valid PESEL and ID card number.
 
-**Try it in 2 minutes:** open the Queue → *Generate 30 sample applications* → *Claim* a case → check *What is needed* and decide in the panel on the right; then open the client portal → *Fill with sample data* → pick a scenario (e.g. `AFFORDABILITY_TIGHT`) → *Submit* → *Upload sample documents* → *Send documents for assessment*. Switch *Signed in as* in the left navigation (analyst / senior / manager) to see delegated-authority rules.
+**Try it in 2 minutes:** open the Queue → *Generate 30 sample applications* → *Claim* a case → check *What is needed* and decide in the panel on the right; then open the client portal → *Fill with sample data* → pick a scenario (e.g. `AFFORDABILITY_TIGHT`) → *Submit* → *Upload sample documents* → *Send documents for assessment*. Switch *Signed in as* in the left navigation (Analyst / Approver) to see the approval path.
 
 ## Tests
 
