@@ -519,7 +519,9 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.<
 | HS_010 | Employment tenure below the minimum (table below) — <strong>no shortened-tenure exception</strong>; checked on the declaration at stage 1 (pre-screen) and again on verified data | REJECT |
 | HS_011 | Employer / own business <strong>suspended or closed</strong> in the register (CEIDG, KRS, REGON, VAT white list), looked up by the NIP the client entered | REJECT |
 | TR_017 | Employer / own business <strong>not found</strong> in any register, or register unavailable | MANUAL REVIEW + EX_02 |
-| HS_012 | Verified income history on the account (AIS / statements) <strong>shorter than 6 months</strong> (all sources except pension) | REJECT (full assessment) |</p>
+| TR_018 | Serious past delay: 30+ days past due on any credit in the 5-year bureau history (even if cured) | MANUAL REVIEW |
+| HS_012 | Verified income history on the account (AIS / statements) <strong>shorter than 6 months</strong> (all sources except pension) | REJECT (full assessment) |
+| HS_013 | Unsecured debt the client keeps <strong>≥ 300,000 PLN</strong> (bank maximum): bureau loans without mortgages, card / overdraft limits, loans already granted by this bank; on a consolidation only the debts it does not repay. Checked already at stage 1 (pre-screen) | REJECT |</p>
 <p><strong>Employer verification.</strong> At stage 1 the client enters the employer's name and NIP (UoP, mandate) or their own business's name and NIP (JDG, company). The engine checks the NIP checksum (DQ_008) and the register status; the analyst sees name, NIP, REGON, register, status and registration date in the case view. Pension, rental and foreign income: no employer check.</p>
 <p><strong>Eligible income</strong> (net monthly; only the amount verified over the 6-month window counts):</p>
 <table>
@@ -946,7 +948,7 @@ logit(p) = ln(p / (1 − p))
 </tr>
 </tbody>
 </table>
-<p>¹ All unsecured debt after the new loan (existing loans + credit limits + new amount). Bank-wide maximum: <strong>300,000 PLN</strong>.
+<p>¹ All unsecured debt after the new loan (existing loans + credit limits + new amount), including credit this bank already granted the client (remaining loan balance, card / overdraft limit), which the bureau report may not yet show. Bank-wide maximum: <strong>300,000 PLN</strong>; it is never exceeded, also not through a bypass exception.
 Amounts in PLN. "STP up to" = the largest amount approved without a human (above it → TR_002).</p>
 <p><strong>Thin file</strong> (no BIK history): best possible segment is <strong>Alpha low</strong>; TR_004 for an amount or credit limit above 5,000 PLN, any product.</p>
 <p><strong>Product availability by segment</strong></p>
@@ -1102,7 +1104,8 @@ Amounts in PLN. "STP up to" = the largest amount approved without a human (above
 <p>For <strong>consolidation</strong>, debts being repaid are removed from EDS and ED.</p>
 <p><strong>Consolidation choice (client portal, stage 1).</strong> After authorizing the BIK check on that screen, the client sees their open liabilities from the bureau report — type, remaining amount, instalment, remaining term — and ticks the ones the new loan repays; they never see the payment history, delays or the score. Rules, enforced by the API:
 - at least one debt (an application without a choice is refused at once with 422, before documents); only debts of this client; a <strong>mortgage cannot be consolidated</strong> (secured on property);
-- the loan amount must cover the chosen balances (the rest is extra cash for the client);
+- the loan amount must cover the chosen balances; the client types the <strong>extra cash</strong> they want on top (amount = chosen balances + extra cash);
+- <strong>300,000 PLN bank maximum:</strong> the debts kept + the new loan may not exceed it. The client must tick enough debts to stay within it (otherwise the portal does not let them continue, and the engine rejects: HS_013 if the kept debts alone reach 300,000, else AF_005); extra cash is offered only within the remaining room — none if the debts already fill it;
 - a chosen card / overdraft is repaid and <strong>closed</strong>: its limit leaves EDS and exposure;
 - the client sees the <strong>minimum repayment they really pay</strong> on a card / overdraft (to compare with the new instalment); the engine keeps the bank's burden of 5 % of the limit (EDS above), and staff see that burden;
 - the analyst may cut the amount (4.3b) but never below the chosen balances; the engine makes no counter-offer below them either.</p>
@@ -1343,6 +1346,11 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 <td>Employer / own business not found in the register, or register unavailable</td>
 <td>KRS / CEIDG extract, employer certificate (EX_02)</td>
 </tr>
+<tr>
+<td>TR_018</td>
+<td>Serious past delay in the 5-year history</td>
+<td>Analyst reads the payment history in the case (Liabilities &amp; credit history) and the reason for the delay</td>
+</tr>
 </tbody>
 </table>
 <h3>4.2 Exception catalogue</h3>
@@ -1383,7 +1391,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 </tr>
 </tbody>
 </table>
-<p><strong>Never exceptionable:</strong> all affordability limits (AF_001–AF_006), excessive payday loans (BH_001), employer suspended / closed (HS_011), shorter tenure or income history (HS_010, HS_012), Layer 0–2 rules (data, hard stops, fraud), BIK &lt; 400, PD_INT &gt; 12.5 %, PD_ML &gt; 25 %, product range (PR_001), BNPL in Beta (RS_004). Rules that cannot be excepted can be overridden only by BYPASS (whitelist), and only for RS_001–RS_006, HS_003, HS_004, HS_007, HS_010 — never for fraud, sanctions, bankruptcy or the blacklist.</p>
+<p><strong>Never exceptionable:</strong> all affordability limits (AF_001–AF_006), excessive payday loans (BH_001), employer suspended / closed (HS_011), shorter tenure or income history (HS_010, HS_012), Layer 0–2 rules (data, hard stops, fraud), BIK &lt; 400, PD_INT &gt; 12.5 %, PD_ML &gt; 25 %, product range (PR_001), BNPL in Beta (RS_004). Rules that cannot be excepted can be overridden only by BYPASS (whitelist), and only for RS_001–RS_006, HS_003, HS_004, HS_007, HS_010 — never for fraud, sanctions, bankruptcy or the blacklist, and never above the bank maximum of 300,000 PLN total unsecured exposure (HS_013, or AF_005 failing behind RS_003 / RS_006).</p>
 <h3>4.3 Delegation of authority (DoA)</h3>
 <p>For simplicity the bank has <strong>two roles</strong>:</p>
 <table>
@@ -1574,6 +1582,12 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 <td>1</td>
 <td>Verified income history &lt; 6 months</td>
 <td>RJ_ELIG</td>
+</tr>
+<tr>
+<td>HS_013</td>
+<td>1</td>
+<td>Unsecured debt kept ≥ 300,000 PLN (bank maximum; for a consolidation: the debts it does not repay)</td>
+<td>RJ_AFF</td>
 </tr>
 <tr>
 <td>CP_001–CP_004</td>
