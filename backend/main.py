@@ -9,7 +9,7 @@ import xgboost as xgb
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
 from backend.oversight import router as oversight_router, init_oversight_schema
@@ -364,7 +364,9 @@ def prepare_dataframe(raw_features: Dict[str, Any]) -> pd.DataFrame:
 
 @app.get("/", include_in_schema=False)
 def serve_frontend():
-    return RedirectResponse("/panel")      # the start page is the analyst queue
+    # demo start page: client portal or analyst workspace; the policy version is filled in here
+    page = (BASE_DIR / "hub.html").read_text(encoding="utf-8").replace("{{POLICY_VERSION}}", C.POLICY_VERSION)
+    return HTMLResponse(page)
 
 
 @app.get("/panel", include_in_schema=False)

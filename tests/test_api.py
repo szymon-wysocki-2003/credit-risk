@@ -1178,6 +1178,11 @@ def test_predict_is_a_sandbox_call_that_stores_nothing_by_default():
 
 
 
-def test_start_page_opens_the_queue():
-    r = client.get("/", follow_redirects=False)
-    assert r.status_code in (302, 307) and r.headers["location"] == "/panel"
+def test_start_page_offers_the_client_portal_and_the_analyst_panel():
+    from backend import policy_config as C
+    r = client.get("/")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    for link in ('href="/client"', 'href="/panel"', 'href="/dashboard"', 'href="/qc"', 'href="/docs"'):
+        assert link in r.text
+    assert C.POLICY_VERSION in r.text and "{{" not in r.text
+    assert client.get("/case").status_code == 200          # the single-case view keeps its own address

@@ -59,6 +59,7 @@ python -m venv .venv
 .venv\Scripts\python -m uvicorn backend.main:app --reload
 ```
 
+- Start page (client or analyst): http://localhost:8000/
 - Queue: http://localhost:8000/panel
 - Case: http://localhost:8000/case
 - Quality control / Dashboard: http://localhost:8000/qc, http://localhost:8000/dashboard

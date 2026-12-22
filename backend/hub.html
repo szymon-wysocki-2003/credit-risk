@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Credit Risk Decision Engine · Demo</title>
+<style>
+  :root {
+    --bg: #0b1120; --card: #111a2e; --card2: #16213a; --line: #24314d; --fg: #e8edf7; --mut: #93a0b8;
+    --green: #10b981; --green-d: #0e9f70; --indigo: #4f46e5; --indigo-d: #4338ca; --amber: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 Inter, system-ui, 'Segoe UI', sans-serif; }
+  a { color: inherit; text-decoration: none; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+  header { border-bottom: 1px solid var(--line); }
+  header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 17px; }
+  .dots { display: inline-flex; } .dots i { width: 14px; height: 14px; border-radius: 50%; display: block; }
+  .dots i:first-child { background: var(--indigo); } .dots i:last-child { background: var(--green); margin-left: -5px; }
+  .env { display: inline-flex; align-items: center; gap: 8px; border: 1px solid #6b4b12; background: #2a1d07; color: #fbbf24;
+         border-radius: 999px; padding: 5px 6px 5px 12px; font-size: 11px; font-weight: 600; letter-spacing: .06em; white-space: nowrap; }
+  .env::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
+  .env b { background: #4a3209; border-radius: 999px; padding: 2px 8px; font-weight: 600; letter-spacing: 0; }
+  main.wrap { padding-top: 48px; padding-bottom: 24px; }
+  .tag { display: inline-block; border: 1px solid var(--line); background: var(--card); color: var(--mut); border-radius: 999px;
+         padding: 3px 10px; font-size: 11px; font-weight: 600; letter-spacing: .06em; }
+  h1 { font-size: 32px; line-height: 1.2; margin: 14px 0 10px; font-weight: 700; letter-spacing: -.01em; }
+  .lead { color: var(--mut); max-width: 760px; margin: 0; font-size: 16px; }
+  .steps { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 28px 0 18px; padding: 0; color: var(--mut); font-size: 13px; }
+  .steps li { display: flex; align-items: center; gap: 8px; }
+  .steps b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--card2);
+             border: 1px solid var(--line); color: var(--fg); font-size: 12px; }
+  .steps li + li::before { content: '→'; color: #4b5874; margin-right: 16px; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .tile { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px;
+          transition: border-color .15s, transform .15s; }
+  .tile:hover { transform: translateY(-2px); } .tile.client:hover { border-color: #1f6f55; } .tile.staff:hover { border-color: #4a48a8; }
+  .tile:focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; }
+  .pill { align-self: flex-start; border-radius: 999px; padding: 3px 10px; font-size: 11px; font-weight: 600; letter-spacing: .06em; }
+  .client .pill { color: #34d399; background: #0c2a22; border: 1px solid #14553f; }
+  .staff .pill { color: #a5b4fc; background: #1b1d45; border: 1px solid #36398a; }
+  .tile .body { display: flex; gap: 16px; margin-top: 12px; flex: 1; }
+  .tile .txt { flex: 1; min-width: 0; }
+  h2 { margin: 0 0 6px; font-size: 21px; font-weight: 700; }
+  .tile p { color: var(--mut); margin: 0 0 14px; font-size: 14px; }
+  ul.ok { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 8px; font-size: 13px; color: #cdd5e3; }
+  ul.ok li { display: flex; gap: 8px; } ul.ok li::before { content: ''; flex: none; width: 16px; height: 16px; margin-top: 1px; border-radius: 50%;
+    background: var(--c) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.2 2.2 4.8-4.8' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat; }
+  .client { --c: var(--green); } .staff { --c: var(--indigo); }
+  .cta { display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; border-radius: 8px; font-weight: 600; color: #fff; background: var(--c); }
+  .tile:hover .cta { background: var(--cd); } .client { --cd: var(--green-d); } .staff { --cd: var(--indigo-d); }
+  /* small illustrations */
+  .art { flex: none; width: 150px; padding-top: 30px; }
+  .art .fig { position: relative; }
+  .mock { background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .bar { height: 6px; border-radius: 3px; background: #33415f; }
+  .mock .row { display: flex; justify-content: space-between; font-weight: 600; font-size: 13px; margin: 10px 0 8px; }
+  .slider { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--indigo) 45%, #33415f 45%); position: relative; }
+  .slider::after { content: ''; position: absolute; left: 45%; top: -4px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #c7d2fe; }
+  .badge2 { position: absolute; right: -10px; bottom: -18px; width: 34px; height: 34px; border-radius: 8px; background: var(--card2); border: 1px solid var(--line);
+            display: grid; place-items: center; color: var(--green); }
+  .badge2 svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .qrow { display: flex; align-items: center; gap: 6px; margin-top: 8px; } .qrow i { display: block; height: 5px; border-radius: 3px; background: #33415f; }
+  .qtag { font-size: 8px; font-weight: 700; padding: 1px 4px; border-radius: 3px; } .q1 { color: #a5b4fc; background: #23264f; } .q2 { color: #fbbf24; background: #3a2a0c; }
+  .short { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 26px 0 0; color: var(--mut); font-size: 14px; }
+  .short a { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 500; }
+  .short a:hover { border-color: #3a4a6d; }
+  footer { border-top: 1px solid var(--line); margin-top: 32px; padding: 18px 0 28px; text-align: center; color: var(--mut); font-size: 13px; }
+  @media (max-width: 860px) {
+    .tiles { grid-template-columns: 1fr; } h1 { font-size: 26px; }
+  }
+  @media (max-width: 520px) {
+    .wrap { padding: 0 16px; } main.wrap { padding-top: 28px; }
+    header .wrap { height: auto; padding-top: 12px; padding-bottom: 12px; flex-wrap: wrap; }
+    .art { display: none; } .steps li + li::before { display: none; }
+    .env { white-space: normal; }
+  }
+  @media (prefers-reduced-motion: reduce) { .tile { transition: none; } .tile:hover { transform: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="brand"><span class="dots" aria-hidden="true"><i></i><i></i></span>Credit Risk Decision Engine</div>
+    <span class="env">SANDBOX · SYNTHETIC DATA · POLICY <b>{{POLICY_VERSION}}</b></span>
+  </div>
+</header>
+
+<main class="wrap">
+  <span class="tag">PORTFOLIO DEMO · INTERACTIVE SANDBOX</span>
+  <h1>Choose how you want to explore the demo</h1>
+  <p class="lead">End-to-end retail lending platform with automated underwriting (Layers 0–4), XGBoost PD with a scorecard challenger,
+    a consolidation workflow and four-eyes analyst review.</p>
+
+  <ol class="steps" aria-label="How the demo flows">
+    <li><b>1</b>Apply as a client</li>
+    <li><b>2</b>An analyst reviews the case</li>
+    <li><b>3</b>The approver signs off</li>
+  </ol>
+
+  <div class="tiles">
+    <a class="tile client" href="/client" aria-label="Open the client portal and apply for a loan">
+      <span class="pill">CLIENT PORTAL</span>
+      <div class="body">
+        <div class="txt">
+          <h2>Apply for a loan</h2>
+          <p>Go through the full 5-stage application journey as a retail borrower, using ready-made synthetic sample identities.</p>
+          <ul class="ok">
+            <li>Cash loan, consolidation, credit card, overdraft, 0% instalment, BNPL</li>
+            <li>BIK consent and open-debt selection for consolidation</li>
+            <li>Instant pre-screen, document upload, counter-offers and chat</li>
+          </ul>
+        </div>
+        <div class="art" aria-hidden="true">
+          <div class="fig"><div class="mock"><div class="bar" style="width:60%"></div>
+            <div class="row"><span>15,000 PLN</span><span>36 m</span></div><div class="slider"></div></div>
+          <span class="badge2"><svg viewBox="0 0 24 24"><path d="m4 7 1.5 1.5L8 6M4 13l1.5 1.5L8 12M4 19l1.5 1.5L8 18M12 7h8M12 13h8M12 19h8"/></svg></span></div>
+        </div>
+      </div>
+      <span class="cta">Open Client Portal <span aria-hidden="true">→</span></span>
+    </a>
+
+    <a class="tile staff" href="/panel" aria-label="Open the analyst panel">
+      <span class="pill">ANALYST WORKSPACE</span>
+      <div class="body">
+        <div class="txt">
+          <h2>Open analyst panel</h2>
+          <p>Switch freely between analyst_1 and approver_1 to review queued cases, credit history and approvals.</p>
+          <ul class="ok">
+            <li>Public queue, manual-review triggers (TR_xxx) and 5-year payment history</li>
+            <li>Adjust terms (amount / term sliders) with live policy recalculation</li>
+            <li>Four-eyes workflow, internal notes, audit log and QC sampling</li>
+          </ul>
+        </div>
+        <div class="art" aria-hidden="true"><div class="fig">
+          <div class="mock">
+            <div class="qrow"><i style="width:34px"></i><span class="qtag q1">IN_REVIEW</span><span class="qtag q2">STP</span></div>
+            <div class="qrow"><i style="width:70px"></i><i style="width:20px;background:var(--green)"></i></div>
+            <div class="qrow"><i style="width:56px"></i><i style="width:20px;background:var(--green)"></i></div>
+            <div class="qrow"><i style="width:44px"></i></div>
+          </div>
+          <span class="badge2"><svg viewBox="0 0 24 24"><path d="M5 20v-6M12 20V8M19 20v-10"/></svg></span></div>
+        </div>
+      </div>
+      <span class="cta">Open Analyst Panel <span aria-hidden="true">→</span></span>
+    </a>
+  </div>
+
+  <nav class="short" aria-label="Direct shortcuts">Direct shortcuts:
+    <a href="/dashboard">Portfolio Dashboard</a>
+    <a href="/qc">Quality Control (QC)</a>
+    <a href="/docs">API Docs (Swagger)</a>
+  </nav>
+</main>
+
+<footer>
+  <div class="wrap">Portfolio project · No real BIK, AIS or personal data is queried · No login required: role switching is enabled for demo purposes.</div>
+</footer>
+</body>
+</html>
