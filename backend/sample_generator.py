@@ -29,7 +29,7 @@ INCOME_BY_SOURCE = {"UOP": (4_500, 14_000), "MANDATE": (3_500, 7_000), "JDG": (6
                     "COMPANY": (8_000, 25_000), "PENSION": (2_800, 5_500), "RENTAL": (3_000, 8_000),
                     "FOREIGN": (6_000, 15_000)}
 PRODUCT_MIX = [("CASH_LOAN", 0.55), ("CREDIT_CARD", 0.15), ("OVERDRAFT", 0.1),
-               ("INSTALMENT_0", 0.12), ("BNPL", 0.08)]   # consolidation only via its own scenario
+               ("INSTALMENT_0", 0.12), ("BNPL", 0.08)]   # part of cash loans become consolidations (see _request)
 
 
 def sample_pdf(title: str, lines: List[str]) -> bytes:
@@ -94,6 +94,11 @@ def _request(rng: random.Random, scenario: str) -> ApplicationRequest:
             ident["pesel"] = pesel_for_birth_date(date.today() + timedelta(days=int(dob)), rng)
     lo, hi = INCOME_BY_SOURCE.get(src, (4_000, 9_000))
     income = sc.get("income", {}).get("declared_net") or round(rng.uniform(lo, hi), -1)
+    if not sc.get("income", {}).get("declared_net") and "loans" not in sc.get("bureau", {}):
+        # people with large loans earn enough to have got them: current debt service <= ~35 % of income
+        from backend import liabilities
+        service = sum(x["instalment"] for x in liabilities.open_debts(liabilities.generate(ident["pesel"])))
+        income = max(income, round(service / 0.35, -2))
     ptype, amount, term = _product(rng, income)
     prod = sc.get("product", {})
     ptype = prod.get("type", ptype if not prod else "CASH_LOAN")
@@ -103,6 +108,19 @@ def _request(rng: random.Random, scenario: str) -> ApplicationRequest:
         ptype, term = "CASH_LOAN", prod.get("term_months", 36)
     elif ptype in ("CASH_LOAN", "CONSOLIDATION") and term < 12:
         term = 36
+    consolidate_ids = None
+    if not prod and "loans" not in sc.get("bureau", {}) and ptype == "CASH_LOAN" and rng.random() < 0.35:
+        # client with debts that can be consolidated: repay some of them (generated liabilities, test data)
+        from backend import liabilities
+        debts = [x for x in liabilities.open_debts(liabilities.generate(ident["pesel"])) if x["type"] != "MORTGAGE" and x["balance"] > 0]
+        if debts:
+            chosen = rng.sample(debts, k=rng.randint(1, len(debts)))
+            total = sum(x["balance"] for x in chosen)
+            _, pmin, pmax, _, _, _, _ = C.PRODUCTS["CONSOLIDATION"]
+            want = max(pmin, -(-total // 1000) * 1000 + rng.choice([0, 0, 2_000, 5_000]))
+            if want <= pmax:
+                ptype, amount, term = "CONSOLIDATION", float(want), rng.choice([48, 60, 84])
+                consolidate_ids = [x["id"] for x in chosen]
     # household costs in proportion to income, so a "clean" client is not rejected by its own cost draw
     children = 0 if src == "PENSION" or income < 6_000 else rng.choice([0, 0, 1, 2])
     housing = rng.choice(["OWN", "OWN", "FAMILY", "RENT"])
@@ -112,16 +130,22 @@ def _request(rng: random.Random, scenario: str) -> ApplicationRequest:
     while children and 1_500 + (1_100 + 300 * (children - 1)) + (rent or 0) > income * 0.6:
         children -= 1
     household_cost = float(max(1_200, round(income * rng.uniform(0.2, 0.35), -2)))
+    # the client declares what they really pay (same generated liabilities), unless the scenario has its own bureau
+    declared = (0.0, 0.0)
+    if "loans" not in sc.get("bureau", {}):
+        from backend import liabilities
+        od = liabilities.open_debts(liabilities.generate(ident["pesel"]))
+        declared = (round(sum(x["instalment"] for x in od if not x["revolving"]), -1), float(sum(x["limit"] for x in od if x["revolving"])))
     return ApplicationRequest(
         **ident, residency="PL", adults=1 if src == "PENSION" else rng.choice([1, 1, 2]),
         children=children,
-        product_type=ptype, amount=amount, term_months=term, income_source=src, declared_net=income,
+        product_type=ptype, consolidate_ids=consolidate_ids, amount=amount, term_months=term, income_source=src, declared_net=income,
         paid_to_account=True, tenure_months=sc.get("income", {}).get("tenure_months") or rng.randint(14, 180),
         employer_name=(f"{rng.choice(LAST_NAMES)} {rng.choice(['Sp. z o.o.', 'S.A.', 'Logistics Sp. z o.o.', 'Services'])}"
                        if src not in ("JDG", "COMPANY") else f"{ident['first_name']} {ident['last_name']} - own business"),
         employer_nip=generate_nip(rng),
         housing=housing, rent=rent,
-        declared_instalments=0.0, declared_limits=0.0, household_cost=household_cost,
+        declared_instalments=declared[0], declared_limits=declared[1], household_cost=household_cost,
         consents={c: True for c in C.REQUIRED_CONSENTS}, channel=rng.choice(["CLIENT", "CLIENT", "ADVISOR"]),
         scenario=scenario, is_sample=True, features=feats,
     )

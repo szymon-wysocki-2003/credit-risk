@@ -96,7 +96,8 @@ def _instalment_loan(rng, kind, idx, ref, profile) -> Dict[str, Any]:
             "revolving": False, "secured": kind in ("MORTGAGE", "CAR_LOAN"),
             "opened": opened.isoformat()[:7], "closed": closed.isoformat()[:7] if closed else None,
             "status": "CLOSED" if closed else "OPEN", "original_amount": amount, "apr": apr,
-            "term_months": term, "remaining_months": remaining, "instalment": inst,
+            "term_months": term, "remaining_months": remaining, "instalment": 0.0 if closed else inst,
+            "original_instalment": inst,
             "balance": 0.0 if closed else balance, "history": history,
             "max_dpd": max([h["dpd"] for h in history] or [0])}
 
