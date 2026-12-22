@@ -516,6 +516,8 @@ def test_consolidation_application_is_validated_on_the_server():
     assert r.status_code == 200, r.text
     full = client.get(f"/decisions/{r.json()['decision_id']}/liabilities", headers={"X-User": "approver_1"}).json()
     assert full["consolidation"]["chosen"] == 1 and full["consolidation"]["requested"]
+    st = client.get(f"/client/applications/{r.json()['decision_id']}", params={"pesel": ident["pesel"], "id_number": ident["id_number"]}).json()
+    assert len(st["repays"]) == 1 and set(st["repays"][0]) == {"label", "balance", "instalment"}
     # switching to another product drops the old choice
     ident2, d2 = debtor()
     r, _ = new_app(**{**base, "ident": ident2, "product_type": "CASH_LOAN", "term_months": 36}, amount=10_000, consolidate_ids=[d2["id"]])

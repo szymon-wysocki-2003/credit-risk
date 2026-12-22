@@ -744,6 +744,10 @@ function renderResult(s) {
   } else if (['NEW', 'IN_REVIEW', 'ESCALATED', 'AWAITING_SECOND_APPROVAL', 'WAITING_FOR_ADDITIONAL_DOCUMENTS'].includes(s.status)) {
     cls = 'r-w';
   }
+  if (s.repays && s.repays.length) {
+    const tot = s.repays.reduce((a, r) => a + (r.balance || 0), 0);
+    html += `<div style="margin-top:8px"><b>This loan repays:</b> ${s.repays.map((r) => `${esc(r.label)} ${pln(r.balance)}`).join(', ')} — together ${pln(tot)}.</div>`;
+  }
   $('res-box').innerHTML = `<div class="result ${cls}">${html}</div>`;
 
 }

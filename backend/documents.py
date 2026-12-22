@@ -293,7 +293,14 @@ def client_application_status(decision_id: int, pesel: str = Query(...), id_numb
         "requested_term": aff.get("requested_term"), "exception_route": bool(aff.get("exception_route")),
         "final_decision": row["final_decision"],
     } if pol.get("mode") == "FULL" or pol.get("outcome") in ("REJECT", "AUTO_CLOSE", "HOLD") else None
-    return {"decision_id": decision_id, "status": row["status"], "created_at": row["created_at"],
+    # consolidation: which debts the loan repays (type, balance, instalment only - nothing from the history)
+    repays = None
+    if row["product_type"] == "CONSOLIDATION" and row["application_json"]:
+        from backend import liabilities as _L
+        _loans = _json.loads(row["application_json"]).get("bureau", {}).get("loans", [])
+        repays = [{"label": _L.TYPES.get(l.get("type"), ("Loan",))[0], "balance": l.get("balance"),
+                   "instalment": l.get("instalment")} for l in _loans if l.get("consolidate")]
+    return {"decision_id": decision_id, "status": row["status"], "created_at": row["created_at"], "repays": repays,
             "product_type": row["product_type"], "amount": row["amount"], "term_months": row["term_months"],
             "decision": decision_view, "is_sample": bool(row["is_sample"]),
             "docs_requested_at": row["docs_requested_at"],
