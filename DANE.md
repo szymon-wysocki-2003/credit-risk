@@ -52,6 +52,11 @@ All rates stay within the statutory maximum (14.5 %, Policy Appendix E).
 - Chosen loans are repaid from the new loan (their instalment leaves DSTI, balance leaves exposure); a chosen card / overdraft
   is repaid and closed (its limit no longer counts).
 - Mortgage balance never counts in unsecured exposure (its instalment does count in DSTI).
+- Bank maximum: 250,000 PLN per loan and 300,000 PLN total unsecured debt (bureau loans without mortgages, card / overdraft
+  limits, plus loans this bank already granted). A client already at 300,000 who does not consolidate is rejected at once (HS_013).
+  On a consolidation the client must tick enough debts that the debts kept + the new loan stay within 300,000; the extra cash
+  the client asks for is offered only within that room (none if the debts already fill it). The engine checks the same (AF_005).
+- Extra cash: the client types it on the consolidation screen; loan amount = chosen debts (full PLN) + extra cash.
 - Sandbox scenarios that define their own bureau loans (e.g. `CONSOLIDATION`) override the generated data in the engine. Scenarios that only clear the loans (e.g. `AFFORDABILITY_TIGHT`) keep the debts a consolidation repays.
 
 ## Sample applications (queue button / `POST /admin/sample-data`)
