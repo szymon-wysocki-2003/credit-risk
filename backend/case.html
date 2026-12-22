@@ -562,9 +562,12 @@ function renderDecision() {
   html += '<div class="err" id="dec-err"></div>';
   el.innerHTML = html;
   const err = (e) => { $('dec-err').textContent = e.message; };
+  let deciding = false;   // a double click sends one decision
   const resolve = async (action, extra = {}) => {
+    if (deciding) return;
+    deciding = true;
     try { await post(`/decisions/${c.id}/resolve`, { analyst: ME, action, note: ($('note')?.value || '').trim(), ...extra }); pendingReject = false; await reload(); }
-    catch (e) { err(e); }
+    catch (e) { deciding = false; err(e); }
   };
   if ($('claim')) $('claim').onclick = async () => { try { await post(`/decisions/${c.id}/claim`, { analyst: ME }); await reload(); } catch (e) { err(e); } };
   if ($('act-approve')) $('act-approve').onclick = () => resolve('APPROVE');
