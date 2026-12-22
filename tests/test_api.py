@@ -501,7 +501,7 @@ def test_consolidation_application_is_validated_on_the_server():
         while True:
             ident = generate_identity(rng)
             ident["pesel"] = generate_pesel(rng, 25, 50)
-            debts = [x for x in L.open_debts(L.generate(ident["pesel"])) if x["type"] != "MORTGAGE"]
+            debts = [x for x in L.open_debts(L.generate(ident["pesel"])) if L._consolidable(x)]
             if debts and debts[0]["balance"] < 60_000:
                 return ident, debts[0]
     ident, d = debtor()

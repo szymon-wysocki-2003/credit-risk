@@ -227,7 +227,7 @@ def create_application(req: ApplicationRequest):
         from backend import liabilities
         debts = {x["id"]: x for x in liabilities.open_debts(liabilities.generate(req.pesel))}
         ids = list(dict.fromkeys(req.consolidate_ids))
-        bad = [i for i in ids if i not in debts or debts[i]["type"] == "MORTGAGE"]
+        bad = [i for i in ids if i not in debts or not liabilities._consolidable(debts[i])]
         if bad:
             raise HTTPException(status_code=422, detail=f"These debts cannot be consolidated: {', '.join(bad)}")
         if not ids:

@@ -492,7 +492,7 @@ async function openConsolidation(consent) {
       const r = await api('/client/liabilities', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pesel: $('f-pesel').value.trim(), id_number: $('f-idn').value.trim().toUpperCase(), bik_consent: true }) });
       DEBTS = r.items; DEBTS_FOR = who;
-      CONS_IDS = DEBTS.filter((d) => d.can_consolidate).map((d) => d.id);     // all consolidable ticked at first
+      CONS_IDS = [];      // the client ticks the debts themselves
     }
   } catch (e) { $('e-cons-sel').textContent = e.message; return; }
   renderDebts(); showOnly('sec-cons'); setStage(1); window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -507,11 +507,11 @@ function renderDebts() {
   $('c-side').hidden = none; $('b-cons-next').hidden = none;
   const items = DEBTS.map((d) => `<label class="debt ${d.can_consolidate ? '' : 'off'} ${CONS_IDS.includes(d.id) ? 'on' : ''}">
       <input type="checkbox" data-debt="${d.id}" ${CONS_IDS.includes(d.id) ? 'checked' : ''} ${d.can_consolidate ? '' : 'disabled'}>
-      <div><b>${esc(d.label)}</b><small>${debtLine(d)}${d.can_consolidate ? '' : ' · cannot be consolidated'}</small></div>
+      <div><b>${esc(d.label)}</b><small>${debtLine(d)}${d.can_consolidate ? '' : d.type === 'MORTGAGE' ? ' · a mortgage cannot be consolidated' : ' · nothing to repay'}</small></div>
       <div class="amt"><b>${plnS(d.balance)}</b><small>${plnS(d.instalment)} / month</small></div></label>`).join('');
   if (none) {
     $('c-list').innerHTML = items + `<div class="card"><b>We found no loans that can be consolidated.</b>
-      <p class="mut">${DEBTS.length ? 'A mortgage cannot be consolidated.' : 'You have no current loans, cards or limits.'} You can apply for a cash loan instead.</p>
+      <p class="mut">${DEBTS.length ? 'A mortgage cannot be consolidated and unused cards or limits have nothing to repay.' : 'You have no current loans, cards or limits.'} You can apply for a cash loan instead.</p>
       <button class="btn pri" type="button" id="c-to-cash">Switch to a cash loan</button></div>`;
     $('c-to-cash').onclick = () => { chooseProduct('CASH_LOAN'); };
   } else {

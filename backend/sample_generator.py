@@ -112,7 +112,7 @@ def _request(rng: random.Random, scenario: str) -> ApplicationRequest:
     if not prod and "loans" not in sc.get("bureau", {}) and ptype == "CASH_LOAN" and rng.random() < 0.35:
         # client with debts that can be consolidated: repay some of them (generated liabilities, test data)
         from backend import liabilities
-        debts = [x for x in liabilities.open_debts(liabilities.generate(ident["pesel"])) if x["type"] != "MORTGAGE" and x["balance"] > 0]
+        debts = [x for x in liabilities.open_debts(liabilities.generate(ident["pesel"])) if liabilities._consolidable(x)]
         if debts:
             chosen = rng.sample(debts, k=rng.randint(1, len(debts)))
             total = sum(x["balance"] for x in chosen)

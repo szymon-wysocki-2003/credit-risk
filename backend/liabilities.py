@@ -160,18 +160,23 @@ def open_debts(report: Dict[str, Any]) -> List[Dict[str, Any]]:
     return [x for x in report["items"] if x["status"] == "OPEN"]
 
 
+def _consolidable(x: Dict[str, Any]) -> bool:
+    """A mortgage is secured on property; a card / limit with nothing used has nothing to repay."""
+    return x["type"] != "MORTGAGE" and x["balance"] > 0
+
+
 def client_view(report: Dict[str, Any]) -> List[Dict[str, Any]]:
     """What the client may see: open debts only, no history, no delays, no bureau data."""
     return [{"id": x["id"], "type": x["type"], "label": x["label"], "revolving": x["revolving"],
              "balance": x["balance"], "instalment": x["instalment"], "limit": x.get("limit"),
              "remaining_months": x["remaining_months"], "term_months": x["term_months"],
-             "can_consolidate": x["type"] != "MORTGAGE"}
+             "can_consolidate": _consolidable(x)}
             for x in open_debts(report)]
 
 
 def bureau_fields(report: Dict[str, Any], consolidate_ids: Optional[List[str]] = None) -> Dict[str, Any]:
     """Liabilities part of the bureau block used by the policy engine."""
-    sel = {i for i in (consolidate_ids or []) if any(x["id"] == i and x["type"] != "MORTGAGE" for x in open_debts(report))}
+    sel = {i for i in (consolidate_ids or []) if any(x["id"] == i and _consolidable(x) for x in open_debts(report))}
     loans = [{"id": x["id"], "type": x["type"], "balance": x["balance"], "instalment": x["instalment"],
               "secured": x["secured"], "consolidate": x["id"] in sel}
              for x in open_debts(report) if not x["revolving"]]

@@ -45,7 +45,7 @@ All rates stay within the statutory maximum (14.5 %, Policy Appendix E).
   monthly history, delays, consolidation marks.
 
 ## Consolidation
-- Mortgage cannot be consolidated (secured on property); any other open debt can.
+- Mortgage cannot be consolidated (secured on property); a card / limit with nothing used has nothing to repay; any other open debt can. Nothing is ticked at first.
 - Chosen loans are repaid from the new loan (their instalment leaves DSTI, balance leaves exposure); a chosen card / overdraft
   is repaid and closed (its limit no longer counts).
 - Mortgage balance never counts in unsecured exposure (its instalment does count in DSTI).
