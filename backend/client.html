@@ -735,7 +735,11 @@ $('b-auth').onclick = async () => {
 
 $('b-resume').onclick = async () => {
   $('e-new').textContent = '';
-  cur = { id: parseInt($('r-id').value, 10), pesel: $('r-pesel').value.trim(), id_number: $('r-idn').value.trim().toUpperCase() };
+  const id = parseInt($('r-id').value, 10);
+  if (!(id > 0) || !$('r-pesel').value.trim() || !$('r-idn').value.trim()) {
+    $('e-new').textContent = 'Enter the application ID, your PESEL and your ID card number.'; return;
+  }
+  cur = { id, pesel: $('r-pesel').value.trim(), id_number: $('r-idn').value.trim().toUpperCase() };
   try { await refresh(); } catch (e) { $('e-new').textContent = e.message; cur = null; }
 };
 
