@@ -1,6 +1,6 @@
 """All credit policy parameters (single source of truth, mirrored in docs/POLICY.md)."""
 
-POLICY_VERSION = "retail-2.4"
+POLICY_VERSION = "retail-2.5"
 
 # ---- Layer 0 ----
 REQUIRED_CONSENTS = ["GDPR", "AML", "KYC", "BIK", "BIG", "KRD", "CRIF", "TRUTHFULNESS"]

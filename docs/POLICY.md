@@ -1,7 +1,7 @@
-# Retail Credit Policy & Decision Model — v2.1
+# Retail Credit Policy & Decision Model — retail-2.5
 
 **Scope:** unsecured retail lending — cash loan, consolidation loan, overdraft, credit card, 0% instalment loan, BNPL.
-**Version:** `retail-2.4` (**2.4:** two roles only — the *risk analyst* analyses and issues a **recommendation for any amount**, the *risk approver* gives **every approval** (or rejects, or returns the case to the analyst), may also analyse and decide cases alone, and runs quality control; no escalation chain; the analyst may **cut the amount or shorten the term** (re-evaluated by the engine, audited); client portal stage 1 starts with the **product choice** and an amount / term screen with the indicative offer (instalment, APRC, total to repay). **2.3:** minimum living cost for children: 1,100 PLN for the first dependent child and 300 PLN for each next one. **2.2:** analyst path with internal notes and four-eyes approval, basic rejection reason for analyst refusals, quality control of automatic decisions with a configurable sampling rate, portfolio dashboard. 2.0: **Sigma / Alpha / Beta** segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. **2.1:** affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
+**Version:** `retail-2.5` (**2.5:** intake validation before the engine — product range, contact data, residency and loan purpose are checked when the application is received and a wrong value is answered at once instead of by PR_001; an analyst adjustment that breaks an affordability limit **cannot be saved**; a reply to a request for additional documents needs at least one requested file **or** the client's written explanation; the client sees the list of requested documents; the consolidation debt list is shown only to the client whose PESEL and ID card match; model-only scoring (`/predict`) is a sandbox call that does not reach the queue unless asked. **2.4:** two roles only — the *risk analyst* analyses and issues a **recommendation for any amount**, the *risk approver* gives **every approval** (or rejects, or returns the case to the analyst), may also analyse and decide cases alone, and runs quality control; no escalation chain; the analyst may **cut the amount or shorten the term** (re-evaluated by the engine, audited); client portal stage 1 starts with the **product choice** and an amount / term screen with the indicative offer (instalment, APRC, total to repay). **2.3:** minimum living cost for children: 1,100 PLN for the first dependent child and 300 PLN for each next one. **2.2:** analyst path with internal notes and four-eyes approval, basic rejection reason for analyst refusals, quality control of automatic decisions with a configurable sampling rate, portfolio dashboard. 2.0: **Sigma / Alpha / Beta** segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. **2.1:** affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
 **Sources:** Layers 0–2 adopted from the working specification (`docs/policy_L0_L2_source.pdf`); Layers 3–4 defined in this document.
 **Engine:** `backend/policy.py` (rules) + `backend/policy_config.py` (every parameter). Every number below has exactly one source in `policy_config.py`.
 
@@ -43,6 +43,19 @@ The engine runs twice:
 | 5 | Decision | approved — agreement; analyst review — status and chat; refusal — reason and rights | — |
 
 ---
+
+## Intake validation (before Layer 0)
+
+An application whose data is invalid in form is refused when it is received (HTTP 422, nothing stored, no decision, no cooling-off). The client corrects the value and sends it again.
+
+| Check | Rule |
+|---|---|
+| Product range | Amount and term inside the product's range (3.5 table); term fixed at 12 months for overdraft and credit card |
+| Contact data | E-mail in a valid format; phone 9–15 digits (optional `+`); first and last name letters, spaces, hyphens and apostrophes only |
+| Lists | Residency `PL`, `EU`, `PERMIT` or `NONE` (NONE is accepted here and rejected by HS_002); loan purpose `CAR`, `RENOVATION`, `CONSOLIDATION` or `ANY`; product, income source, housing, marital status and channel from their lists |
+| Numbers | Finite numbers only (no Infinity / NaN) |
+
+PR_001 stays in the engine as a safeguard for applications evaluated without intake (re-evaluation after an adjustment, routing test).
 
 ## Layer 0 — Data Quality Gate
 
@@ -248,7 +261,7 @@ Amounts in PLN. "STP up to" = the largest amount approved without a human (above
 | 0 % instalment loan | 300 – 30,000 | 3 – 36 m | 0 % | ✓ | ✓ | ✓ |
 | BNPL | 50 – 3,000 | 1 – 3 m | 0 % | ✓ | ✓ | ✗ → RS_004 |
 
-Amount or term outside the product range → PR_001 (REJECT, `RJ_ELIG`). Consolidation without any debt to repay → PR_001.
+Amount or term outside the product range is refused at intake (422, see *Intake validation*); in the engine it remains PR_001 (REJECT, `RJ_ELIG`). Consolidation without any debt to repay → PR_001.
 
 **Assessment by product type** (simplified assessment for revolving and purchase-financing products, as KNF Recommendation T allows for instalment loans):
 
@@ -403,7 +416,7 @@ The engine's required level (exposure above 50,000 PLN, exceptions, PEP, BYPASS 
 | Step | What happens | Who |
 |---|---|---|
 | 1. Claim | Case taken from the public queue (status `IN_REVIEW`) | Analyst with status *Available* |
-| 2. Verify | Every required document reviewed (`VERIFIED` / `REJECTED`); additional documents may be requested from the client | Analyst |
+| 2. Verify | Every required document reviewed (`VERIFIED` / `REJECTED`); additional documents may be requested from the client (status `WAITING_FOR_ADDITIONAL_DOCUMENTS`). The client sees the requested list (*requested* / *uploaded*) and can send the case back only with at least one requested file or a written explanation in the case messages | Analyst / client |
 | 3. Internal notes | Findings recorded in the case (e.g. phone call to the employer). Notes are **internal** — never shown to the client — and audited | Any analyst |
 | 4. Decision | Recommend approval (any amount) or reject | Risk analyst |
 | 5. Approval | Every recommendation waits in status `AWAITING_SECOND_APPROVAL`. The **risk approver** approves, rejects (with the client reason) or returns it to the analyst (`IN_REVIEW`, note required, audited as `RECOMMENDATION_RETURNED`) | Risk approver |
@@ -418,7 +431,7 @@ The analyst working on the case may change the terms **only downwards**: a lower
 | Rule | Detail |
 |---|---|
 | Recalculation | Every change is evaluated by the policy engine on the stored application (same rules, same data): instalment, DSTI, DTI, LTI, remaining income, engine result and required authority. The analyst sees the result live before applying it |
-| Limits | The new terms must still meet every affordability limit; the screen shows *Fits every limit* or *Breaks a limit*. Exceeding a limit is never allowed by approval |
+| Limits | The new terms must still meet every affordability limit (DSTI, DTI, LTI, income left after costs). The screen shows *Fits every limit* or *Breaks a limit*; terms that break a limit **cannot be applied** (the engine refuses to save them), so a case is never approved above a limit |
 | Authority | The engine's required level is recomputed and shown to the approver; the approval itself is always the risk approver's |
 | Audit | `TERMS_ADJUSTED` with the old and new amount and term, instalment, DSTI and DTI; the client's original request is kept with the case |
 | Client | The approval message states the approved amount and term |
@@ -628,3 +641,9 @@ The demo has no real bureau or AIS connection. `backend/simulation.py` provides:
 - model inputs drawn from a pool of **real out-of-time feature vectors** (`ml/artifacts/sample_feature_pool.json`), so the ML PD is genuine model output.
 
 `POST /admin/sample-data` (button *Generate 30 sample applications* in the Queue) creates synthetic applications through the real engine; all are flagged **SAMPLE**.
+
+`POST /predict` scores a feature vector with the ML model only (no credit policy) and stores nothing; with `?queue=true` it adds a **SAMPLE** case to the queue for a model demonstration.
+
+The consolidation debt list (`POST /client/liabilities`) follows the same identity rule as an application: a PESEL known to the bank is answered only with its own ID card number.
+
+`scripts/reset_demo.py` rebuilds a clean demo database (old data kept aside, never deleted).

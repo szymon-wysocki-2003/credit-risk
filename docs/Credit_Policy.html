@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>Credit Policy retail-2.4</title><style>
+<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>Credit Policy retail-2.5</title><style>
 @page { size: A4; margin: 16mm 14mm 16mm 14mm; }
 body { font: 10pt/1.45 'Segoe UI', Arial, sans-serif; color: #111827; }
 h1 { font-size: 20pt; color: #1e3a8a; border-bottom: 2px solid #1e3a8a; padding-bottom: 4px; page-break-before: always; }
@@ -17,7 +17,7 @@ pre code { background: none; }
 .cover p { font-size: 12pt; color: #4b5563; }
 .toc li { margin: 3px 0; }
 </style></head><body><div class="cover"><h1>Credit Risk Decision Engine</h1>
-<p><b>Retail Credit Policy retail-2.4</b><br>System guide · Credit policy · Routing test</p>
+<p><b>Retail Credit Policy retail-2.5</b><br>System guide · Credit policy · Routing test</p>
 <p style="font-size:10pt">Portfolio project — all identities, bureau data and documents are synthetic.</p></div>
 <h2 style="page-break-before:always">Contents</h2><ol class="toc">
 <li><b>Part I — How the system works</b>: components, life of an application, roles, glossary</li>
@@ -306,9 +306,9 @@ pre code { background: none; }
 <td>Automatic download of bank-account history used to verify income</td>
 </tr>
 </tbody>
-</table><h1>Part II — Retail Credit Policy</h1>
+</table><h1>Retail Credit Policy &amp; Decision Model — retail-2.5</h1>
 <p><strong>Scope:</strong> unsecured retail lending — cash loan, consolidation loan, overdraft, credit card, 0% instalment loan, BNPL.
-<strong>Version:</strong> <code>retail-2.4</code> (<strong>2.4:</strong> two roles only — the <em>risk analyst</em> analyses and issues a <strong>recommendation for any amount</strong>, the <em>risk approver</em> gives <strong>every approval</strong> (or rejects, or returns the case to the analyst), may also analyse and decide cases alone, and runs quality control; no escalation chain; the analyst may <strong>cut the amount or shorten the term</strong> (re-evaluated by the engine, audited); client portal stage 1 starts with the <strong>product choice</strong> and an amount / term screen with the indicative offer (instalment, APRC, total to repay). <strong>2.3:</strong> minimum living cost for children: 1,100 PLN for the first dependent child and 300 PLN for each next one. <strong>2.2:</strong> analyst path with internal notes and four-eyes approval, basic rejection reason for analyst refusals, quality control of automatic decisions with a configurable sampling rate, portfolio dashboard. 2.0: <strong>Sigma / Alpha / Beta</strong> segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. <strong>2.1:</strong> affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
+<strong>Version:</strong> <code>retail-2.5</code> (<strong>2.5:</strong> intake validation before the engine — product range, contact data, residency and loan purpose are checked when the application is received and a wrong value is answered at once instead of by PR_001; an analyst adjustment that breaks an affordability limit <strong>cannot be saved</strong>; a reply to a request for additional documents needs at least one requested file <strong>or</strong> the client's written explanation; the client sees the list of requested documents; the consolidation debt list is shown only to the client whose PESEL and ID card match; model-only scoring (<code>/predict</code>) is a sandbox call that does not reach the queue unless asked. <strong>2.4:</strong> two roles only — the <em>risk analyst</em> analyses and issues a <strong>recommendation for any amount</strong>, the <em>risk approver</em> gives <strong>every approval</strong> (or rejects, or returns the case to the analyst), may also analyse and decide cases alone, and runs quality control; no escalation chain; the analyst may <strong>cut the amount or shorten the term</strong> (re-evaluated by the engine, audited); client portal stage 1 starts with the <strong>product choice</strong> and an amount / term screen with the indicative offer (instalment, APRC, total to repay). <strong>2.3:</strong> minimum living cost for children: 1,100 PLN for the first dependent child and 300 PLN for each next one. <strong>2.2:</strong> analyst path with internal notes and four-eyes approval, basic rejection reason for analyst refusals, quality control of automatic decisions with a configurable sampling rate, portfolio dashboard. 2.0: <strong>Sigma / Alpha / Beta</strong> segments, PD derived from the BIK score, internal scorecard, LTI / DTI limits. <strong>2.1:</strong> affordability is never exceeded — exceptions are documentary only; card / overdraft / BNPL burden 5 % of the limit; behavioural analysis of the account (gambling, crypto, trading, payday loans, frequent credit); employer / own-business register check by NIP; shorter tenure or income history is always rejected; model risk management per KNF Recommendation W; client journey in 5 stages).
 <strong>Sources:</strong> Layers 0–2 adopted from the working specification (<code>docs/policy_L0_L2_source.pdf</code>); Layers 3–4 defined in this document.
 <strong>Engine:</strong> <code>backend/policy.py</code> (rules) + <code>backend/policy_config.py</code> (every parameter). Every number below has exactly one source in <code>policy_config.py</code>.</p>
 <p><strong>Design principles</strong></p>
@@ -410,6 +410,35 @@ pre code { background: none; }
 </tbody>
 </table>
 <hr />
+<h2>Intake validation (before Layer 0)</h2>
+<p>An application whose data is invalid in form is refused when it is received (HTTP 422, nothing stored, no decision, no cooling-off). The client corrects the value and sends it again.</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Product range</td>
+<td>Amount and term inside the product's range (3.5 table); term fixed at 12 months for overdraft and credit card</td>
+</tr>
+<tr>
+<td>Contact data</td>
+<td>E-mail in a valid format; phone 9–15 digits (optional <code>+</code>); first and last name letters, spaces, hyphens and apostrophes only</td>
+</tr>
+<tr>
+<td>Lists</td>
+<td>Residency <code>PL</code>, <code>EU</code>, <code>PERMIT</code> or <code>NONE</code> (NONE is accepted here and rejected by HS_002); loan purpose <code>CAR</code>, <code>RENOVATION</code>, <code>CONSOLIDATION</code> or <code>ANY</code>; product, income source, housing, marital status and channel from their lists</td>
+</tr>
+<tr>
+<td>Numbers</td>
+<td>Finite numbers only (no Infinity / NaN)</td>
+</tr>
+</tbody>
+</table>
+<p>PR_001 stays in the engine as a safeguard for applications evaluated without intake (re-evaluation after an adjustment, routing test).</p>
 <h2>Layer 0 — Data Quality Gate</h2>
 <p>Critical fields: PESEL, first and last name, sex, date of birth (both derived and validated against PESEL), ID card number (checksum), e-mail, phone, product, amount, term.
 Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.</p>
@@ -461,7 +490,7 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.<
 </tr>
 <tr>
 <td>DQ_006</td>
-<td>PSD2 / AIS download failed</td>
+<td>PSD2 / AIS: at the start of the application the client chooses PSD2 (6 months of account history downloaded, shown to the analyst in <em>Account history</em>; it confirms the income, so no income documents or statements are needed, unless the income is paid in cash) or statements. If the download fails (sandbox: 15 % of attempts) or the client chooses statements, bank statements become a required document</td>
 <td>Statement upload path unlocked (informational)</td>
 <td>Advisor / client</td>
 </tr>
@@ -593,8 +622,8 @@ Required consents: GDPR, AML, KYC, BIK, BIG, KRD, CRIF, truthfulness statement.<
 <td>CP_004</td>
 </tr>
 <tr>
-<td>Client permanently blacklisted</td>
-<td>forever</td>
+<td>Client on the blacklist</td>
+<td>until the approver removes the entry (Client lists, with a reason)</td>
 <td>CP_005</td>
 </tr>
 </tbody>
@@ -1023,7 +1052,7 @@ Amounts in PLN. "STP up to" = the largest amount approved without a human (above
 </tr>
 </tbody>
 </table>
-<p>Amount or term outside the product range → PR_001 (REJECT, <code>RJ_ELIG</code>). Consolidation without any debt to repay → PR_001.</p>
+<p>Amount or term outside the product range is refused at intake (422, see <em>Intake validation</em>); in the engine it remains PR_001 (REJECT, <code>RJ_ELIG</code>). Consolidation without any debt to repay → PR_001.</p>
 <p><strong>Assessment by product type</strong> (simplified assessment for revolving and purchase-financing products, as KNF Recommendation T allows for instalment loans):</p>
 <table>
 <thead>
@@ -1325,7 +1354,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 </tr>
 <tr>
 <td>TR_008</td>
-<td>Whitelisted client (BYPASS) — policy would reject</td>
+<td>Whitelisted client (BYPASS) — policy would reject. Clients are put on the whitelist (or the blacklist, which only the approver can lift) in <strong>Client lists</strong>, before they apply; every change is kept (append-only)</td>
 <td>justification; approver decision</td>
 </tr>
 <tr>
@@ -1443,8 +1472,8 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 </tr>
 <tr>
 <td>2. Verify</td>
-<td>Every required document reviewed (<code>VERIFIED</code> / <code>REJECTED</code>); additional documents may be requested from the client</td>
-<td>Analyst</td>
+<td>Every required document reviewed (<code>VERIFIED</code> / <code>REJECTED</code>); additional documents may be requested from the client (status <code>WAITING_FOR_ADDITIONAL_DOCUMENTS</code>). The client sees the requested list (<em>requested</em> / <em>uploaded</em>) and can send the case back only with at least one requested file or a written explanation in the case messages</td>
+<td>Analyst / client</td>
 </tr>
 <tr>
 <td>3. Internal notes</td>
@@ -1485,7 +1514,7 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 </tr>
 <tr>
 <td>Limits</td>
-<td>The new terms must still meet every affordability limit; the screen shows <em>Fits every limit</em> or <em>Breaks a limit</em>. Exceeding a limit is never allowed by approval</td>
+<td>The new terms must still meet every affordability limit (DSTI, DTI, LTI, income left after costs). The screen shows <em>Fits every limit</em> or <em>Breaks a limit</em>; terms that break a limit <strong>cannot be applied</strong> (the engine refuses to save them), so a case is never approved above a limit</td>
 </tr>
 <tr>
 <td>Authority</td>
@@ -1740,11 +1769,11 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 </tr>
 <tr>
 <td>Reviewer</td>
-<td>Approver, independent of the engine</td>
+<td>Analyst or approver. Sampled cases wait in the <strong>QC inbox</strong> in the <em>Quality control</em> tab and are never assigned automatically: a reviewer takes a case, analyses it and can put it back</td>
 </tr>
 <tr>
 <td>Result</td>
-<td><em>Agree</em> or <em>Disagree</em>; <em>Disagree</em> needs a finding category (data, policy rule, affordability, fraud signal, other) and a note ≥ 10 characters</td>
+<td>Not a credit decision: an assessment whether <strong>the system worked correctly</strong> (yes / no), always with a justification ≥ 10 characters; <em>no</em> also needs a finding category (data, policy rule, affordability, fraud signal, other)</td>
 </tr>
 <tr>
 <td>Use</td>
@@ -2240,7 +2269,10 @@ A_max(n) = floor_100( max(0, min(C1, C2, C3, C4, C5, C6)) )
 - <strong>about 40 named scenarios</strong> (e.g. <code>CLEAN_PRIME</code>, <code>BETA_SEGMENT</code>, <code>SEGMENT_STEP_UP</code>, <code>BIK_BELOW_MIN</code>, <code>HIGH_PD</code>, <code>SCORE_CONFLICT</code>, <code>PEP</code>, <code>VPN</code>) that force a specific policy path;
 - a simulated AIS transaction analysis (behaviour patterns, months of income) and a simulated business register (status by NIP, forced by scenarios such as <code>EMPLOYER_CLOSED</code>, <code>JDG_SUSPENDED</code>, <code>EMPLOYER_UNKNOWN</code>);
 - model inputs drawn from a pool of <strong>real out-of-time feature vectors</strong> (<code>ml/artifacts/sample_feature_pool.json</code>), so the ML PD is genuine model output.</p>
-<p><code>POST /admin/sample-data</code> (button <em>Generate 30 sample applications</em> in the Queue) creates synthetic applications through the real engine; all are flagged <strong>SAMPLE</strong>.</p><h1>Part III — Routing test (how many cases reach an analyst)</h1>
+<p><code>POST /admin/sample-data</code> (button <em>Generate 30 sample applications</em> in the Queue) creates synthetic applications through the real engine; all are flagged <strong>SAMPLE</strong>.</p>
+<p><code>POST /predict</code> scores a feature vector with the ML model only (no credit policy) and stores nothing; with <code>?queue=true</code> it adds a <strong>SAMPLE</strong> case to the queue for a model demonstration.</p>
+<p>The consolidation debt list (<code>POST /client/liabilities</code>) follows the same identity rule as an application: a PESEL known to the bank is answered only with its own ID card number.</p>
+<p><code>scripts/reset_demo.py</code> rebuilds a clean demo database (old data kept aside, never deleted).</p><h1>Part III — Routing test (how many cases reach an analyst)</h1>
 <p>Policy <code>retail-2.2</code> · 5,000 synthetic applications · seed 42 · generated by <code>scripts/routing_test.py</code>.
 Real ML model and real policy engine; the population (bureau events, income and product mix) is synthetic.
 Counter-offers: 60 % of clients assumed to accept; accepted offers are re-evaluated.</p>
