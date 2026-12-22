@@ -1042,3 +1042,17 @@ def test_id_too_large_for_the_database_is_not_found():
     assert client.get(f"/decisions/{big}/documents").status_code == 404
     assert client.get(f"/documents/{big}/file").status_code == 404
     assert client.get(f"/client/applications/{big}", params={"pesel": "44051401458", "id_number": "ABA300000"}).status_code == 404
+
+
+def test_documents_are_requested_once_when_two_requests_race():
+    import threading
+    dec_id, _ = _submitted_case()
+    client.post(f"/decisions/{dec_id}/claim", json={"analyst": "analyst_1"})
+    req = {"analyst": "analyst_1", "doc_types": ["TAX_RETURN"], "message": "Please add last year PIT."}
+    codes = []
+    ts = [threading.Thread(target=lambda: codes.append(client.post(f"/decisions/{dec_id}/request-documents", json=req).status_code))
+          for _ in range(4)]
+    [t.start() for t in ts]; [t.join() for t in ts]
+    assert sorted(codes) == [200, 409, 409, 409]
+    msgs = [m for m in client.get(f"/decisions/{dec_id}/messages").json()["items"] if "Additional documents requested" in m["body"]]
+    assert len(msgs) == 1

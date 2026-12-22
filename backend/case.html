@@ -580,8 +580,11 @@ function renderDecision() {
     $('doc-types').innerHTML = Object.entries(DOC_TYPES).map(([k, v]) => `<label style="font-size:12px"><input type="checkbox" value="${k}" style="height:auto"> ${esc(v)}</label>`).join('');
   };
   if ($('docs-send')) $('docs-send').onclick = async () => {
+    if ($('docs-send').disabled) return;
+    $('docs-send').disabled = true;   // one request per click
     const types = [...document.querySelectorAll('#doc-types input:checked')].map((x) => x.value);
-    try { await post(`/decisions/${c.id}/request-documents`, { analyst: ME, doc_types: types, message: $('doc-msg').value }); await reload(); } catch (e) { err(e); }
+    try { await post(`/decisions/${c.id}/request-documents`, { analyst: ME, doc_types: types, message: $('doc-msg').value }); await reload(); }
+    catch (e) { $('docs-send').disabled = false; err(e); }
   };
 }
 

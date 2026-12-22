@@ -222,10 +222,16 @@ def request_additional_documents(decision_id: int, payload: DocumentRequest):
         if row["status"] != "IN_REVIEW" or row["assigned_to"] != payload.analyst:
             raise HTTPException(status_code=409, detail="Only the assigned analyst can request documents for an IN_REVIEW case.")
         ts = now_utc()
-        conn.execute(
-            "UPDATE decisions SET status = ?, docs_requested_at = ?, docs_requested_json = ? WHERE id = ?",
-            (WAITING_STATUS, ts, json.dumps({"doc_types": types, "message": msg, "analyst": payload.analyst}), decision_id),
+        # conditional update: of two requests sent at once only one finds the case still IN_REVIEW
+        cur = conn.execute(
+            "UPDATE decisions SET status = ?, docs_requested_at = ?, docs_requested_json = ? "
+            "WHERE id = ? AND status = 'IN_REVIEW' AND assigned_to = ?",
+            (WAITING_STATUS, ts, json.dumps({"doc_types": types, "message": msg, "analyst": payload.analyst}), decision_id,
+             payload.analyst),
         )
+        if cur.rowcount != 1:
+            conn.rollback()
+            raise HTTPException(status_code=409, detail="Only the assigned analyst can request documents for an IN_REVIEW case.")
         labels = ", ".join(DOCUMENT_TYPES[t] for t in types)
         body = "Additional documents requested" + (f": {labels}." if labels else ".") + (f" {msg}" if msg else "")
         body += " Please upload them in the client portal and press 'Send documents for assessment'."
