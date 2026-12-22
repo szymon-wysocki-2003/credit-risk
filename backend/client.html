@@ -82,7 +82,8 @@
   .est { border:1px solid var(--line); border-radius:10px; padding:16px 18px; background:var(--inp); }
   .debts { display:grid; gap:10px; }
   .debt { display:grid; grid-template-columns:auto 1fr auto; gap:14px; align-items:center; border:1px solid var(--line); border-radius:12px; padding:14px 18px; background:var(--card); cursor:pointer; }
-  .debt:hover { border-color:var(--acc); }
+  .debt:hover, .debt:focus-within { border-color:var(--acc); }
+  .debt input:focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
   .debt.on { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc) inset; }
   .debt.off { cursor:default; opacity:.65; }
   .debt input { width:18px; height:18px; accent-color:var(--acc); }
