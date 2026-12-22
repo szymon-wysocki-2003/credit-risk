@@ -2,6 +2,7 @@
 evaluation -> automatic decision / counter-offer / analyst queue."""
 import json
 import random
+import re
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional
@@ -64,6 +65,14 @@ class ApplicationRequest(BaseModel):
     scenario: Optional[str] = Field(default=None, description="Sandbox scenario: " + ", ".join(SCENARIOS))
     features: Dict[str, Any] = Field(default_factory=dict, description="Optional model inputs (sandbox)")
     is_sample: bool = False
+
+
+# input checks run before the engine, so a wrong value is answered at once (422) and not by a policy rule
+NAME_RE = re.compile(r"^[^\W\d_]+(?:[ '\-][^\W\d_]+)*$")
+EMAIL_RE = re.compile(r"^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]{2,}$")
+PHONE_RE = re.compile(r"^\+?[\d ]{9,18}$")
+RESIDENCIES = ("PL", "EU", "PERMIT", "NONE")
+PURPOSES = ("CAR", "RENOVATION", "CONSOLIDATION", "ANY")
 
 
 class ClientIdentity(BaseModel):
@@ -260,6 +269,23 @@ def create_application(req: ApplicationRequest):
         raise HTTPException(status_code=422, detail="Unknown scenario")
     if req.channel.upper() not in ("CLIENT", "ADVISOR"):
         raise HTTPException(status_code=422, detail="channel must be CLIENT or ADVISOR")
+    label, pmin, pmax, tmin, tmax, _apr, _fam = C.PRODUCTS[req.product_type.upper()]
+    if not pmin <= req.amount <= pmax:
+        raise HTTPException(status_code=422, detail=f"{label}: amount must be {pmin:,}-{pmax:,} PLN.")
+    if not tmin <= req.term_months <= tmax:
+        raise HTTPException(status_code=422, detail=f"{label}: term must be {tmin}-{tmax} months."
+                            if tmin != tmax else f"{label}: term must be {tmin} months.")
+    for field, value in (("first_name", req.first_name), ("last_name", req.last_name)):
+        if not NAME_RE.match(value.strip()):
+            raise HTTPException(status_code=422, detail=f"{field}: letters, spaces, hyphens and apostrophes only.")
+    if not EMAIL_RE.match(req.email.strip()):
+        raise HTTPException(status_code=422, detail="email: enter a valid e-mail address.")
+    if not PHONE_RE.match(req.phone.strip()):
+        raise HTTPException(status_code=422, detail="phone: 9-15 digits, optionally with + and spaces.")
+    if req.residency.upper() not in RESIDENCIES:
+        raise HTTPException(status_code=422, detail=f"residency must be one of {', '.join(RESIDENCIES)}")
+    if req.purpose is not None and req.purpose.upper() not in PURPOSES:
+        raise HTTPException(status_code=422, detail=f"purpose must be one of {', '.join(PURPOSES)}")
     if req.housing.upper() not in C.HOUSING_TYPES:
         raise HTTPException(status_code=422, detail=f"housing must be one of {', '.join(C.HOUSING_TYPES)}")
     if req.housing.upper() == "RENT" and not req.rent:

@@ -1110,3 +1110,13 @@ def test_blacklist_entry_happens_once_when_requests_race():
     body = {"analyst": "analyst_1", "action": "BLACKLIST", "reason": "fraudulent documents", "pesel": pesel}
     assert race(lambda: client.post("/client-lists", json=body)) == [200, 409, 409, 409]
     assert len([h for h in client.get("/client-lists").json()["history"] if h["pesel"] == pesel]) == 1
+
+
+def test_product_limits_and_contact_data_are_checked_before_the_engine():
+    for bad in ({"amount": 500}, {"amount": 300_000}, {"product_type": "OVERDRAFT", "amount": 5000, "term_months": 120},
+                {"email": "abc"}, {"phone": "12"}, {"purpose": "<script>"}, {"residency": "MARS"},
+                {"first_name": "<b>Jan</b>"}):
+        r, _ = new_app("UOP", **bad)
+        assert r.status_code == 422, (bad, r.text)
+    r, _ = new_app("UOP", purpose="CAR")
+    assert r.status_code == 200, r.text
