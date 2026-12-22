@@ -52,7 +52,7 @@ All rates stay within the statutory maximum (14.5 %, Policy Appendix E).
 - Chosen loans are repaid from the new loan (their instalment leaves DSTI, balance leaves exposure); a chosen card / overdraft
   is repaid and closed (its limit no longer counts).
 - Mortgage balance never counts in unsecured exposure (its instalment does count in DSTI).
-- Sandbox scenarios that define their own bureau loans (e.g. `CONSOLIDATION`) override the generated data in the engine.
+- Sandbox scenarios that define their own bureau loans (e.g. `CONSOLIDATION`) override the generated data in the engine. Scenarios that only clear the loans (e.g. `AFFORDABILITY_TIGHT`) keep the debts a consolidation repays.
 
 ## Sample applications (queue button / `POST /admin/sample-data`)
 - Income of a sample client is at least `current debt service / 0.35` (people got their loans because they could pay them).

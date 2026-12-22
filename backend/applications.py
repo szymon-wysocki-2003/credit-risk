@@ -241,7 +241,7 @@ def products():
         "consents": C.REQUIRED_CONSENTS,
         "housing_types": C.HOUSING_TYPES, "living_cost": C.LIVING_COST,
         "scenarios": {k: v["label"] for k, v in SCENARIOS.items()},
-        "scenarios_with_own_loans": [k for k, v in SCENARIOS.items() if "loans" in v.get("bureau", {})],
+        "scenarios_with_own_loans": [k for k, v in SCENARIOS.items() if v.get("bureau", {}).get("loans")],
         "policy_version": C.POLICY_VERSION,
     }
 

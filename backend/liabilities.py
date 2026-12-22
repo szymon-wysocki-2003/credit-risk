@@ -254,7 +254,7 @@ def client_liabilities(req: LiabilityRequest):
 
 def _scenario_overrides(scenario) -> bool:
     from backend.simulation import SCENARIOS
-    return bool(scenario) and "loans" in SCENARIOS.get(scenario, {}).get("bureau", {})
+    return bool(scenario) and bool(SCENARIOS.get(scenario, {}).get("bureau", {}).get("loans"))
 
 
 def _differs(stored: List[Dict[str, Any]], rep: Dict[str, Any], scenario) -> bool:
@@ -262,7 +262,7 @@ def _differs(stored: List[Dict[str, Any]], rep: Dict[str, Any], scenario) -> boo
     if _scenario_overrides(scenario):
         return False
     now = {x["id"]: x["balance"] for x in open_debts(rep)}
-    return any(l.get("id") not in now or abs(float(l.get("balance", 0)) - now[l["id"]]) > 0.01 for l in stored if l.get("id"))
+    return any(l.get("id") not in now or abs(float(l.get("balance", 0)) - now[l["id"]]) > 0.01 for l in stored if l.get("id") and not l.get("own_bank"))
 
 
 @router.get("/decisions/{decision_id}/liabilities", tags=["analyst"])

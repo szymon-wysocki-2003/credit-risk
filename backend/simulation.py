@@ -140,5 +140,10 @@ def simulate_bureau(pesel: str, scenario: Optional[str] = None, consolidate_ids=
         "worst_dpd_5y": worst, "liabilities_as_of": liab["as_of"],
     }
     if scenario and scenario in SCENARIOS:
-        report.update(SCENARIOS[scenario].get("bureau", {}))
+        override = dict(SCENARIOS[scenario].get("bureau", {}))
+        # a scenario that only clears the debts ("no other loans") must not wipe the debts a consolidation repays
+        if consolidate_ids and override.get("loans") == []:
+            override.pop("loans", None)
+            override.pop("revolving_limits", None)
+        report.update(override)
     return report
