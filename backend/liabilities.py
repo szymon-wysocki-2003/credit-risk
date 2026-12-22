@@ -245,6 +245,18 @@ class ClientLiabilities(BaseModel):
     items: List[ClientDebt]
 
 
+def _check_identity(pesel: str, id_number: str) -> None:
+    """Same rule as a new application: a known PESEL or ID card must belong to the same client record."""
+    from backend.documents import list_only_id
+    with get_conn() as conn:
+        by_pesel = conn.execute("SELECT id, id_number FROM clients WHERE pesel = ?", (pesel,)).fetchone()
+        by_id = conn.execute("SELECT id FROM clients WHERE id_number = ?", (id_number,)).fetchone()
+    if by_pesel and by_id is None and by_pesel["id_number"] == list_only_id(pesel):
+        return                                   # put on a client list by PESEL alone, no ID card stored yet
+    if (by_pesel or by_id) and not (by_pesel and by_id and by_pesel["id"] == by_id["id"]):
+        raise HTTPException(status_code=409, detail="Identity conflict: PESEL and ID number do not match an existing client record.")
+
+
 @router.post("/client/liabilities", tags=["client"], response_model=ClientLiabilities)
 def client_liabilities(req: LiabilityRequest):
     """Open debts of the applicant for the consolidation choice (no history, no delays, no BIK data)."""
@@ -252,6 +264,7 @@ def client_liabilities(req: LiabilityRequest):
         raise HTTPException(status_code=422, detail="Enter a valid PESEL and ID card number first.")
     if not req.bik_consent:
         raise HTTPException(status_code=403, detail="We need your authorization to check your current loans in BIK.")
+    _check_identity(req.pesel, normalize_id_number(req.id_number))
     rep = generate(req.pesel)
     return {"test_data": True, "as_of": rep["as_of"], "items": client_view(rep)}
 

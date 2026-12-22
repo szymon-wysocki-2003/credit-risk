@@ -1120,3 +1120,12 @@ def test_product_limits_and_contact_data_are_checked_before_the_engine():
         assert r.status_code == 422, (bad, r.text)
     r, _ = new_app("UOP", purpose="CAR")
     assert r.status_code == 200, r.text
+
+
+def test_liabilities_need_the_id_card_of_a_known_client():
+    r, ident = new_app("UOP")
+    assert r.status_code == 200
+    other = generate_identity()["id_number"]
+    body = {"pesel": ident["pesel"], "id_number": other, "bik_consent": True}
+    assert client.post("/client/liabilities", json=body).status_code == 409
+    assert client.post("/client/liabilities", json={**body, "id_number": ident["id_number"]}).status_code == 200
