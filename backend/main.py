@@ -9,7 +9,7 @@ import xgboost as xgb
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from backend.oversight import router as oversight_router, init_oversight_schema
@@ -364,7 +364,7 @@ def prepare_dataframe(raw_features: Dict[str, Any]) -> pd.DataFrame:
 
 @app.get("/", include_in_schema=False)
 def serve_frontend():
-    return FileResponse(INDEX_PATH)
+    return RedirectResponse("/panel")      # the start page is the analyst queue
 
 
 @app.get("/panel", include_in_schema=False)

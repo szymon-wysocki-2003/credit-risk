@@ -1175,3 +1175,9 @@ def test_predict_is_a_sandbox_call_that_stores_nothing_by_default():
     q = client.post("/predict", params={"queue": "true"}, json={"features": FEATURES}).json()
     case = client.get(f"/decisions/{q['decision_id']}").json()
     assert case["status"] == "NEW" and case["is_sample"] is True
+
+
+
+def test_start_page_opens_the_queue():
+    r = client.get("/", follow_redirects=False)
+    assert r.status_code in (302, 307) and r.headers["location"] == "/panel"
