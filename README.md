@@ -19,6 +19,8 @@ End-to-end credit risk scoring and underwriting workflow system built with **XGB
 - **Application flow** (`backend/applications.py`): pre-screen at submission, full evaluation after documents, straight-through approval / counter-offer / analyst queue / rejection.
 - **Sandbox** (`backend/simulation.py`, `backend/sample_generator.py`): simulated bureau, 22 policy scenarios and a sample-data generator (records flagged SAMPLE).
 
+- **Liabilities (test data)** `backend/liabilities.py`: fictional loans, cards and limits generated per PESEL (rules in [DANE.md](DANE.md)) feed the engine, the client's consolidation screen (`POST /client/liabilities`, open debts only, BIK consent required) and the staff-only 5-year credit history in the case (`GET /decisions/{id}/liabilities`, header `X-User`).
+
 ## Application lifecycle
 
 ```
