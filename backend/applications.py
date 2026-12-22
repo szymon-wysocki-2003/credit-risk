@@ -44,6 +44,7 @@ class ApplicationRequest(BaseModel):
     household_cost: float = Field(..., ge=0, description="Declared monthly household costs (bank uses at least 1,500 + rent + 1,100 first child + 300 each next)")
     housing: str = Field(..., description="OWN, FAMILY or RENT")
     rent: Optional[float] = Field(default=None, ge=0, description="Monthly rent (required for RENT)")
+    consolidate_ids: Optional[List[str]] = Field(None, max_length=10, description="Liabilities chosen for consolidation (ids from /client/liabilities)")
     declared_instalments: float = Field(..., ge=0, description="Monthly instalments of current loans (without cards / overdrafts)")
     declared_limits: float = Field(..., ge=0, description="Credit card and overdraft limits held (revolving products only)")
     product_type: str = Field(..., description=", ".join(C.PRODUCTS))
@@ -131,7 +132,7 @@ def build_dossier(req: ApplicationRequest, rng: random.Random) -> Dict[str, Any]
         "consents": {k.upper(): bool(v) for k, v in req.consents.items()},
         "product": {"type": req.product_type.upper(), "amount": req.amount, "term_months": req.term_months, "purpose": req.purpose},
         "income": income,
-        "bureau": simulate_bureau(req.pesel, req.scenario),
+        "bureau": simulate_bureau(req.pesel, req.scenario, req.consolidate_ids),
         "fraud": dict(sc.get("fraud", {})),
         "scenario": req.scenario,
         "scenario_income": sc.get("income", {}),

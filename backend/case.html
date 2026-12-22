@@ -86,6 +86,7 @@ const SOURCES = { UOP: 'Employment contract', MANDATE: 'Mandate contract', JDG: 
 let C = null, SHOW_ALL_RULES = false, DOC_TYPES = {}, pendingReject = false;
 
 async function api(url, opt) {
+  opt = { ...(opt || {}), headers: { ...((opt || {}).headers || {}), 'X-User': ME } };
   const r = await fetch(url, opt);
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail || r.status));

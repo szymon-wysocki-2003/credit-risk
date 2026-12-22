@@ -232,6 +232,8 @@ app.include_router(workflow_router)
 app.include_router(oversight_router)
 from backend.adjust import router as adjust_router  # noqa: E402
 app.include_router(adjust_router)
+from backend.liabilities import router as liabilities_router
+app.include_router(liabilities_router)
 from backend.scorecard import router as scorecard_router  # noqa: E402
 app.include_router(scorecard_router)
 app.include_router(applications_router)

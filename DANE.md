@@ -1,0 +1,49 @@
+# DANE — fictional liabilities (TEST DATA ONLY)
+
+Nothing is queried from BIK or any bank. `backend/liabilities.py` generates every client's liabilities from the PESEL
+(`random.Random("liabilities-" + PESEL)`), so the same client always gets the same data — after a refresh, in the client
+portal, in the analyst case view and in the policy engine. Every API response carries `"test_data": true`.
+
+**Reference date** = first day of the current month (data is stable within a month). History window = 60 months.
+
+## How many and which
+- Number of facilities (open or closed in the last 5 years): 0–5, weights 15/25/25/18/11/6 % → ~15 % of clients have none.
+- Type weights: cash loan 40, credit card 24, car loan 14, overdraft 14, mortgage 8 (max one mortgage).
+
+| Type | Amount (step) | Term | APR |
+|---|---|---|---|
+| Cash loan | 5,000–60,000 (1,000) | 24–96 m (12) | 10–17 % |
+| Car loan | 20,000–120,000 (5,000) | 36–84 m (12) | 8–12 % |
+| Mortgage | 150,000–600,000 (10,000) | 240–360 m (60) | 6.5–8.5 % |
+| Credit card | limit 2,000–20,000 | renewable | 18 % |
+| Overdraft | limit 1,000–10,000 (500) | renewable | 15–18 % |
+
+## Instalment loans
+- Opened 2 … min(term + 30, 120) months ago → some are already repaid (shown as CLOSED if closed in the last 5 years).
+- Instalment = annuity: `P·r / (1 − (1+r)^−n)`, `r = APR/12`.
+- Month by month: `balance = balance·(1+r) − paid`; last instalment pays the rest. The current balance is the balance after
+  the last month of the history (tested).
+- A missed instalment (`MISSED`, 30/60/90 days past due) is added to the next payment (catch-up); interest keeps running,
+  so the balance stays consistent with what was actually paid.
+
+## Cards and overdrafts
+- Usage 0/10/30/50/80 % of the limit (±10 % per month); minimum payment `max(5 % of balance, 50 PLN)`, paid.
+- Burden in affordability = 5 % of the limit (same as the policy). 20 % of them were closed in the last 5 years.
+
+## Delays (payment profile)
+- ~72 % clean, ~20 % minor (1–2 late payments, 5–26 days), ~4–8 % serious (1–3 consecutive missed instalments on one loan,
+  30–90 days, then caught up). All episodes are in the past and cured.
+- BIK score in the engine: −8 for minor, −25 for serious history (score itself is generated separately, 470–560).
+
+## Who sees what
+- **Client** `POST /client/liabilities` (PESEL + ID card): open debts only — type, remaining amount, instalment, remaining /
+  total term, whether it can be consolidated. Strict response model: no history, no delays, no lender, no score.
+- **Staff** `GET /decisions/{id}/liabilities` with header `X-User` = `analyst_1` / `approver_1` (403 otherwise): all items,
+  monthly history, delays, consolidation marks.
+
+## Consolidation
+- Mortgage cannot be consolidated (secured on property); any other open debt can.
+- Chosen loans are repaid from the new loan (their instalment leaves DSTI, balance leaves exposure); a chosen card / overdraft
+  is repaid and closed (its limit no longer counts).
+- Mortgage balance never counts in unsecured exposure (its instalment does count in DSTI).
+- Sandbox scenarios that define their own bureau loans (e.g. `CONSOLIDATION`) override the generated data in the engine.

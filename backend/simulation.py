@@ -124,19 +124,20 @@ def simulate_behaviour(pesel: str, scenario: Optional[str] = None) -> Dict[str, 
     return out
 
 
-def simulate_bureau(pesel: str, scenario: Optional[str] = None) -> Dict[str, Any]:
-    """Deterministic, mostly-clean bureau report seeded by PESEL; scenario overrides applied on top."""
+def simulate_bureau(pesel: str, scenario: Optional[str] = None, consolidate_ids=None) -> Dict[str, Any]:
+    """Deterministic, mostly-clean bureau report seeded by PESEL; scenario overrides applied on top.
+    Loans and limits come from backend.liabilities (same data the client and the analyst see)."""
+    from backend import liabilities
     rng = random.Random("bureau-" + pesel)
-    loans = []
-    for _ in range(rng.choice([0, 0, 1, 1, 2])):
-        bal = rng.choice([3_000, 6_000, 12_000, 20_000])
-        loans.append({"balance": bal, "instalment": round(bal / rng.choice([24, 36, 48]) * 1.08, 2)})
+    liab = liabilities.generate(pesel)
+    worst = liab["worst_dpd_5y"]
     report = {
         "available": True, "report_type": "CONSENT", "report_age_days": 0,
-        "bik_score": rng.randint(470, 560), "arrears_7d": 0, "arrears_30d": 0, "chronic_arrears_36m": False,
+        "bik_score": rng.randint(470, 560) - (25 if worst >= 30 else 8 if worst > 0 else 0), "arrears_7d": 0, "arrears_30d": 0, "chronic_arrears_36m": False,
         "collection_12m": False, "debt_sale_36m": False, "litigation_36m": False, "bankruptcy_60m": False,
         "big_krd_amount": 0, "big_krd_days_since": None,
-        "loans": loans, "revolving_limits": rng.choice([[], [], [3_000], [5_000, 2_000]]),
+        **liabilities.bureau_fields(liab, consolidate_ids),
+        "worst_dpd_5y": worst, "liabilities_as_of": liab["as_of"],
     }
     if scenario and scenario in SCENARIOS:
         report.update(SCENARIOS[scenario].get("bureau", {}))

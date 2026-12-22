@@ -624,7 +624,8 @@ def _affordability(d, ctx: Ctx, seg: str) -> Dict[str, Any]:
     eds_declared = (max(0.0, float(a.get("declared_instalments") or 0) - repaid)
                     + C.REVOLVING_INSTALMENT_RATE * decl_limits)
     eds = max(eds_bureau, eds_declared)          # the higher of bureau and the client's declaration
-    existing_exp = sum(float(l.get("balance", 0)) for l in keep) + max(sum(limits), decl_limits)
+    # mortgages are secured on property: their instalment counts in DSTI, the balance not in unsecured exposure
+    existing_exp = sum(float(l.get("balance", 0)) for l in keep if l.get("type") != "MORTGAGE") + max(sum(limits), decl_limits)
     children = int(a.get("children", 0))
     rent = float(a.get("rent") or 0) if a.get("housing") == "RENT" else 0.0
     # LC = max(declared costs, 1,500 + 1,100 first child + 300 each next) + rent (rented home)

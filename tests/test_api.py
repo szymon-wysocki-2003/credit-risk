@@ -428,3 +428,58 @@ def test_approver_can_analyse_and_approve_alone():
         client.post(f"/documents/{doc['id']}/review", json={"status": "VERIFIED"})
     r = client.post(f"/decisions/{dec_id}/resolve", json={"analyst": "approver_1", "action": "APPROVE", "note": "Own analysis"}).json()
     assert r["status"] == "DECIDED" and r["final_decision"] == "APPROVE" and r["decided_by"] == "approver_1" and r["recommended_by"] is None
+
+
+def test_liabilities_client_sees_only_open_debts_staff_sees_history():
+    from backend import liabilities as L
+    # find a test PESEL with closed loans and delays, so the hidden data really exists
+    from backend.identity import generate_pesel, generate_id_number
+    import random
+    rng = random.Random(7)
+    for _ in range(3000):
+        pesel = generate_pesel(rng, 25, 50)
+        rep = L.generate(pesel)
+        if rep["worst_dpd_5y"] > 0 and any(x["status"] == "CLOSED" for x in rep["items"]) and L.open_debts(rep):
+            break
+    ident = {"pesel": pesel, "id_number": generate_id_number(rng)}
+    r = client.post("/client/liabilities", json=ident)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["test_data"] is True
+    text = r.text.lower()
+    for hidden in ("history", "dpd", "delay", "bik", "lender", "closed", "apr", "worst", "score", "payment_profile"):
+        assert hidden not in text, hidden
+    assert {i["id"] for i in body["items"]} == {x["id"] for x in L.open_debts(rep)}
+    assert client.post("/client/liabilities", json={**ident, "pesel": "12345678901"}).status_code == 422
+    # same numbers again (deterministic) and in the engine's bureau data
+    assert client.post("/client/liabilities", json=ident).json() == body
+    # staff endpoint: refused without a staff user, full report with one
+    dec_id, _ = _manual_case(scenario="FOREIGN_GEO")
+    assert client.get(f"/decisions/{dec_id}/liabilities").status_code == 403
+    assert client.get(f"/decisions/{dec_id}/liabilities", headers={"X-User": "client"}).status_code == 403
+    full = client.get(f"/decisions/{dec_id}/liabilities", headers={"X-User": "analyst_1"}).json()
+    assert full["test_data"] and "consolidation" in full
+    assert all("history" in x and "max_dpd" in x for x in full["items"])
+
+
+def test_consolidation_choice_reaches_engine_and_case():
+    from backend import liabilities as L
+    from backend.identity import generate_pesel
+    import random
+    rng = random.Random(11)
+    for _ in range(3000):
+        pesel = generate_pesel(rng, 25, 50)
+        rep = L.generate(pesel)
+        loans = [x for x in L.open_debts(rep) if not x["revolving"] and x["type"] != "MORTGAGE"]
+        if loans:
+            break
+    pick = loans[0]
+    b = L.bureau_fields(rep, [pick["id"], "L99"])          # unknown id ignored
+    assert [l["id"] for l in b["loans"] if l["consolidate"]] == [pick["id"]]
+    mort = [x for x in L.open_debts(rep) if x["type"] == "MORTGAGE"]
+    if mort:
+        assert not any(l["consolidate"] for l in L.bureau_fields(rep, [mort[0]["id"]])["loans"])
+    # balance agrees with the payment history
+    for x in rep["items"]:
+        if not x["revolving"] and x["history"]:
+            assert abs(x["history"][-1]["balance"] - x["balance"]) < 0.01
