@@ -682,3 +682,13 @@ def test_fresh_consolidation_is_not_flagged_as_older_data():
     assert rep["consolidation"]["legacy"] is False
     assert {x["id"] for x in rep["items"] if x["consolidate"]} == {x["id"] for x in debts}
     assert abs(rep["consolidation"]["balance"] - owed) < 0.01
+
+
+def test_case_page_product_minimums_match_the_policy():
+    import json as _json
+    import re
+    from backend import policy_config as C
+    html = (Path(__file__).resolve().parents[1] / "backend" / "case.html").read_text(encoding="utf-8")
+    js = re.search(r"const PRODUCT_MIN = (\{[^}]*\})", html).group(1)
+    page = _json.loads(re.sub(r"(\w+):", r'"\1":', js))
+    assert page == {k: v[1] for k, v in C.PRODUCTS.items()}
