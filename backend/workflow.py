@@ -89,6 +89,7 @@ def set_client_flag(decision_id: int, payload: ClientFlagRequest):
     if len(reason) < 10:
         raise HTTPException(status_code=422, detail="Reason must be at least 10 characters.")
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")   # list changes sent at once are applied one after another
         row = conn.execute("SELECT client_id FROM decisions WHERE id = ?", (decision_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail=f"Application #{decision_id} not found")
@@ -174,6 +175,7 @@ def add_to_client_list(payload: ClientListRequest):
     if len(reason) < 10:
         raise HTTPException(status_code=422, detail="Reason must be at least 10 characters.")
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")   # list changes sent at once are applied one after another
         if payload.client_id is not None:
             if not conn.execute("SELECT id FROM clients WHERE id = ?", (payload.client_id,)).fetchone():
                 raise HTTPException(status_code=404, detail="Client not found.")

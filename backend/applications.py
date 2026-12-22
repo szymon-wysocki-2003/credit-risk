@@ -398,6 +398,7 @@ def submit_documents(decision_id: int, payload: ClientIdentity):
 def respond_to_offer(decision_id: int, payload: OfferAction):
     action = payload.action.upper()
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")   # a double click answers the offer once
         row = load_owned_application(conn, decision_id, payload.pesel, payload.id_number)
         if row["status"] != "OFFER_PENDING":
             raise HTTPException(status_code=409, detail="No pending offer for this application.")

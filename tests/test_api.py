@@ -1095,3 +1095,18 @@ def test_qc_take_and_review_survive_requests_racing():
     assert race(lambda: client.post(f"/qc/{free[0]}/take", json={"reviewer": "analyst_1"})) == [200, 200, 200, 200]
     body = {"reviewer": "analyst_1", "result": "AGREE", "note": "engine decision is right"}
     assert race(lambda: client.post(f"/qc/{free[0]}", json=body)) == [200, 409, 409, 409]
+
+
+def test_blacklist_entry_happens_once_when_requests_race():
+    import threading
+
+    def race(fn):
+        codes = []
+        ts = [threading.Thread(target=lambda: codes.append(fn().status_code)) for _ in range(4)]
+        [t.start() for t in ts]; [t.join() for t in ts]
+        return sorted(codes)
+
+    pesel = young_identity()["pesel"]
+    body = {"analyst": "analyst_1", "action": "BLACKLIST", "reason": "fraudulent documents", "pesel": pesel}
+    assert race(lambda: client.post("/client-lists", json=body)) == [200, 409, 409, 409]
+    assert len([h for h in client.get("/client-lists").json()["history"] if h["pesel"] == pesel]) == 1
