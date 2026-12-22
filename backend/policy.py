@@ -75,8 +75,10 @@ def required_documents_for(dossier: Dict[str, Any]) -> List[str]:
     inc = dossier.get("income", {})
     src = (inc.get("source") or "").upper()
     docs = required_documents(src)
-    if inc.get("ais_ok") and "BANK_STATEMENT" in docs:
-        docs.remove("BANK_STATEMENT")  # PSD2/AIS replaces statements
+    if inc.get("ais_ok"):
+        # PSD2/AIS history shows the income on the account: no income documents or statements are needed.
+        # Income not paid to the account cannot be seen there, so its documents stay (statements still go).
+        docs = [] if inc.get("paid_to_account", True) else [x for x in docs if x != "BANK_STATEMENT"]
     if src == "UOP" and not inc.get("paid_to_account", True):
         docs.append("ZUS_CERTIFICATE")
     if dossier.get("product", {}).get("type") == "CONSOLIDATION":
@@ -894,6 +896,7 @@ def evaluate(dossier: Dict[str, Any], mode: str = "FULL", today: Optional[date] 
         "employer": dossier.get("employer"),
         "behaviour": dossier.get("behaviour"),
         "account": dossier.get("account"),
+        "marital_status": dossier.get("applicant", {}).get("marital_status"),
         "income_history_months": dossier.get("income", {}).get("history_months"),
         "rules": [r.as_dict() for r in ctx.rules],
     }

@@ -238,6 +238,7 @@
       <label class="f">Paid to bank account<select id="f-acc"><option value="1">Yes</option><option value="0">No (cash)</option></select></label>
       <label class="f" id="l-emp"><span id="t-emp">Employer name</span><input placeholder="e.g. Kowalski Sp. z o.o." id="f-emp" autocomplete="off" maxlength="200" readonly tabindex="-1" class="locked"></label>
       <label class="f" id="l-nip"><span id="t-nip">Employer NIP</span><input placeholder="e.g. 5260250995" id="f-nip" inputmode="numeric" maxlength="13" autocomplete="off" readonly tabindex="-1" class="locked"><span class="hint">Checked in the business register (CEIDG / KRS / REGON)</span></label>
+      <label class="f">Marital status<select id="f-marital"><option value="">— choose —</option></select></label>
       <label class="f">Adults in household<input placeholder="e.g. 1" id="f-adults" type="number" min="1" value="1"></label>
       <label class="f">Dependent children<input placeholder="e.g. 0" id="f-children" type="number" min="0" value="0"></label>
       <label class="f">Housing<select id="f-house"><option value="">— choose —</option><option value="OWN">Own home</option><option value="FAMILY">Living with family</option><option value="RENT">Rented</option></select><span class="hint" id="h-lc"></span></label>
@@ -447,6 +448,7 @@ async function loadMeta() {
   $('f-src').innerHTML = Object.entries(PRODUCTS.income_sources).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
   $('f-scn').innerHTML = '<option value="">Random realistic profile (no forced scenario)</option>' +
     Object.entries(PRODUCTS.scenarios).map(([k, v]) => `<option value="${k}">${esc(k)} — ${esc(v)}</option>`).join('');
+  if ($('f-marital').options.length === 1) $('f-marital').insertAdjacentHTML('beforeend', Object.entries(PRODUCTS.marital_statuses || {}).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join(''));
   $('consents').innerHTML = PRODUCTS.consents.map((c) => { const t = CONSENT_TEXT[c] || [c, '']; return `<div class="cons-item"><b>${esc(t[0])}</b><span class="mut">${esc(t[1])}</span></div>`; }).join('');
   $('f-src').onchange = employerFields; employerFields(); setStage(1);
   ['f-house', 'f-rent', 'f-children', 'f-adults', 'f-cost'].forEach((id) => { $(id).addEventListener('input', livingCost); $(id).addEventListener('change', livingCost); });
@@ -480,6 +482,7 @@ $('b-next').onclick = () => {
   if (!$('f-pesel').value) { $('e-new').textContent = 'Use "Fill personal and employer data (sample)" at the top - personal data cannot be typed in the demo.'; return; }
   const need = [['f-first', 'first name'], ['f-last', 'last name'], ['f-pesel', 'PESEL'], ['f-idn', 'ID card'], ['f-email', 'e-mail'], ['f-phone', 'phone'], ['f-income', 'income']]
     .filter(([id]) => !$(id).value.trim()).map(([, l]) => l);
+  if (!$('f-marital').value) need.push('marital status');
   if (!$('f-house').value) need.push('housing');
   if ($('f-house').value === 'RENT' && !(parseFloat($('f-rent').value) > 0)) need.push('monthly rent');
   if ($('f-inst-decl').value === '') need.push('current loan instalments (0 if none)');
@@ -711,7 +714,7 @@ $('b-auth').onclick = async () => {
     email: $('f-email').value.trim(), phone: $('f-phone').value.trim(), residency: $('f-res').value,
     adults: parseInt($('f-adults').value, 10) || 1, children: parseInt($('f-children').value, 10) || 0,
     household_cost: num('f-cost') || 0,
-    housing: $('f-house').value, rent: $('f-house').value === 'RENT' ? num('f-rent') : null,
+    marital_status: $('f-marital').value, housing: $('f-house').value, rent: $('f-house').value === 'RENT' ? num('f-rent') : null,
     declared_instalments: num('f-inst-decl') || 0, declared_limits: num('f-lim-decl') || 0,
     product_type: $('f-prod').value, amount: num('f-amount'), term_months: parseInt($('f-term').value, 10),
     income_source: $('f-src').value, declared_net: num('f-income'), paid_to_account: $('f-acc').value === '1',
@@ -832,7 +835,7 @@ async function refresh() {
   $('docs-status').textContent = STATUS_TEXT[s.status] || s.status;
   const pn = $('psd2-note'), ps = s.psd2 && s.psd2.status;
   pn.hidden = !ps;
-  if (ps === 'OK') { pn.className = 'psd2-note ok'; pn.textContent = `Your account history (${s.psd2.months} months) was downloaded from your bank through PSD2. You do not need to upload bank statements.`; }
+  if (ps === 'OK') { pn.className = 'psd2-note ok'; pn.textContent = `Your account history (${s.psd2.months} months) was downloaded from your bank through PSD2${s.required.length ? '. You do not need to upload bank statements.' : ': it confirms your income, so no documents are needed.'}`; }
   else if (ps === 'FAILED') { pn.className = 'psd2-note bad'; pn.textContent = `We could not download your account history through PSD2: ${s.psd2.error} Please upload bank statements for the last 6 months instead.`; }
   else if (ps === 'NOT_CONSENTED') { pn.className = 'psd2-note bad'; pn.textContent = 'You chose to upload bank statements for the last 6 months.'; }
   if (waiting && s.docs_requested_at) {
@@ -842,12 +845,14 @@ async function refresh() {
   $('req-body').innerHTML = s.required.length ? s.required.map((c) => `
     <tr><td>${esc(c.label)}</td>
       <td><span class="badge ${c.review_status}">${esc(c.review_status)}</span></td></tr>`).join('')
-    : '<tr><td colspan="2" class="mut">No documents required.</td></tr>';
+    : '<tr><td colspan="2" class="mut">No documents required: your income was confirmed from your bank data. Send the application for assessment.</td></tr>';
   $('up-body').innerHTML = s.documents.length ? s.documents.map((d) => `
     <tr><td>${esc(d.original_filename)}</td><td>${esc(d.doc_type_label)}</td><td>${esc(d.uploaded_at)}</td>
       <td><span class="badge ${d.review_status}">${esc(d.review_status)}</span>${d.review_reason ? `<div class="mut note">${esc(d.review_reason)}</div>` : ''}</td></tr>`).join('')
     : '<tr><td colspan="4" class="mut">No files yet.</td></tr>';
   $('b-sampledocs').disabled = !open;
+  $('b-sampledocs').hidden = !s.required.length && !waiting;
+  $('b-submit').textContent = s.required.length || waiting ? 'Send documents for assessment' : 'Send for assessment';
   $('b-submit').hidden = !(s.status === 'AWAITING_DOCUMENTS' || waiting);
   $('b-submit').disabled = s.status === 'AWAITING_DOCUMENTS' && !s.all_required_provided;
   $('sec-chat').hidden = false;

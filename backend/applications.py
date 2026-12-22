@@ -43,6 +43,7 @@ class ApplicationRequest(BaseModel):
     children: int = Field(default=0, ge=0, le=15)
     household_cost: float = Field(..., ge=0, description="Declared monthly household costs (bank uses at least 1,500 + rent + 1,100 first child + 300 each next)")
     housing: str = Field(..., description="OWN, FAMILY or RENT")
+    marital_status: Optional[str] = Field(default=None, description="SINGLE, MARRIED_JOINT, MARRIED_SEPARATE, SEPARATED, DIVORCED or WIDOWED")
     rent: Optional[float] = Field(default=None, ge=0, description="Monthly rent (required for RENT)")
     consolidate_ids: Optional[List[str]] = Field(None, max_length=10, description="Liabilities chosen for consolidation (ids from /client/liabilities)")
     declared_instalments: float = Field(..., ge=0, description="Monthly instalments of current loans (without cards / overdrafts)")
@@ -149,7 +150,7 @@ def build_dossier(req: ApplicationRequest, rng: random.Random) -> Dict[str, Any]
         "email": req.email.strip(), "phone": req.phone.strip(), "residency": req.residency.upper(),
         "geo_country": "PL", "vpn": False, "pep": False, "sanctions_hit": False, "pesel_reserved": False,
         "adults": req.adults, "children": req.children, "household_cost": req.household_cost,
-        "housing": req.housing.upper(), "rent": req.rent, "declared_instalments": req.declared_instalments,
+        "housing": req.housing.upper(), "rent": req.rent, "marital_status": (req.marital_status or "").upper() or None, "declared_instalments": req.declared_instalments,
         "declared_limits": req.declared_limits,
     }
     applicant.update(sc.get("applicant", {}))
@@ -238,7 +239,7 @@ def products():
         "products": {k: {"label": v[0], "min": v[1], "max": v[2], "term_min": v[3], "term_max": v[4],
                          "apr": v[5], "grades": v[6]} for k, v in C.PRODUCTS.items()},
         "income_sources": {k: v[0] for k, v in C.INCOME_SOURCES.items()},
-        "consents": C.REQUIRED_CONSENTS,
+        "consents": C.REQUIRED_CONSENTS, "marital_statuses": C.MARITAL_STATUSES,
         "housing_types": C.HOUSING_TYPES, "living_cost": C.LIVING_COST,
         "scenarios": {k: v["label"] for k, v in SCENARIOS.items()},
         "scenarios_with_own_loans": [k for k, v in SCENARIOS.items() if v.get("bureau", {}).get("loans")],
@@ -278,6 +279,8 @@ def create_application(req: ApplicationRequest):
         if req.amount < total:
             raise HTTPException(status_code=422, detail=f"Consolidation: the amount must cover the chosen debts ({total:,.0f} PLN).")
         req.consolidate_ids = ids
+    if req.marital_status and req.marital_status.upper() not in C.MARITAL_STATUSES:
+        raise HTTPException(status_code=422, detail=f"marital_status must be one of {', '.join(C.MARITAL_STATUSES)}")
     rng = random.Random()
     dossier = build_dossier(req, rng)
     # PSD2 (AIS): with the client's consent the account history is downloaded instead of bank statements

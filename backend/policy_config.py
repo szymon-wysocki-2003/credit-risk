@@ -8,6 +8,14 @@ SMALL_AMOUNT_MAX = 10_000          # DQ_005 (<=, auto-close) vs DQ_005b (>, manu
 BUREAU_SOURCES = ["BIK", "BIG", "KRD", "CRIF"]   # any failure = bureau unavailable
 INCOME_WINDOW_MONTHS = 6
 INCOME_WINDOW_CUTOFF_DAY = 9
+MARITAL_STATUSES = {
+    "SINGLE": "Single",
+    "MARRIED_JOINT": "Married, joint property",
+    "MARRIED_SEPARATE": "Married, separate property",
+    "SEPARATED": "Legally separated",
+    "DIVORCED": "Divorced",
+    "WIDOWED": "Widow / widower",
+}
 PSD2_FAILURE_RATE = 0.15   # sandbox: share of PSD2 (AIS) downloads that fail; the client then uploads statements
 PSD2_MONTHS = 6            # months of account history downloaded through PSD2
 BIK_TTL_DAYS = {"CONSENT": 7, "AFTER_REJECTION": 30}

@@ -146,6 +146,8 @@ def _request(rng: random.Random, scenario: Optional[str]) -> ApplicationRequest:
                        if src not in ("JDG", "COMPANY") else f"{ident['first_name']} {ident['last_name']} - own business"),
         employer_nip=generate_nip(rng),
         housing=housing, rent=rent,
+        marital_status=rng.choice(["SINGLE", "SINGLE", "MARRIED_JOINT", "MARRIED_JOINT", "MARRIED_JOINT", "MARRIED_SEPARATE",
+                                   "DIVORCED", "SEPARATED", "WIDOWED" if src == "PENSION" else "SINGLE"]),
         declared_instalments=declared[0], declared_limits=declared[1], household_cost=household_cost,
         consents={**{c: True for c in C.REQUIRED_CONSENTS}, "PSD2_AIS": rng.random() < 0.8}, channel=rng.choice(["CLIENT", "CLIENT", "ADVISOR"]),
         scenario=scenario, is_sample=True, features=feats,

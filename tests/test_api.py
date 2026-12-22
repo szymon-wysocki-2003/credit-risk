@@ -920,11 +920,12 @@ def test_psd2_history_replaces_bank_statements(monkeypatch):
     assert r.status_code == 200 and r.json()["psd2"] == "OK", r.text
     dec_id = r.json()["decision_id"]
     req, psd2 = _required(dec_id, ident)
-    assert "BANK_STATEMENT" not in req and psd2["status"] == "OK" and psd2["months"] == C.PSD2_MONTHS
+    assert req == [] and psd2["status"] == "OK" and psd2["months"] == C.PSD2_MONTHS   # PSD2: no documents at all
     acc = client.get(f"/decisions/{dec_id}").json()["policy"]["account"]       # analyst sees the history
     assert len(acc["months"]) == C.PSD2_MONTHS and acc["transactions"] and acc["average_income"] > 0
-    upload_required(dec_id, ident)
-    assert client.post(f"/client/applications/{dec_id}/submit", json=ident).status_code == 200
+    assert client.post(f"/client/applications/{dec_id}/submit", json=ident).status_code == 200   # sent without files
+    r, ident = new_app(scenario=None, consents={**CONSENTS, "PSD2_AIS": True}, paid_to_account=False)
+    assert _required(r.json()["decision_id"], ident)[0] == ["EMPLOYMENT_CONTRACT", "PROOF_OF_INCOME", "ZUS_CERTIFICATE"]  # cash income
 
 
 def test_psd2_failure_asks_for_bank_statements(monkeypatch):
@@ -936,3 +937,12 @@ def test_psd2_failure_asks_for_bank_statements(monkeypatch):
     assert "BANK_STATEMENT" in req and psd2["status"] == "FAILED"
     r, ident = new_app(scenario=None)                                            # no PSD2 consent: statements
     assert r.json()["psd2"] == "NOT_CONSENTED" and "BANK_STATEMENT" in _required(r.json()["decision_id"], ident)[0]
+
+
+def test_marital_status_is_stored_and_validated():
+    assert client.post("/client/applications", json={}).status_code == 422
+    r, _ = new_app(scenario=None, marital_status="MARRIED_JOINT")
+    assert client.get(f"/decisions/{r.json()['decision_id']}").json()["policy"]["marital_status"] == "MARRIED_JOINT"
+    r, _ = new_app(scenario=None, marital_status="ENGAGED")
+    assert r.status_code == 422
+    assert "WIDOWED" in client.get("/products").json()["marital_statuses"]

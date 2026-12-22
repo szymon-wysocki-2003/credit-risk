@@ -246,6 +246,7 @@ function featValue(feature, v) {
   return esc(v);
 }
 const featLabel = (feature, description) => esc(FEATURE_LABEL[feature] || description || feature);
+const MARITAL = { SINGLE: 'Single', MARRIED_JOINT: 'Married, joint property', MARRIED_SEPARATE: 'Married, separate property', SEPARATED: 'Legally separated', DIVORCED: 'Divorced', WIDOWED: 'Widow / widower' };
 const PRODUCT_MIN = { CASH_LOAN: 1000, CONSOLIDATION: 5000, OVERDRAFT: 500, CREDIT_CARD: 500, INSTALMENT_0: 300, BNPL: 50 };   // policy product minimums
 const TERM_MIN = { CASH_LOAN: 6, CONSOLIDATION: 12, OVERDRAFT: 12, CREDIT_CARD: 12, INSTALMENT_0: 3, BNPL: 1 };   // policy minimum terms (months)
 const PRODUCT_NAMES = { CASH_LOAN: 'Cash loan', CONSOLIDATION: 'Consolidation loan', OVERDRAFT: 'Overdraft', CREDIT_CARD: 'Credit card', INSTALMENT_0: '0% instalment loan', BNPL: 'Buy now, pay later' };
@@ -414,6 +415,7 @@ function renderTab(TAB, el) {
     const cl = c.client || {}, e = p.employer || {}, r = e.registry || {};
     el.innerHTML = `<dl class="kv">
       <dt>Client</dt><dd>${esc(cl.first_name || '—')} ${esc(cl.last_name || '')} <small>PESEL ${cl.pesel ? esc(cl.pesel.slice(0, 6)) + '•••••' : '—'}</small></dd>
+      <dt>Marital status</dt><dd>${p.marital_status ? esc(MARITAL[p.marital_status] || p.marital_status) : '<span class="mut">not given</span>'}${p.marital_status === 'MARRIED_JOINT' ? ' <small>spouse consent needed to sign (joint property)</small>' : ''}</dd>
       <dt>Income source</dt><dd>${esc(SOURCES[c.employment_type] || c.employment_type)} <small>${p.income_history_months != null ? p.income_history_months + ' months of income on the account' : ''}</small></dd>
       <dt>Product</dt><dd>${esc(a.product_label || PRODUCT_NAMES[c.product_type] || c.product_type)} · ${pln(c.amount)} · ${c.term_months} months</dd>
       ${e.name ? `<dt>Employer / business</dt><dd>${esc(e.name)} <small>NIP ${esc(e.nip)} · REGON ${esc(r.regon || '—')} · ${esc(r.register || '')}${r.registered_since ? ' since ' + esc(r.registered_since) : ''}</small></dd>

@@ -201,8 +201,8 @@ def documents_summary(conn: sqlite3.Connection, decision_id: int, employment_typ
     return {
         "employment_type": employment_type,
         "required": checklist,
-        "all_required_provided": all(c["provided"] for c in checklist) if checklist else False,
-        "all_required_verified": all(c["review_status"] == "VERIFIED" for c in checklist) if checklist else False,
+        "all_required_provided": all(c["provided"] for c in checklist),     # nothing required (PSD2) -> True
+        "all_required_verified": all(c["review_status"] == "VERIFIED" for c in checklist),
         "documents": docs,
     }
 
