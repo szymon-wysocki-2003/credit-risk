@@ -71,7 +71,7 @@ async function load() {
   $('rate-in').value = Math.round(d.rate * 100);
   const canRate = LEVEL[USER] >= d.min_authority_rate;
   $('rate-in').disabled = $('rate-save').disabled = !canRate;
-  $('rate-meta').textContent = (d.rate_updated_by ? `Last changed by ${d.rate_updated_by} on ${d.rate_updated_at}. ` : 'Default policy rate. ')
+  $('rate-meta').textContent = (d.rate_updated_by ? `Last changed by ${d.rate_updated_by} on ${localTime(d.rate_updated_at)}. ` : 'Default policy rate. ')
     + (canRate ? '' : 'Only the approver can change it.');
   const st = [
     ['Automatic decisions', d.automatic_decisions, 'engine decisions eligible for QC'],
@@ -84,7 +84,7 @@ async function load() {
 }
 
 const ENGINE = (i) => `<span class="badge ${i.final_decision === 'APPROVE' ? 'b-ok' : 'b-bad'}">${i.final_decision === 'APPROVE' ? 'STP approval' : 'Automatic rejection'}</span>`;
-const cells = (i) => `<td><a class="lnk" href="/case?id=${i.id}">#${i.id}</a>${i.is_sample ? ' <span class="badge b-w">SAMPLE</span>' : ''}<div class="mut" style="font-size:12px">${esc(i.decided_at || i.created_at)}</div></td>
+const cells = (i) => `<td><a class="lnk" href="/case?id=${i.id}">#${i.id}</a>${i.is_sample ? ' <span class="badge b-w">SAMPLE</span>' : ''}<div class="mut" style="font-size:12px">${esc(localTime(i.decided_at || i.created_at))}</div></td>
   <td>${ENGINE(i)}</td><td>${esc(PRODUCTS[i.product_type] || i.product_type)}</td><td class="num" style="white-space:nowrap">${pln(i.amount)}</td>
   <td class="num" style="white-space:nowrap">${i.pd_internal == null ? '—' : (100 * i.pd_internal).toFixed(1) + ' %'}<div class="mut" style="font-size:12px">ML ${i.pd_percent == null ? '—' : Number(i.pd_percent).toFixed(1) + ' %'}</div></td>
   <td>${esc(i.segment || '—')}<div class="mut" style="font-size:12px">${esc(i.decisive_code || '')}</div></td>`;
@@ -119,7 +119,7 @@ function render() {
       </fieldset></div>`).join('')
     : '<p class="mut" style="margin:0">You have no QC cases. Take one from the inbox.</p>';
   $('done').innerHTML = done.length ? done.map((i) => `<tr>${cells(i)}<td><span class="badge ${i.review.result === 'AGREE' ? 'b-ok' : 'b-bad'}">${esc(d.results[i.review.result])}</span>
-      <div class="mut" style="font-size:12px">${esc(USERS[i.review.reviewer] || i.review.reviewer)} · ${esc(i.review.created_at)}${i.review.finding ? ' · ' + esc(d.findings[i.review.finding]) : ''}</div>
+      <div class="mut" style="font-size:12px">${esc(USERS[i.review.reviewer] || i.review.reviewer)} · ${esc(localTime(i.review.created_at))}${i.review.finding ? ' · ' + esc(d.findings[i.review.finding]) : ''}</div>
       ${i.review.note ? `<div style="font-size:12px">${esc(i.review.note)}</div>` : ''}</td></tr>`).join('')
     : '<tr><td colspan="7" class="mut">No assessments yet.</td></tr>';
   document.querySelectorAll('[data-take]').forEach((b) => b.onclick = async () => {

@@ -28,6 +28,15 @@
     banknote: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
     arrow: '<path d="M5 12h14M12 5l7 7-7 7"/>',
   };
+  // the server stores UTC ('YYYY-MM-DD HH:MM:SS'); every page shows the local time
+  window.localTime = (t) => {
+    if (!t) return '';
+    const d = new Date(String(t).replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? '' : 'Z'));
+    if (isNaN(d)) return String(t);
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  window.localToday = () => window.localTime(new Date().toISOString().slice(0, 19).replace('T', ' ')).slice(0, 10);
   window.ICON = (n, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ''}</svg>`;
 })();
 

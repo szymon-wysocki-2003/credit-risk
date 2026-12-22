@@ -488,7 +488,7 @@ function renderTab(TAB, el) {
     const B = { VERIFIED: 'b-ok', REJECTED: 'b-bad', PENDING: 'b-w' };
     el.innerHTML = `${canRev ? '' : `<p class="mut" style="margin:0 0 8px">${['IN_REVIEW', 'NEW', 'ESCALATED', 'AWAITING_SECOND_APPROVAL', 'WAITING_FOR_ADDITIONAL_DOCUMENTS'].includes(C.status) ? 'Claim the case to verify documents.' : 'The case is closed; documents can no longer be reviewed here.'}</p>`}
       <div class="docs">${d.documents.length ? d.documents.map((x) => `<div class="doc">
-        <div><b>${esc(x.doc_type_label || x.doc_type)}</b><div class="mut" style="font-size:12px">uploaded ${esc(x.uploaded_at)}</div>
+        <div><b>${esc(x.doc_type_label || x.doc_type)}</b><div class="mut" style="font-size:12px">uploaded ${esc(localTime(x.uploaded_at))}</div>
           <a class="lnk" style="overflow-wrap:anywhere" href="/documents/${x.id}/file?user=${ME}" target="_blank" rel="noopener">${esc(x.original_filename)}</a></div>
         <div class="doc-act"><span class="badge ${B[x.review_status] || ''}">${esc(x.review_status)}</span>
           ${canRev && x.review_status === 'PENDING' ? `<button class="btn" data-rev="VERIFIED" data-doc="${x.id}">Verify</button> <button class="btn" data-rev="REJECTED" data-doc="${x.id}">Reject</button>` : ''}
@@ -510,9 +510,9 @@ function renderTab(TAB, el) {
       <div style="display:flex;gap:6px;flex-wrap:wrap"><input id="msg-in" maxlength="1000" placeholder="Message to the client" style="flex:1 1 240px"><button class="btn" id="msg-send">Send</button></div>
       <h2 style="margin-top:10px">Audit trail</h2><ul class="feed" id="audit"><li class="mut">Loading…</li></ul>`;
     Promise.all([api(`/decisions/${c.id}/notes`), api(`/decisions/${c.id}/messages`), api(`/decisions/${c.id}/audit`)]).then(([n, m, au]) => {
-      $('notes').innerHTML = n.items.length ? n.items.map((x) => `<li><small>${esc(x.created_at)} · ${esc(x.author)}</small><div>${esc(x.body)}</div></li>`).join('') : '<li class="mut">No notes yet.</li>';
-      $('msgs').innerHTML = m.items.length ? m.items.map((x) => `<li><small>${esc(x.created_at)} · ${esc(x.sender)}</small><div>${esc(x.body)}</div></li>`).join('') : '<li class="mut">No messages.</li>';
-      $('audit').innerHTML = au.items.slice().reverse().map((x) => `<li><small>${esc(x.created_at)} · ${esc(x.actor)}</small><div>${esc(x.action.replace(/_/g, ' ').toLowerCase())}</div></li>`).join('');
+      $('notes').innerHTML = n.items.length ? n.items.map((x) => `<li><small>${esc(localTime(x.created_at))} · ${esc(x.author)}</small><div>${esc(x.body)}</div></li>`).join('') : '<li class="mut">No notes yet.</li>';
+      $('msgs').innerHTML = m.items.length ? m.items.map((x) => `<li><small>${esc(localTime(x.created_at))} · ${esc(x.sender)}</small><div>${esc(x.body)}</div></li>`).join('') : '<li class="mut">No messages.</li>';
+      $('audit').innerHTML = au.items.slice().reverse().map((x) => `<li><small>${esc(localTime(x.created_at))} · ${esc(x.actor)}</small><div>${esc(x.action.replace(/_/g, ' ').toLowerCase())}</div></li>`).join('');
     });
     // one request per click: a double click must not save the note or send the message twice
     const once = (btn, fn) => async () => { if (btn.disabled) return; btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } };
@@ -530,7 +530,7 @@ function renderDecision() {
   if (['DECIDED', 'AUTO_REJECTED', 'AUTO_CLOSED', 'WITHDRAWN'].includes(c.status)) {
     const f = c.final_decision;
     html += `<p style="margin:0"><span class="badge ${f === 'APPROVE' ? 'b-ok' : 'b-bad'}" style="font-size:14px">${f === 'APPROVE' ? 'Approved' : f === 'REJECT' ? 'Rejected' : esc(c.status)}</span></p>
-      <p class="mut" style="margin:0">by ${esc(c.decided_by === 'ENGINE' ? 'the engine (automatic)' : c.decided_by || '—')}${c.recommended_by ? `, recommended by ${esc(c.recommended_by)}` : ''} · ${esc(c.decided_at || '')}</p>
+      <p class="mut" style="margin:0">by ${esc(c.decided_by === 'ENGINE' ? 'the engine (automatic)' : c.decided_by || '—')}${c.recommended_by ? `, recommended by ${esc(c.recommended_by)}` : ''} · ${esc(localTime(c.decided_at))}</p>
       ${c.analyst_note ? `<p style="margin:0">“${esc(c.analyst_note)}”</p>` : ''}
       ${c.client_reason ? `<p class="mut" style="margin:0">Reason given to the client: ${esc(REJECT_REASONS[c.client_reason] || c.client_reason)}</p>` : ''}`;
   } else if (c.status === 'NEW') {

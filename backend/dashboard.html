@@ -127,7 +127,7 @@ function cols(el, xEl, tblEl, groups, keys, colorOf, head) {
 
 async function load() {
   const d = await (await fetch(`/dashboard/data?include_sample=${$('inc-sample').checked}`)).json();
-  $('sub').textContent = `· policy ${d.policy_version} · ${d.generated_at} UTC · n = ${d.n}`;
+  $('sub').textContent = `· policy ${d.policy_version} · ${localTime(d.generated_at)} · n = ${d.n}`;
   $('kpis').innerHTML = d.kpi.map((k) => `<div class="card kpi"><span class="mut">${esc(k.label)}</span>
     <b>${k.value == null ? '—' : k.value.toLocaleString('en-US') + (k.unit ? ' ' + k.unit : '')}</b>
     <span class="def">${esc(k.definition)}${k.n != null ? ` n = ${k.n}.` : ''}</span></div>`).join('');

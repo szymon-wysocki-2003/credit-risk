@@ -330,7 +330,7 @@
     </div>
     <p class="mut note" id="demo-note">Demo environment: uploading your own files is disabled. The button attaches sample PDFs from the internal generator, marked SAMPLE DATA. Uploaded files cannot be changed or deleted.</p>
     <h3>Uploaded files</h3>
-    <table><thead><tr><th>File</th><th>Type</th><th>Uploaded (UTC)</th><th>Status</th></tr></thead><tbody id="up-body"></tbody></table>
+    <table><thead><tr><th>File</th><th>Type</th><th>Uploaded</th><th>Status</th></tr></thead><tbody id="up-body"></tbody></table>
     <div class="row"><button class="btn pri" id="b-submit" type="button">Send documents for assessment</button></div>
     <div class="err" id="e-docs"></div>
   </section>
@@ -349,6 +349,14 @@
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pln = (v) => Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' PLN';
+// the server stores UTC ('YYYY-MM-DD HH:MM:SS'); every page shows the local time
+const localTime = (t) => {
+  if (!t) return '';
+  const d = new Date(String(t).replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? '' : 'Z'));
+  if (isNaN(d)) return String(t);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
 let META = null, PRODUCTS = null, cur = null, generated = false;
 
 const STATUS_TEXT = {
@@ -857,7 +865,7 @@ async function refresh() {
   else if (ps === 'NOT_CONSENTED') { pn.className = 'psd2-note bad'; pn.textContent = 'You chose to upload bank statements for the last 6 months.'; }
   if (waiting && s.docs_requested_at) {
     const lbl = s.docs_requested_types.map((t) => META.types[t] || t).join(', ');
-    $('docs-status').textContent += ` Requested at ${s.docs_requested_at} UTC` + (lbl ? `: ${lbl}.` : '.');
+    $('docs-status').textContent += ` Requested at ${localTime(s.docs_requested_at)}` + (lbl ? `: ${lbl}.` : '.');
   }
   $('req-head').textContent = waiting && s.requested.length ? 'Requested by the analyst' : 'Required document';
   if (waiting && s.requested.length) $('req-body').innerHTML = s.requested.map((c) => `
@@ -868,7 +876,7 @@ async function refresh() {
       <td><span class="badge ${c.review_status}">${esc(c.review_status)}</span></td></tr>`).join('')
     : '<tr><td colspan="2" class="mut">No documents required: your income was confirmed from your bank data. Send the application for assessment.</td></tr>';
   $('up-body').innerHTML = s.documents.length ? s.documents.map((d) => `
-    <tr><td>${esc(d.original_filename)}</td><td>${esc(d.doc_type_label)}</td><td>${esc(d.uploaded_at)}</td>
+    <tr><td>${esc(d.original_filename)}</td><td>${esc(d.doc_type_label)}</td><td>${esc(localTime(d.uploaded_at))}</td>
       <td><span class="badge ${d.review_status}">${esc(d.review_status)}</span>${d.review_reason ? `<div class="mut note">${esc(d.review_reason)}</div>` : ''}</td></tr>`).join('')
     : '<tr><td colspan="4" class="mut">No files yet.</td></tr>';
   $('b-sampledocs').disabled = !open;
@@ -884,7 +892,7 @@ async function loadChat() {
   const q = new URLSearchParams({ pesel: cur.pesel, id_number: cur.id_number });
   const m = await api(`/client/applications/${cur.id}/messages?${q}`);
   $('chat-list').innerHTML = m.items.length ? m.items.map((x) => `
-    <div style="margin-bottom:8px"><div class="mut note"><b>${esc(x.sender)}</b> · ${esc(x.sender_role)} · ${esc(x.created_at)} UTC</div><div>${esc(x.body)}</div></div>`).join('')
+    <div style="margin-bottom:8px"><div class="mut note"><b>${esc(x.sender)}</b> · ${esc(x.sender_role)} · ${esc(localTime(x.created_at))}</div><div>${esc(x.body)}</div></div>`).join('')
     : '<div class="mut">No messages yet.</div>';
   $('chat-list').scrollTop = $('chat-list').scrollHeight;
 }
