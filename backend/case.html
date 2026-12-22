@@ -502,10 +502,10 @@ function renderTab(TAB, el) {
   } else if (TAB === 'history') {
     el.innerHTML = `<h2>Internal notes <span class="mut" style="font-weight:400;font-size:12px">analysts only</span></h2>
       <ul class="feed" id="notes"><li class="mut">Loading…</li></ul>
-      <div style="display:flex;gap:6px;flex-wrap:wrap"><input id="note-in" placeholder="e.g. Called the employer, employment confirmed" style="flex:1 1 240px"><button class="btn" id="note-add">Add note</button></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><input id="note-in" maxlength="2000" placeholder="e.g. Called the employer, employment confirmed" style="flex:1 1 240px"><button class="btn" id="note-add">Add note</button></div>
       <h2 style="margin-top:10px">Messages with the client</h2>
       <ul class="feed" id="msgs"><li class="mut">Loading…</li></ul>
-      <div style="display:flex;gap:6px;flex-wrap:wrap"><input id="msg-in" placeholder="Message to the client" style="flex:1 1 240px"><button class="btn" id="msg-send">Send</button></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><input id="msg-in" maxlength="1000" placeholder="Message to the client" style="flex:1 1 240px"><button class="btn" id="msg-send">Send</button></div>
       <h2 style="margin-top:10px">Audit trail</h2><ul class="feed" id="audit"><li class="mut">Loading…</li></ul>`;
     Promise.all([api(`/decisions/${c.id}/notes`), api(`/decisions/${c.id}/messages`), api(`/decisions/${c.id}/audit`)]).then(([n, m, au]) => {
       $('notes').innerHTML = n.items.length ? n.items.map((x) => `<li><small>${esc(x.created_at)} · ${esc(x.author)}</small><div>${esc(x.body)}</div></li>`).join('') : '<li class="mut">No notes yet.</li>';
@@ -550,13 +550,13 @@ function renderDecision() {
         <button class="btn" id="rej-confirm" style="border-color:var(--bfg);color:var(--bfg)">Confirm rejection</button>
       </div>
       <label class="mut" for="note">${second ? 'Note (internal; needed to reject or return, min 10 characters)' : 'Justification (internal; needed to reject, min 10 characters)'}</label>
-      <textarea id="note" rows="3"></textarea>
+      <textarea id="note" rows="3" maxlength="1000"></textarea>
       ${second ? `<button class="btn" id="act-return">Return to the analyst</button>` : `<button class="btn" id="act-docs">Ask for documents</button>
       <button class="btn" id="act-release" style="height:30px">Return to the queue</button>
       <div id="docs-box" hidden style="display:none;flex-direction:column;gap:6px">
         <span class="mut">Documents to request</span>
         <div id="doc-types" style="display:flex;flex-direction:column;gap:2px;max-height:160px;overflow:auto"></div>
-        <input id="doc-msg" placeholder="Message to the client">
+        <input id="doc-msg" maxlength="1000" placeholder="Message to the client">
         <button class="btn" id="docs-send">Send request</button></div>`}`;
   }
   html += '<div class="err" id="dec-err"></div>';
