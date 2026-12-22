@@ -9,6 +9,11 @@
   .status-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
   .st { height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--line); border-radius: 15px; background: none; color: var(--fg); font: inherit; cursor: pointer; }
   .st.on { border-color: var(--acc); background: var(--sel); font-weight: 600; }
+  .st-time { font-variant-numeric: tabular-nums; color: var(--mut); font-weight: 400; font-size: 12px; }
+  .st.on .st-time { color: var(--fg); }
+  .sort { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
+  .sort:hover, .sort.on { color: var(--fg); }
+  .sort:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; border-radius: 3px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
   .filters { display: flex; flex-wrap: wrap; gap: 6px; }
   .filters button { border: 1px solid var(--line); background: none; color: var(--fg); border-radius: 15px; padding: 3px 12px; font: inherit; cursor: pointer; }
@@ -35,13 +40,14 @@
       <section class="card">
         <div class="status-bar"><span class="mut">My status</span><span id="st-btns" class="status-bar"></span>
           <span class="mut" id="st-note"></span></div>
+        <div class="mut" style="font-size:12px;margin-top:6px" id="st-since"></div>
       </section>
       <div class="kpis" id="kpis"></div>
       <div class="err" id="err"></div>
 
       <section class="card">
         <div class="sec-head"><h2 class="ctitle"><span id="mine-ico"></span>My cases <span class="mut" id="mine-n"></span></h2></div>
-        <table class="t"><thead><tr><th>Case</th><th>Request</th><th>Risk</th><th>What is needed</th><th>Status</th><th></th></tr></thead>
+        <table class="t"><thead><tr><th data-sort-t="mine" data-k="id">Case</th><th data-sort-t="mine" data-k="amount">Request</th><th data-sort-t="mine" data-k="pd">Risk</th><th>What is needed</th><th data-sort-t="mine" data-k="status">Status</th><th></th></tr></thead>
           <tbody id="mine"></tbody></table>
       </section>
 
@@ -51,7 +57,7 @@
           <button class="btn btn-pri" id="claim-next">Claim next case</button>
         </div>
         <div class="filters" id="filters"></div>
-        <table class="t"><thead><tr><th>Case</th><th>Request</th><th>Risk</th><th>Why it is here</th><th>Waiting since</th><th></th></tr></thead>
+        <table class="t"><thead><tr><th data-sort-t="pool" data-k="id">Case</th><th data-sort-t="pool" data-k="amount">Request</th><th data-sort-t="pool" data-k="pd">Risk</th><th>Why it is here</th><th data-sort-t="pool" data-k="since">Waiting since</th><th></th></tr></thead>
           <tbody id="pool"></tbody></table>
         <span class="mut" style="font-size:12px" id="pool-note"></span>
       </section>
@@ -68,7 +74,51 @@ const pln = (v) => v == null ? '—' : Number(v).toLocaleString('en-US', { maxim
 const PRODUCTS = { CASH_LOAN: 'Cash loan', CONSOLIDATION: 'Consolidation', OVERDRAFT: 'Overdraft', CREDIT_CARD: 'Credit card', INSTALMENT_0: '0 % instalments', BNPL: 'Buy now, pay later' };
 const STATUSES = [['avail', 'Available', '#16a34a'], ['break', 'Break', '#d97706'], ['meet', 'Meeting', '#2563eb'], ['train', 'Training', '#7c3aed'], ['admin', 'Admin tasks', '#6b7280']];
 const STATUS_TXT = { IN_REVIEW: 'In review', WAITING_FOR_ADDITIONAL_DOCUMENTS: 'Waiting for client documents' };
-let items = [], myStatus = 'avail', filter = 'ALL';
+let items = [], myStatus = 'avail', filter = 'ALL', statusEvents = [];
+// column sorting: first click = highest to lowest, second click = lowest to highest
+const SORT = { mine: null, pool: null };            // { k, dir } ; null = default order
+const STATUS_ORDER = ['IN_REVIEW', 'WAITING_FOR_ADDITIONAL_DOCUMENTS', 'NEW', 'AWAITING_SECOND_APPROVAL'];
+const SORT_VAL = {
+  id: (d) => d.id, amount: (d) => +d.amount || 0, pd: (d) => d.pd_percent ?? -1,
+  status: (d) => STATUS_ORDER.length - STATUS_ORDER.indexOf(d.status),
+  since: (d) => d.documents_submitted_at || d.created_at || '',
+};
+function sorted(list, t) {
+  const s = SORT[t];
+  if (!s) return list;
+  const v = SORT_VAL[s.k], m = s.dir === 'desc' ? -1 : 1;
+  return [...list].sort((a, b) => (v(a) > v(b) ? 1 : v(a) < v(b) ? -1 : a.id - b.id) * m);
+}
+function sortHeaders() {
+  document.querySelectorAll('th[data-sort-t]').forEach((th) => {
+    const t = th.dataset.sortT, k = th.dataset.k, s = SORT[t], on = s && s.k === k;
+    const label = th.dataset.label || (th.dataset.label = th.textContent);
+    th.setAttribute('aria-sort', on ? (s.dir === 'desc' ? 'descending' : 'ascending') : 'none');
+    th.innerHTML = `<button class="sort ${on ? 'on' : ''}" type="button" aria-label="Sort by ${esc(label)}, ${on && s.dir === 'desc' ? 'lowest' : 'highest'} first next">${esc(label)}<span aria-hidden="true">${on ? (s.dir === 'desc' ? '▼' : '▲') : '↕'}</span></button>`;
+    th.firstChild.onclick = () => { SORT[t] = on && s.dir === 'desc' ? { k, dir: 'asc' } : { k, dir: 'desc' }; render(); };
+  });
+}
+
+// time in each status during today's working day: sums every switch, the current one grows every second
+const evTime = (e) => new Date(e.created_at.replace(' ', 'T') + 'Z').getTime();
+function statusTotals(now) {
+  const start = new Date(now); start.setHours(0, 0, 0, 0);
+  const today = statusEvents.filter((e) => evTime(e) >= start.getTime());
+  const tot = {};
+  today.forEach((e, i) => {
+    const end = i + 1 < today.length ? evTime(today[i + 1]) : now;
+    tot[e.status_key] = (tot[e.status_key] || 0) + Math.max(0, end - evTime(e));
+  });
+  return { tot, since: today.length ? evTime(today[0]) : null };
+}
+const hms = (ms) => { const t = Math.floor(ms / 1000); return `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+function tickStatus() {
+  const { tot, since } = statusTotals(Date.now());
+  document.querySelectorAll('[data-st-time]').forEach((el) => { el.textContent = hms(tot[el.dataset.stTime] || 0); });
+  const sinceEl = $('st-since');
+  if (sinceEl) sinceEl.textContent = since ? `Today since ${new Date(since).toTimeString().slice(0, 5)}` : 'Pick a status to start today\'s time';
+}
+setInterval(tickStatus, 1000);
 
 const lvlOf = (d) => d.required_authority || (d.policy || {}).required_authority || 1;
 const time = (t) => t ? t.slice(5, 16) : '';
@@ -96,11 +146,15 @@ const caseCell = (d) => `<a class="lnk who" href="/case?id=${d.id}">#${d.id}</a>
 const reqCell = (d) => `${esc(PRODUCTS[d.product_type] || d.product_type || '—')}<div class="sub">${pln(d.amount)} · ${d.term_months || '—'} m</div>`;
 
 function render() {
-  $('st-btns').innerHTML = STATUSES.map(([k, l, c]) => `<button class="st ${k === myStatus ? 'on' : ''}" data-st="${k}"><span class="dot" style="background:${c}"></span>${l}</button>`).join('');
+  $('st-btns').innerHTML = STATUSES.map(([k, l, c]) => `<button class="st ${k === myStatus ? 'on' : ''}" data-st="${k}" aria-pressed="${k === myStatus}"><span class="dot" style="background:${c}"></span>${l} <span class="st-time" data-st-time="${k}">0:00:00</span></button>`).join('');
   $('st-note').textContent = myStatus === 'avail' ? 'You can claim cases.' : 'Set yourself to Available to claim cases.';
+  tickStatus();
   document.querySelectorAll('[data-st]').forEach((b) => b.onclick = async () => {
-    await fetch('/analyst/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ analyst: ME, status_key: b.dataset.st }) });
+    if (b.dataset.st === myStatus && statusTotals(Date.now()).since) return;      // already in this status
+    const r = await fetch('/analyst/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ analyst: ME, status_key: b.dataset.st }) });
+    if (r.ok) statusEvents.push(await r.json());
     myStatus = b.dataset.st; render();
+    document.querySelector(`[data-st="${myStatus}"]`)?.focus();
   });
 
   $('pool-h').textContent = IS_APPROVER ? 'For my approval and waiting cases' : 'Waiting for an analyst';
@@ -118,7 +172,7 @@ function render() {
       + K('Decided by me today', 'check', doneToday, 'approvals and rejections') + K('With the approver', 'shield', waitAppr, 'my and colleagues\' recommendations');
   const mine = items.filter((d) => ['IN_REVIEW', 'WAITING_FOR_ADDITIONAL_DOCUMENTS'].includes(d.status) && d.assigned_to === ME);
   $('mine-n').textContent = `(${mine.length})`;
-  $('mine').innerHTML = mine.length ? mine.map((d) => `<tr><td>${caseCell(d)}</td><td>${reqCell(d)}</td><td>${risk(d)}</td><td>${needed(d)}</td>
+  $('mine').innerHTML = mine.length ? sorted(mine, 'mine').map((d) => `<tr><td>${caseCell(d)}</td><td>${reqCell(d)}</td><td>${risk(d)}</td><td>${needed(d)}</td>
     <td class="sub">${esc(STATUS_TXT[d.status] || d.status)}</td><td style="text-align:right"><a class="btn btn-pri" href="/case?id=${d.id}">Open</a></td></tr>`).join('')
     : '<tr><td colspan="6" class="mut">No cases yet — claim one below.</td></tr>';
 
@@ -127,7 +181,7 @@ function render() {
     : { ALL: ['All', () => true] };
   $('filters').innerHTML = Object.entries(F).map(([k, [l, f]]) => `<button class="${filter === k ? 'on' : ''}" data-f="${k}">${l} (${free.filter(f).length})</button>`).join('');
   document.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { filter = b.dataset.f; render(); });
-  const pool = free.filter(F[filter][1]);
+  const pool = sorted(free.filter(F[filter][1]), 'pool');
   $('pool-n').textContent = `(${free.length})`;
   const can = myStatus === 'avail';
   $('claim-next').disabled = !can || !pool.length;
@@ -136,7 +190,9 @@ function render() {
     <td style="text-align:right">${d.status === 'AWAITING_SECOND_APPROVAL' ? `<a class="btn" href="/case?id=${d.id}">Review</a>`
       : `<button class="btn" ${can ? '' : 'disabled'} data-claim="${d.id}">Claim</button>`}</td></tr>`).join('')
     : '<tr><td colspan="6" class="mut">Nothing waiting in this view.</td></tr>';
-  $('pool-note').textContent = pool.length > 15 ? `Showing the 15 oldest of ${pool.length}.` : 'Oldest first.';
+  const order = SORT.pool ? 'in the chosen order' : 'oldest first';
+  $('pool-note').textContent = pool.length > 15 ? `Showing the first 15 of ${pool.length}, ${order}.` : order[0].toUpperCase() + order.slice(1) + '.';
+  sortHeaders();
   document.querySelectorAll('[data-claim]').forEach((b) => b.onclick = () => claim(`/decisions/${b.dataset.claim}/claim`));
 }
 
@@ -149,7 +205,7 @@ async function claim(url) {
 
 async function load() {
   const [d, s] = await Promise.all([fetch('/decisions?limit=200').then((r) => r.json()), fetch(`/analyst/status?analyst=${ME}`).then((r) => r.json())]);
-  items = d.items; myStatus = s.current || 'avail';
+  items = d.items; myStatus = s.current || 'avail'; statusEvents = s.events || [];
   render();
 }
 
