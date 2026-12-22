@@ -80,6 +80,16 @@
   .chip.on { border-color:var(--acc); box-shadow:inset 0 0 0 1px var(--acc); background:var(--sel); }
   .chip .ico { width:17px; height:17px; }
   .est { border:1px solid var(--line); border-radius:10px; padding:16px 18px; background:var(--inp); }
+  .debts { display:grid; gap:10px; }
+  .debt { display:grid; grid-template-columns:auto 1fr auto; gap:14px; align-items:center; border:1px solid var(--line); border-radius:12px; padding:14px 18px; background:var(--card); cursor:pointer; }
+  .debt:hover { border-color:var(--acc); }
+  .debt.on { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc) inset; }
+  .debt.off { cursor:default; opacity:.65; }
+  .debt input { width:18px; height:18px; accent-color:var(--acc); }
+  .debt .ico { width:26px; height:26px; color:var(--acc); }
+  .debt b { font-size:15px; } .debt small { color:var(--mut); display:block; margin-top:2px; }
+  .debt .amt { text-align:right; } .debt .amt b { display:block; }
+  .warnbox { border:1px solid var(--warn, #b7791f); border-radius:10px; padding:12px 16px; margin-top:12px; }
   .sumrows { border:1px solid var(--line); border-radius:10px; margin-top:14px; }
   .sumrows div { display:flex; justify-content:space-between; padding:12px 18px; border-bottom:1px solid var(--line); }
   .sumrows div span:first-child { color:var(--mut); }
@@ -236,6 +246,25 @@
       <button class="btn pri" id="b-next" type="button">Continue to consents</button>
     </div>
     <div class="err" id="e-new"></div>
+  </section>
+
+  <section id="sec-cons" hidden>
+    <h2>Stage 1 · Loans to consolidate</h2>
+    <p class="mut" style="margin-top:-6px">These are your current loans, cards and limits. Tick the ones the new loan should repay. <span class="badge">TEST DATA</span></p>
+    <div class="two">
+      <div class="debts" id="c-list"></div>
+      <div>
+        <div class="est"><div class="mut">Chosen to repay</div><div class="big" id="c-sum">0 PLN</div>
+          <div class="mut" id="c-inst"></div></div>
+        <div class="sumrows" id="c-rows"></div>
+        <div id="c-warn"></div>
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn" id="b-cons-back" type="button">Back to your details</button>
+      <button class="btn pri" id="b-cons-next" type="button">Continue to consents</button>
+    </div>
+    <div class="err" id="e-cons-sel"></div>
   </section>
 
   <section id="sec-consent" hidden>
@@ -421,7 +450,7 @@ $('b-gen').onclick = async () => {
 };
 
 function showOnly(id) {
-  ['sec-prod', 'sec-params', 'sec-new', 'sec-consent', 'sec-docs', 'sec-offer', 'sec-result'].forEach((x) => { $(x).hidden = x !== id; });
+  ['sec-prod', 'sec-params', 'sec-new', 'sec-cons', 'sec-consent', 'sec-docs', 'sec-offer', 'sec-result'].forEach((x) => { $(x).hidden = x !== id; });
 }
 $('b-next').onclick = () => {
   $('e-new').textContent = '';
@@ -438,10 +467,73 @@ $('b-next').onclick = () => {
     if (!validNip($('f-nip').value)) need.push('valid NIP (10 digits)');
   }
   if (need.length) { $('e-new').textContent = 'Please complete: ' + need.join(', '); return; }
+  if ($('f-prod').value === 'CONSOLIDATION') { openConsolidation(); return; }
+  CONS_IDS = [];
   showOnly('sec-consent'); setStage(2);
   $('sec-consent').scrollIntoView({ behavior: 'smooth' });
 };
-$('b-back').onclick = () => { showOnly('sec-new'); setStage(1); };
+$('b-back').onclick = () => { if ($('f-prod').value === 'CONSOLIDATION') { showOnly('sec-cons'); } else { showOnly('sec-new'); } setStage(1); };
+
+// ---- Stage 1c: consolidation (client sees open debts only; served by /client/liabilities) ----------
+let DEBTS = [], CONS_IDS = [], DEBTS_FOR = '';
+async function openConsolidation() {
+  const who = $('f-pesel').value.trim() + '|' + $('f-idn').value.trim().toUpperCase();
+  try {
+    if (who !== DEBTS_FOR) {
+      const r = await api('/client/liabilities', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pesel: $('f-pesel').value.trim(), id_number: $('f-idn').value.trim().toUpperCase() }) });
+      DEBTS = r.items; DEBTS_FOR = who;
+      CONS_IDS = DEBTS.filter((d) => d.can_consolidate).map((d) => d.id);     // all consolidable ticked at first
+    }
+  } catch (e) { $('e-new').textContent = e.message; return; }
+  renderDebts(); showOnly('sec-cons'); setStage(1); window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function debtLine(d) {
+  if (d.revolving) return `limit ${plnS(d.limit)} · used ${plnS(d.balance)}`;
+  return `${d.remaining_months} of ${d.term_months} months left`;
+}
+function renderDebts() {
+  $('e-cons-sel').textContent = '';
+  if (!DEBTS.filter((d) => d.can_consolidate).length) {
+    $('c-list').innerHTML = `<div class="card"><b>We found no loans that can be consolidated.</b>
+      <p class="mut">${DEBTS.length ? 'A mortgage cannot be consolidated.' : 'You have no current loans, cards or limits.'} You can apply for a cash loan instead.</p>
+      <button class="btn pri" type="button" id="c-to-cash">Switch to a cash loan</button></div>`;
+    $('c-to-cash').onclick = () => { chooseProduct('CASH_LOAN'); };
+  } else {
+    $('c-list').innerHTML = DEBTS.map((d) => `<label class="debt ${d.can_consolidate ? '' : 'off'} ${CONS_IDS.includes(d.id) ? 'on' : ''}">
+      <input type="checkbox" data-debt="${d.id}" ${CONS_IDS.includes(d.id) ? 'checked' : ''} ${d.can_consolidate ? '' : 'disabled'}>
+      <div><b>${esc(d.label)}</b><small>${debtLine(d)}${d.can_consolidate ? '' : ' · cannot be consolidated'}</small></div>
+      <div class="amt"><b>${plnS(d.balance)}</b><small>${plnS(d.instalment)} / month</small></div></label>`).join('');
+    document.querySelectorAll('[data-debt]').forEach((c) => c.onchange = () => {
+      CONS_IDS = [...document.querySelectorAll('[data-debt]:checked')].map((x) => x.dataset.debt); renderDebts();
+    });
+  }
+  const sel = DEBTS.filter((d) => CONS_IDS.includes(d.id));
+  const bal = sel.reduce((s, d) => s + d.balance, 0), inst = sel.reduce((s, d) => s + d.instalment, 0);
+  const amount = +$('f-amount').value, term = +$('f-term').value, p = PRODUCTS.products.CONSOLIDATION, r = p.apr / 12;
+  const newInst = amount * r / (1 - Math.pow(1 + r, -term));
+  $('c-sum').textContent = plnS(bal);
+  $('c-inst').textContent = sel.length ? `${sel.length} chosen · instalments now ${plnS(inst)} a month` : 'Nothing chosen yet';
+  $('c-rows').innerHTML = [['Amount to repay', plnS(bal)], ['Their monthly instalments', plnS(inst)],
+    ['New loan', `${plnS(amount)} for ${term} months`], ...(bal < amount ? [['Extra cash for you', plnS(amount - bal)]] : []),
+    ['New monthly instalment', `<b>${plnS(newInst)}</b>`]]
+    .map(([l, v]) => `<div><span>${l}</span><span>${v}</span></div>`).join('');
+  const need = Math.ceil(bal / 1000) * 1000;
+  $('c-warn').innerHTML = sel.length && bal > amount
+    ? `<div class="warnbox">The loan amount (${plnS(amount)}) does not cover the chosen debts (${plnS(bal)}).
+       ${need <= p.max ? `<button class="btn" type="button" id="c-fit">Raise the amount to ${plnS(Math.max(need, p.min))}</button>` : 'Choose fewer debts.'}</div>` : '';
+  const fit = Math.max(need, p.min);
+  if (sel.length && bal <= amount && fit < amount && fit <= p.max)
+    $('c-warn').innerHTML = `<p class="mut" style="margin:12px 0 6px">Only want to repay these debts?</p><button class="btn" type="button" id="c-fit">Set the loan to ${plnS(fit)}</button>`;
+  if ($('c-fit')) $('c-fit').onclick = () => { $('p-amt').value = Math.max(need, p.min); params(); renderDebts(); };
+}
+$('b-cons-back').onclick = () => { showOnly('sec-new'); setStage(1); };
+$('b-cons-next').onclick = () => {
+  const sel = DEBTS.filter((d) => CONS_IDS.includes(d.id));
+  if (!sel.length) { $('e-cons-sel').textContent = 'Tick at least one loan to consolidate, or go back and choose a cash loan.'; return; }
+  if (sel.reduce((s, d) => s + d.balance, 0) > +$('f-amount').value) { $('e-cons-sel').textContent = 'Raise the loan amount or choose fewer debts: the new loan has to repay all chosen debts.'; return; }
+  showOnly('sec-consent'); setStage(2); $('sec-consent').scrollIntoView({ behavior: 'smooth' });
+};
 
 // ---- Stage 1a / 1b: product choice and loan parameters -------------------------------------------
 let PURPOSE = 'ANY';
@@ -561,6 +653,7 @@ $('b-auth').onclick = async () => {
     employer_name: EMPLOYER_SRC[$('f-src').value] ? $('f-emp').value.trim() : null,
     employer_nip: EMPLOYER_SRC[$('f-src').value] ? $('f-nip').value.replace(/\D/g, '') : null,
     purpose: PURPOSE || null,
+    consolidate_ids: $('f-prod').value === 'CONSOLIDATION' ? CONS_IDS : null,
     scenario: $('f-scn').value || null, is_sample: generated
   };
   try {
